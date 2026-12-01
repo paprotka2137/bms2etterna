@@ -76,6 +76,13 @@ local function loadValuesTable()
 	MovableValues.PacemakerY = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).GameplayXYCoordinates[keymode].PacemakerY
 	MovableValues.LaneOrderZoom = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).GameplaySizes[keymode].LaneOrderZoom
 	MovableValues.PacemakerZoom = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).GameplaySizes[keymode].PacemakerZoom
+	MovableValues.BMSSongInfoX = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).GameplayXYCoordinates[keymode].BMSSongInfoX
+	MovableValues.BMSSongInfoY = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).GameplayXYCoordinates[keymode].BMSSongInfoY
+	MovableValues.BMSSongInfoZoom = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).GameplaySizes[keymode].BMSSongInfoZoom
+	MovableValues.BMSProgressX = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).GameplayXYCoordinates[keymode].BMSProgressX
+	MovableValues.BMSProgressY = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).GameplayXYCoordinates[keymode].BMSProgressY
+	MovableValues.BMSProgressWidth = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).GameplaySizes[keymode].BMSProgressWidth
+	MovableValues.BMSProgressHeight = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).GameplaySizes[keymode].BMSProgressHeight
 end
 
 function unsetMovableKeymode()
@@ -988,6 +995,95 @@ Movable = {
 			property = "X",
 			inc = 3
 		}
+	},
+	-- 7k: BMS style progress (Player Options: Progress Style = BMS,
+	-- BGAnimations/ScreenGameplay overlay/bmsprogress.lua): song info on
+	-- [ and ], the vertical bar on - and =
+	["DeviceButton_["] = {
+		name = "BMSSongInfo",
+		textHeader = "Song Info Position:",
+		element = {},
+		properties = {"X", "Y"},
+		elementTree = "GameplayXYCoordinates",
+		DeviceButton_up = {
+			property = "Y",
+			inc = -3
+		},
+		DeviceButton_down = {
+			property = "Y",
+			inc = 3
+		},
+		DeviceButton_left = {
+			property = "X",
+			inc = -3
+		},
+		DeviceButton_right = {
+			property = "X",
+			inc = 3
+		}
+	},
+	["DeviceButton_]"] = {
+		name = "BMSSongInfo",
+		textHeader = "Song Info Size:",
+		element = {},
+		properties = {"Zoom"},
+		elementTree = "GameplaySizes",
+		DeviceButton_up = {
+			property = "Zoom",
+			inc = 0.02
+		},
+		DeviceButton_down = {
+			property = "Zoom",
+			inc = -0.02
+		}
+	},
+	["DeviceButton_-"] = {
+		name = "BMSProgress",
+		textHeader = "Progress Bar Position:",
+		element = {},
+		properties = {"X", "Y"},
+		elementTree = "GameplayXYCoordinates",
+		DeviceButton_up = {
+			property = "Y",
+			inc = -3
+		},
+		DeviceButton_down = {
+			property = "Y",
+			inc = 3
+		},
+		DeviceButton_left = {
+			property = "X",
+			inc = -3
+		},
+		DeviceButton_right = {
+			property = "X",
+			inc = 3
+		}
+	},
+	-- the bar's size in pixels (up/down: length, left/right: width); the
+	-- bar sets the functions that redraw it
+	["DeviceButton_="] = {
+		name = "BMSProgress",
+		textHeader = "Progress Bar Size:",
+		element = {},
+		properties = {"Width", "Height"},
+		elementTree = "GameplaySizes",
+		DeviceButton_up = {
+			property = "Height",
+			inc = 10
+		},
+		DeviceButton_down = {
+			property = "Height",
+			inc = -10
+		},
+		DeviceButton_left = {
+			property = "Width",
+			inc = -1
+		},
+		DeviceButton_right = {
+			property = "Width",
+			inc = 1
+		}
 	}
 }
 
@@ -1223,6 +1319,11 @@ function MovableInput(event)
 						updatetext(Movable.current)
 						playerConfig:get_data(pn_to_profile_slot(PLAYER_1))[current.elementTree][keymode][prop] = MovableValues[prop]
 						playerConfig:set_dirty(pn_to_profile_slot(PLAYER_1))
+						-- 7k: an element whose default is "next to the notefield" (-1)
+						-- goes back there now instead of to the screen's corner
+						if current.autoPlace and posvals[keyProperty] and newVal < 0 then
+							current.autoPlace(current.element)
+						end
 					end
 				end
 				return false

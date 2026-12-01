@@ -42,8 +42,10 @@ end
 -- the best EX rate (O2Jam: score / 100) at the current music rate on the
 -- current chart, or nil without a score
 local pbScore
+local curveOf, curveNow -- the PB the cached replay curve is of, and the curve
 function getBMSPBRateForCurrentChart()
 	pbScore = nil
+	curveOf, curveNow = nil, nil
 	local best
 	local rate = getCurRateValue()
 	for k, scores in pairs(getRateTable() or {}) do
@@ -92,7 +94,10 @@ end
 -- judged on the PB's own judge rank with the LR2 windows. nil without a
 -- readable replay (or on O2Jam charts, where the score is not EX).
 local curves = {}
-local function pbCurve()
+-- performance: the curve of the current PB is remembered, so the pace asked
+-- for on every judgment does not look up the score key and play mode again
+-- (curveOf, curveNow are declared with pbScore)
+local function pbCurveUncached()
 	if pbScore == nil or isO2JamPlay() then
 		return nil
 	end
@@ -142,6 +147,16 @@ local function pbCurve()
 	end
 	curves[key] = curve
 	return curve
+end
+local function pbCurve()
+	if pbScore == nil then
+		return nil
+	end
+	if curveOf ~= pbScore then
+		curveNow = pbCurveUncached()
+		curveOf = pbScore
+	end
+	return curveNow
 end
 
 -- the PB's EX score after `judged` notes: from its replay when it has one,

@@ -13,12 +13,23 @@ local noteCount = 0
 local numfaves = 0
 local AvatarX = 0
 local AvatarY = SCREEN_HEIGHT - 50
+-- 7k song select: the bottom bar ends before the ECFN wheel, what sat on the
+-- right and in the middle moves into it (the clock stays in the corner like ECFN)
+local ecfn = Var("ecfn") == true
+local rightX = ecfn and ecfnX(1160) - 3 or SCREEN_WIDTH - 3
+local middleX = ecfn and ecfnX(780) or SCREEN_CENTER_X
+local uploadX = ecfn and ecfnX(700) or SCREEN_WIDTH * 2/3
 local playerRating = 0
 local uploadbarwidth = 100
 local uploadbarheight = 10
 
 local ButtonColor = getMainColor("positive")
 local nonButtonColor = ColorMultiplier(getMainColor("positive"), 1.25)
+-- the ECFN panels use white and pale blue text
+if ecfn then
+	ButtonColor = color("#ffffff")
+	nonButtonColor = color("#d8dde6")
+end
 --------UNCOMMENT THIS NEXT LINE IF YOU WANT THE OLD LOOK--------
 --nonButtonColor = getMainColor("positive")
 
@@ -75,7 +86,12 @@ local function UpdateTime(self)
 	local hour = Hour()
 	local minute = Minute()
 	local second = Second()
-	self:GetChild("CurrentTime"):settextf("%04d-%02d-%02d %02d:%02d:%02d", year, month, day, hour, minute, second)
+	if ecfn then
+		-- the ECFN clock: "2026 11/01  18:55:47"
+		self:GetChild("CurrentTime"):settextf("%04d %02d/%02d  %02d:%02d:%02d", year, month, day, hour, minute, second)
+	else
+		self:GetChild("CurrentTime"):settextf("%04d-%02d-%02d %02d:%02d:%02d", year, month, day, hour, minute, second)
+	end
 
 	local sessiontime = GAMESTATE:GetSessionTime()
 	self:GetChild("SessionTime"):settextf("%s: %s", translated_info["SessionTime"], SecondsToHHMMSS(sessiontime))
@@ -215,12 +231,17 @@ t[#t + 1] = Def.ActorFrame {
 			self:halign(0)
 			self:xy(AvatarX + 54, AvatarY + 8)
 			self:zoom(0.55)
-			self:maxwidth(capWideScale(360,500))
+			self:maxwidth(ecfn and 190 / 0.55 or capWideScale(360,500))
 			self:maxheight(22)
 			self:diffuse(ButtonColor)
 		end,
 		SetCommand = function(self)
-			self:settextf("%s: %5.2f", profileName, playerRating)
+			if ecfn then
+				-- the rating goes in the PLAYER DATA rows
+				self:settext(profileName)
+			else
+				self:settextf("%s: %5.2f", profileName, playerRating)
+			end
 			if profileName == "Default Profile" or profileName == "" then
 				easyInputStringWithFunction(
 					translated_info["ProfileNew"],
@@ -236,6 +257,10 @@ t[#t + 1] = Def.ActorFrame {
 			end
 		end,
 		ProfileRenamedMessageCommand = function(self, params)
+			if ecfn then
+				self:settext(params.doot)
+				return
+			end
 			self:settextf("%s: %5.2f", params.doot, playerRating)
 		end,
 		MouseOverCommand = function(self)
@@ -248,7 +273,9 @@ t[#t + 1] = Def.ActorFrame {
 	UIElements.TextToolTip(1, 1, "Common Normal") .. {
 		Name = "loginlogout",
 		InitCommand = function(self)
-			self:xy(SCREEN_CENTER_X, AvatarY + 8):halign(0.5):zoom(0.45):diffuse(ButtonColor)
+			self:xy(middleX, AvatarY + 8):halign(0.5):zoom(0.45):diffuse(ButtonColor)
+			-- 7k logs in on the Ranking window, not to EtternaOnline
+			self:visible(not ecfn)
 		end,
 		BeginCommand = function(self)
 			self:queuecommand("Set")
@@ -311,6 +338,9 @@ t[#t + 1] = Def.ActorFrame {
 			ms.ok(translated_info["LoginFailed"] .. " -- " .. params.why)
 		end,
 		LoginHotkeyPressedMessageCommand = function(self)
+			if ecfn then
+				return -- no EtternaOnline login on 7k (Ctrl+L)
+			end
 			if DLMAN:IsLoggedIn() then
 				self:queuecommand("LogOut")
 			else
@@ -324,7 +354,9 @@ t[#t + 1] = Def.ActorFrame {
 	UIElements.TextToolTip(1, 1, "Common Normal") .. {
 		Name = "LoggedInAs",
 		InitCommand = function(self)
-			self:xy(SCREEN_CENTER_X, AvatarY + 23.5):halign(0.5):zoom(0.45):diffuse(ButtonColor)
+			self:xy(middleX, AvatarY + 23.5):halign(0.5):zoom(0.45):diffuse(ButtonColor)
+			-- 7k logs in on the Ranking window, not to EtternaOnline
+			self:visible(not ecfn)
 		end,
 		BeginCommand = function(self)
 			self:queuecommand("Set")
@@ -369,7 +401,7 @@ t[#t + 1] = Def.ActorFrame {
 	},
 	UIElements.TextToolTip(1, 1, "Common Normal") .. {
 		InitCommand = function(self)
-			self:xy(AvatarX + 54, AvatarY + 21):halign(0):zoom(0.35):diffuse(nonButtonColor)
+			self:xy(AvatarX + 54, AvatarY + 21):halign(0):zoom(0.35):diffuse(nonButtonColor):visible(not ecfn)
 		end,
 		BeginCommand = function(self)
 			self:queuecommand("Set")
@@ -391,7 +423,7 @@ t[#t + 1] = Def.ActorFrame {
 	},
 	LoadFont("Common Normal") .. {
 		InitCommand = function(self)
-			self:xy(AvatarX + 54, AvatarY + 31.5):halign(0):zoom(0.35):diffuse(nonButtonColor)
+			self:xy(AvatarX + 54, AvatarY + 31.5):halign(0):zoom(0.35):diffuse(nonButtonColor):visible(not ecfn)
 		end,
 		BeginCommand = function(self)
 			self:queuecommand("Set")
@@ -403,7 +435,7 @@ t[#t + 1] = Def.ActorFrame {
 	},
 	LoadFont("Common Normal") .. {
 		InitCommand = function(self)
-			self:xy(AvatarX + 54, AvatarY + 42):halign(0):zoom(0.35):diffuse(nonButtonColor)
+			self:xy(AvatarX + 54, AvatarY + 42):halign(0):zoom(0.35):diffuse(nonButtonColor):visible(not ecfn)
 		end,
 		BeginCommand = function(self)
 			self:queuecommand("Set")
@@ -425,11 +457,12 @@ t[#t + 1] = Def.ActorFrame {
 		BMSOptionChangedMessageCommand = function(self)
 			self:queuecommand("Set")
 		end,
-		-- the chart's own #RANK / #JUDGERANK shows here, so follow the selected chart
-		CurrentStepsChangedMessageCommand = function(self)
-			self:queuecommand("Set")
-		end,
 		SetCommand = function(self)
+			-- the ECFN song select has these in its 7KEY panel
+			if ecfn then
+				self:visible(false)
+				return
+			end
 			local online = IsNetSMOnline() and IsSMOnlineLoggedIn() and NSMAN:IsETTP()
 			self:y(AvatarY + 41 - (online and 18 or 0))
 			-- 7k uses the LR2 judge rank instead of the etterna judge
@@ -489,7 +522,7 @@ t[#t + 1] = Def.ActorFrame {
 			self:queuecommand("Set")
 		end,
 		SetCommand = function(self)
-			if not hideMSD() then
+			if not hideMSD() or ecfn then
 				self:visible(false)
 				return
 			end
@@ -529,7 +562,7 @@ t[#t + 1] = Def.ActorFrame {
 			self:queuecommand("Set")
 		end,
 		SetCommand = function(self)
-			if not hideMSD() then
+			if not hideMSD() or ecfn then
 				self:visible(false)
 				return
 			end
@@ -576,7 +609,7 @@ t[#t + 1] = Def.ActorFrame {
 			self:queuecommand("Set")
 		end,
 		SetCommand = function(self)
-			if not hideMSD() then
+			if not hideMSD() or ecfn then
 				self:visible(false)
 				return
 			end
@@ -601,13 +634,14 @@ t[#t + 1] = Def.ActorFrame {
 	UIElements.TextToolTip(1, 1, "Common Normal") .. {
 		Name = "Version",
 		InitCommand = function(self)
-			self:xy(SCREEN_WIDTH - 3, AvatarY + 8):halign(1):zoom(0.42):diffuse(ButtonColor)
+			self:xy(rightX, AvatarY + 8):halign(1):zoom(0.42):diffuse(ButtonColor)
 		end,
 		BeginCommand = function(self)
 			self:queuecommand("Set")
 		end,
 		SetCommand = function(self)
-			self:settext(GAMESTATE:GetEtternaVersion())
+			-- res extensa's own version (APP_DISPLAY_VERSION), not the Etterna base
+			self:settext(ProductFamily() .. " " .. ProductVersion())
 		end,
 		MouseOverCommand = function(self)
 			highlightIfOver(self)
@@ -624,7 +658,7 @@ t[#t + 1] = Def.ActorFrame {
 	UIElements.TextToolTip(1, 1, "Common Normal") .. {
 		Name = "refreshbutton",
 		InitCommand = function(self)
-			self:xy(SCREEN_WIDTH - 3, AvatarY + 19):halign(1):zoom(0.35):diffuse(ButtonColor)
+			self:xy(rightX, AvatarY + 19):halign(1):zoom(0.35):diffuse(ButtonColor)
 		end,
 		BeginCommand = function(self)
 			self:queuecommand("Set")
@@ -646,7 +680,7 @@ t[#t + 1] = Def.ActorFrame {
 	},
 	UIElements.TextToolTip(1, 1, "Common Normal") .. {
 		InitCommand = function(self)
-			self:xy(SCREEN_WIDTH - 3, AvatarY + 30):halign(1):zoom(0.35):diffuse(nonButtonColor)
+			self:xy(rightX, AvatarY + 30):halign(1):zoom(0.35):diffuse(nonButtonColor)
 		end,
 		BeginCommand = function(self)
 			self:queuecommand("Set")
@@ -673,7 +707,7 @@ t[#t + 1] = Def.ActorFrame {
 	-- upload progress bar bg
 	UIElements.QuadButton(1,1) .. {
 		InitCommand = function(self)
-			self:xy(SCREEN_WIDTH * 2/3, AvatarY + 41):zoomto(uploadbarwidth, uploadbarheight)
+			self:xy(uploadX, AvatarY + 41):zoomto(uploadbarwidth, uploadbarheight)
 			self:diffuse(color("#111111")):diffusealpha(0):halign(0)
 		end,
 		UploadProgressMessageCommand = function(self, params)
@@ -709,7 +743,7 @@ t[#t + 1] = Def.ActorFrame {
 	-- fill bar
 	Def.Quad {
 		InitCommand = function(self)
-			self:xy(SCREEN_WIDTH * 2/3, AvatarY + 41):zoomto(0, uploadbarheight)
+			self:xy(uploadX, AvatarY + 41):zoomto(0, uploadbarheight)
 			self:diffuse(color("#AAAAAAA")):diffusealpha(0):halign(0)
 		end,
 		UploadProgressMessageCommand = function(self, params)
@@ -729,7 +763,7 @@ t[#t + 1] = Def.ActorFrame {
 	-- super required explanatory text
 	LoadFont("Common Normal") .. {
 	    InitCommand = function(self)
-			self:xy(SCREEN_WIDTH * 2/3, AvatarY + 27):halign(0):valign(0)
+			self:xy(uploadX, AvatarY + 27):halign(0):valign(0)
 			self:diffuse(nonButtonColor):diffusealpha(0):zoom(0.35)
         	self:settext("Uploading Scores...")
 		end,
@@ -752,6 +786,13 @@ t[#t + 1] = Def.ActorFrame {
 	InitCommand = function(self)
 		self:SetUpdateFunction(UpdateTime)
 	end,
+	-- 7k: a dark strip so the clock reads over the wheel
+	Def.Quad {
+		InitCommand = function(self)
+			self:xy(SCREEN_WIDTH, SCREEN_BOTTOM):halign(1):valign(1):zoomto(120, 13)
+			self:diffuse(color("0,0,0,0.75")):visible(ecfn)
+		end
+	},
 	LoadFont("Common Normal") .. {
 		Name = "CurrentTime",
 		InitCommand = function(self)
@@ -762,10 +803,52 @@ t[#t + 1] = Def.ActorFrame {
 	LoadFont("Common Normal") .. {
 		Name = "SessionTime",
 		InitCommand = function(self)
-			self:xy(SCREEN_CENTER_X, SCREEN_BOTTOM - 5):halign(0.5):valign(1):zoom(0.45)
+			self:xy(middleX, SCREEN_BOTTOM - 5):halign(0.5):valign(1):zoom(0.45)
+			-- ECFN has no session time, the bar is full enough
+			self:visible(not ecfn)
 		end
 	}
 }
+
+-- 7k song select: PLAYER DATA rows like the ECFN panels, labels on the left
+-- in pale blue and the numbers on the right
+if ecfn then
+	local rows = {
+		-- the rating the ranking site shows on the player's profile
+		{56, 150, AvatarY + 22, "RATING", function() return BMSSiteRating.text() end},
+		{56, 150, AvatarY + 37, "PLAYS", function() return tostring(playCount) end},
+		{162, 245, AvatarY + 22, "TIME", function() return SecondsToHHMMSS(playTime) end},
+		{162, 245, AvatarY + 37, "NOTES", function() return tostring(noteCount) end},
+	}
+	local block = Def.ActorFrame {
+		BeginCommand = function(self)
+			BMSSiteRating.refresh()
+			self:sleep(0.05):queuecommand("Set")
+		end,
+		BMSSiteRatingLoadedMessageCommand = function(self)
+			self:queuecommand("Set")
+		end,
+		PlayerRatingUpdatedMessageCommand = function(self)
+			self:queuecommand("Set")
+		end,
+	}
+	for _, r in ipairs(rows) do
+		block[#block + 1] = LoadFont("Common Normal") .. {
+			InitCommand = function(self)
+				self:xy(r[1], r[3]):halign(0):zoom(0.36):diffuse(color("#ffffff")):settext(r[4])
+			end,
+		}
+		block[#block + 1] = LoadFont("Common Normal") .. {
+			InitCommand = function(self)
+				self:xy(r[2], r[3]):halign(1):zoom(0.4):diffuse(color("#ffffff"))
+			end,
+			SetCommand = function(self)
+				self:settext(r[5]())
+			end,
+		}
+	end
+	t[#t + 1] = block
+end
 
 local function UpdateAvatar(self)
 	if getAvatarUpdateStatus() then

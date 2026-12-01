@@ -118,6 +118,13 @@ class DownloadablePack
 	std::string bannerUrl{ "" };
 	std::string thumbnail{ "" };
 	bool downloading{ false };
+	// osu! beatmap set (pack downloader's osu! source): installed with
+	// SongManager::InstallOsz; when a mirror gives no zip the next one in
+	// mirrors is tried
+	bool isOsz{ false };
+	int oszKeys{ 7 };
+	std::vector<std::string> mirrors{};
+	size_t mirrorIndex{ 0 };
 	bool isQueued();
 	RageTexture* GetThumbnailTexture();
 	// Lua
@@ -576,6 +583,29 @@ class DownloadManager
 	  std::vector<std::pair<std::string, std::string>> params,
 	  std::function<void(long, const std::string&)> done,
 	  bool duringGameplay = false);
+	// convert packs from the ranking site's /api/packs (the pack
+	// downloader's "res extensa" source). The packs go into
+	// downloadablePacks like EtternaOnline's, so DownloadAndInstall works on
+	// them; bmsPacks keeps their order and what EO packs don't have.
+	struct BMSPackInfo
+	{
+		int id{ 0 };
+		std::string level{};
+		int charts{ 0 };
+	};
+	std::vector<BMSPackInfo> bmsPacks{};
+	bool bmsPacksLoading{ false };
+	// done(ok, count) once the list is in (or failed)
+	void BMSRefreshPacks(std::function<void(bool, int)> done);
+	// osu! set from a search on the ranking site (/api/osu/search); kept in
+	// downloadablePacks under -setId
+	DownloadablePack* BMSAddOsuSet(int setId,
+								   const std::string& name,
+								   const std::vector<std::string>& mirrors,
+								   int keys);
+	// the osu! download failed or gave no zip: queues the next mirror,
+	// false when there is none left
+	bool BMSRetryOsuMirror(DownloadablePack* pack);
 	// sends a 7k play at 1.0x right after the song when logged in there
 	// gaugeGraph: the gauge over the song, comma separated 0-100 values;
 	// graphGauge: which gauge that is (EASY, GROOVE, HARD, EXHARD, DEATH),

@@ -162,8 +162,8 @@ end
 local bmsLamps = {
 	{"FullCombo", "FC", "#66ffff"},
 	{"ExHardClear", "EXH", "#ffd91a"},
-	{"HardClear", "HARD", "#ff4444"},
-	{"NormalClear", "CLEAR", "#ffdd33"},
+	{"HardClear", "HARD", "#ffffff"},
+	{"NormalClear", "CLEAR", "#4aa8ff"},
 	{"EasyClear", "EASY", "#66ff66"},
 	{"Failed", "F", "#e61e25"},
 }
@@ -183,6 +183,10 @@ end
 -- the gauge a score was played on is kept in its modifiers
 local function getBMSGaugeLamp(score)
 	local mods = string.lower(score:GetModifiers() or "")
+	-- O2Jam charts play on the O2Jam hard gauge
+	if mods:find("o2jamhard", 1, true) then
+		return 3
+	end
 	-- "exhardgauge" contains "hardgauge", check it first
 	if mods:find("exhardgauge", 1, true) or mods:find("deathgauge", 1, true) then
 		return 2
@@ -239,7 +243,7 @@ function getBestBMSLamp(chartKey)
 			if countsForLamp(s) then
 				local lamp = getBMSLampFromScore(s)
 				if lamp < 6 and (best == nil or lamp < best or
-						(lamp == best and s:GetWifeScore() > bestScore:GetWifeScore())) then
+						(lamp == best and getBMSScoreRate(s) > getBMSScoreRate(bestScore))) then
 					best = lamp
 					bestScore = s
 				end
@@ -247,6 +251,27 @@ function getBestBMSLamp(chartKey)
 		end
 	end
 	return best, bestScore
+end
+
+-- the play with the best EX score of a chart (failed plays too, like BMS:
+-- a failed play with a better EX is the new best EX), nil if never played
+function getBestBMSExScore(chartKey)
+	local best, bestEx
+	local rates = SCOREMAN:GetScoresByKey(chartKey)
+	if not rates then
+		return nil
+	end
+	for _, hsl in pairs(rates) do
+		for _, s in ipairs(hsl:GetScores()) do
+			if countsForLamp(s) then
+				local ex = getBMSExScore(s)
+				if bestEx == nil or ex > bestEx then
+					best, bestEx = s, ex
+				end
+			end
+		end
+	end
+	return best, bestEx
 end
 
 -- best lamp over all 7k charts of a song

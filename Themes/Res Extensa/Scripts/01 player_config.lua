@@ -42,7 +42,12 @@ local defaultGameplayCoordinates = {
 	LaneOrderY = -1,
 	-- 7k ECFN score graph (pacemaker); -1 = right of the notefield
 	PacemakerX = -1,
-	PacemakerY = -1
+	PacemakerY = -1,
+	-- 7k BMS style progress (bmsprogress.lua); -1 = by the notefield
+	BMSSongInfoX = -1,
+	BMSSongInfoY = -1,
+	BMSProgressX = -1,
+	BMSProgressY = -1
 }
 
 local defaultGameplaySizes = {
@@ -73,6 +78,9 @@ local defaultGameplaySizes = {
 	MusicRateZoom = 1.0,
 	LaneOrderZoom = 1.0, -- 7k lane order display
 	PacemakerZoom = 1.0, -- 7k ECFN score graph
+	BMSSongInfoZoom = 1.0, -- 7k BMS style song info
+	BMSProgressWidth = 8, -- 7k BMS style progress bar, pixels
+	BMSProgressHeight = 300,
 	BPMTextZoom = 1.0
 }
 
@@ -94,6 +102,7 @@ local defaultConfig = {
 	PlayerInfo = true,
 	FullProgressBar = true,
 	MiniProgressBar = true,
+	ProgressBarStyle = 0, -- 7k: 0 Etterna bars, 1 BMS song info + vertical bar
 	LaneCover = 0, -- soon to be changed to: 0=off, 1=sudden, 2=hidden
 	LaneCoverHeight = 10,
 	NPSDisplay = true,

@@ -680,24 +680,21 @@ LowLevelWindow_X11::TryVideoMode(const VideoModeParams& p, bool& bNewDeviceOut)
 	ASSERT(rate > 0);
 	CurrentParams.rate = static_cast<int>(roundf(rate));
 
-	if (!p.windowed) {
-		// Set our V-sync hint.
-		if (GLXEW_EXT_swap_control) // I haven't seen this actually implemented
-									// yet, but why not.
-			glXSwapIntervalEXT(Dpy, Win, CurrentParams.vsync ? 1 : 0);
-			// XXX: These two might be server-global. I should look into whether
-			// to try to preserve the original value on exit.
-#ifdef GLXEW_MESA_swap_control // Added in 1.7. 1.6 is still common out there
-							   // apparently.
-		else if (GLXEW_MESA_swap_control) // Haven't seen this NOT implemented
-										  // yet
-			glXSwapIntervalMESA(CurrentParams.vsync ? 1 : 0);
+	// Set the swap interval in every mode. This used to run only for
+	// exclusive fullscreen, so windowed and borderless windows kept the
+	// driver default, which on Mesa and NVIDIA is vsync on. That capped the
+	// game at the monitor refresh rate even with Vsync=0 and a high FrameLimit.
+	if (GLXEW_EXT_swap_control)
+		glXSwapIntervalEXT(Dpy, Win, CurrentParams.vsync ? 1 : 0);
+#ifdef GLXEW_MESA_swap_control
+	else if (GLXEW_MESA_swap_control)
+		glXSwapIntervalMESA(CurrentParams.vsync ? 1 : 0);
 #endif
-		else if (GLXEW_SGI_swap_control) // But old GLEW.
-			glXSwapIntervalSGI(CurrentParams.vsync ? 1 : 0);
-		else
-			CurrentParams.vsync = false; // Assuming it's not on
-	}
+	else if (GLXEW_SGI_swap_control && CurrentParams.vsync)
+		// SGI_swap_control cannot set an interval of 0.
+		glXSwapIntervalSGI(1);
+	else if (!GLXEW_SGI_swap_control)
+		CurrentParams.vsync = false; // Assuming it's not on
 
 	return ""; // Success
 }

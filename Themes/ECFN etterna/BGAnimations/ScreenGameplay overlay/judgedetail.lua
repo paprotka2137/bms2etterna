@@ -53,8 +53,16 @@ local function LiveNum(file, x, y, gw, gh, digits, get)
 			end,
 		}
 	end
+	-- performance: the glyphs change only when the number does (most of the
+	-- 22 numbers stay the same on a judgment)
+	local shown
 	setters[#setters + 1] = function()
-		local s = tostring(math.floor(math.abs(get()) + 0.5))
+		local v = math.floor(math.abs(get()) + 0.5)
+		if v == shown then
+			return
+		end
+		shown = v
+		local s = tostring(v)
 		if #s > digits then
 			s = s:sub(-digits)
 		end
@@ -201,9 +209,9 @@ return Def.ActorFrame {
 		refresh()
 	end,
 	ComboChangedMessageCommand = function(self)
-		local pss = STATSMAN:GetCurStageStats():GetPlayerStageStats()
-		if pss:MaxCombo() ~= maxCombo then
-			maxCombo = pss:MaxCombo()
+		local mc = STATSMAN:GetCurStageStats():GetPlayerStageStats():MaxCombo()
+		if mc ~= maxCombo then
+			maxCombo = mc
 			refresh()
 		end
 	end,

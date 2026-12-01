@@ -15,6 +15,7 @@ struct RenderState
 	ZTestMode depthTestMode = ZTEST_OFF;
 	bool depthWriteEnabled = false;
 	CullMode cullMode = CULL_BACK;
+	float zBias = 0.0f;
 };
 
 } // namespace DisplayAdapter

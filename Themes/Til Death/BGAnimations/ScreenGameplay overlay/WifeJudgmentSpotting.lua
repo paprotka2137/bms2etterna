@@ -27,15 +27,34 @@ local dvCur
 local jdgCur  -- Note: only for judgments with OFFSETS, might reorganize a bit later
 local tDiff
 local wifey
+-- running EX score on 7k
+local bmsExWeights = {
+	TapNoteScore_W1 = 2, TapNoteScore_W2 = 1, TapNoteScore_W3 = 0,
+	TapNoteScore_W4 = 0, TapNoteScore_W5 = 0, TapNoteScore_Miss = 0,
+}
+-- running O2Jam score on O2Jam charts, per judged note (a long note tail
+-- is a judgment of its own)
+local o2jamWeights = {
+	TapNoteScore_W1 = 100, TapNoteScore_W2 = 100, TapNoteScore_W3 = 91,
+	TapNoteScore_W4 = -800, TapNoteScore_W5 = -800, TapNoteScore_Miss = -800,
+}
+local o2jamPlay = isO2JamPlay()
+local o2jamGoods = 0
+local bmsEx = 0
+local bmsJudged = 0
 local curMeanSum = 0
 local curMeanCount = 0
 local judgect
 local pbtarget
+-- 7k target tracker: target and PB as score rates (0-1), set further down.
+-- The target is the pacemaker picked in Player Options (Scripts/BMSPacemaker.lua),
+-- the same one the ECFN score graph (pacemaker.lua) draws.
+local bmsTarget = (playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).TargetGoal or 93) / 100
+local bmsTargetText
+local bmsPBRate
 local positive = getMainColor("positive")
 local highlight = getMainColor("highlight")
 local negative = getMainColor("negative")
-
-local jdgCounts = {} -- Child references for the judge counter
 
 -- We can also pull in some localized aliases for workhorse functions for a modest speed increase
 local Round = notShit.round
@@ -246,6 +265,30 @@ local t =
 	JudgmentMessageCommand = function(self, msg)
 		tDiff = msg.WifeDifferential
 		wifey = Floor(msg.WifePercent * 100) / 100
+		-- 7k shows the LR2 / beatoraja rate of what was judged so far:
+		-- EX score (PGREAT 2, GREAT 1) over 2 per judged note. Counted here
+		-- because the judgment message comes before the stage stats update.
+		if hideMSD() and o2jamPlay then
+			-- O2Jam score of what was judged so far (bmsEx counts COOLs,
+			-- o2jamGoods GOODs)
+			local w = o2jamWeights[msg.Judgment]
+			if w and not msg.HoldNoteScore then
+				if w == 100 then
+					bmsEx = bmsEx + 1
+				elseif w == 91 then
+					o2jamGoods = o2jamGoods + 1
+				end
+				bmsJudged = bmsJudged + 1
+			end
+			wifey = Floor(getO2JamScoreOf(bmsEx, o2jamGoods, bmsJudged, bmsJudged) * 100) / 100
+		elseif hideMSD() then
+			local w = bmsExWeights[msg.Judgment]
+			if w and not msg.HoldNoteScore then
+				bmsEx = bmsEx + w
+				bmsJudged = bmsJudged + 1
+			end
+			wifey = bmsJudged > 0 and Floor(bmsEx / (bmsJudged * 2) * 10000) / 100 or 0
+		end
 		jdgct = msg.Val
 		if msg.Offset ~= nil then
 			dvCur = msg.Offset
@@ -256,21 +299,48 @@ local t =
 		else
 			dvCur = nil
 		end
-		if msg.WifePBGoal ~= nil and targetTrackerMode ~= 0 then
+		if hideMSD() then
+			-- 7k: the engine's differential is in wife points against a wife
+			-- target, but 7k shows the EX rate, so pace the target (or the
+			-- PB's EX rate) on the same EX score shown on screen
+			pbtarget = nil
+			local goal = pbtarget or bmsTarget
+			if o2jamPlay then
+				-- O2Jam score is not linear in notes: percent points behind / ahead
+				tDiff = wifey - goal * 100
+			else
+				-- EX points behind / ahead of the goal's pace (2 per judged note)
+				tDiff = bmsEx - goal * bmsJudged * 2
+			end
+		elseif msg.WifePBGoal ~= nil and targetTrackerMode ~= 0 then
 			pbtarget = msg.WifePBGoal
 			tDiff = msg.WifePBDifferential
 		end
 		jdgCur = msg.Judgment
+		if hideMSD() then
+			-- the ECFN score graph (pacemaker.lua) draws the same score
+			Broadcast(MESSAGEMAN, "BMSPace", {
+				ex = bmsEx,
+				judged = bmsJudged,
+				rate = o2jamPlay and (wifey / 100) or (bmsJudged > 0 and bmsEx / (bmsJudged * 2) or 0),
+			})
+		end
 		self:playcommand("SpottedOffset")
 	end,
 	PracticeModeResetMessageCommand = function(self)
 		tDiff = 0
 		wifey = 0
+		bmsEx = 0
+		o2jamGoods = 0
+		bmsJudged = 0
 		jdgct = 0
 		dvCur = nil
 		jdgCur = nil
 		curMeanSum = 0
 		curMeanCount = 0
+		if hideMSD() then
+			Broadcast(MESSAGEMAN, "BMSPace", {ex = 0, judged = 0, rate = 0})
+		end
 		self:playcommand("SpottedOffset")
 	end
 }
@@ -300,8 +370,19 @@ end
 ]]
 -- Mostly clientside now. We set our desired target goal and listen to the results rather than calculating ourselves.
 local target = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).TargetGoal
+
+-- 7k PB target: the best EX rate (O2Jam: score) at the current rate on this
+-- chart; set target: the pacemaker (A- .. AAA+, MAX, NEXT, MYBEST, goal %)
+if hideMSD() then
+	bmsPBRate = getBMSPBRateForCurrentChart()
+	local _, _, text
+	bmsTarget, _, text = getPacemakerRate(bmsPBRate)
+	bmsTargetText = text
+	-- the pacemaker replaces Tracker Mode on 7k (MYBEST is the PB mode)
+	bmsPBRate = nil
+end
 GAMESTATE:GetPlayerState():SetTargetGoal(target / 100)
-GAMESTATE:GetPlayerState():SetGoalTrackerUsesReplay(targetTrackerMode == 2)
+GAMESTATE:GetPlayerState():SetGoalTrackerUsesReplay(targetTrackerMode == 2 and not hideMSD())
 
 -- We can save space by wrapping the personal best and set percent trackers into one function, however
 -- this would make the actor needlessly cumbersome and unnecessarily punish those who don't use the
@@ -344,7 +425,11 @@ if targetTrackerMode == 0 then
 				else
 					diffuse(self, negative)
 				end
-				self:settextf("%5.2f (%5.2f%%)", tDiff, target)
+				if hideMSD() then
+					self:settextf("%5.2f (%s %5.2f%%)", tDiff, bmsTargetText or "", bmsTarget * 100)
+				else
+					self:settextf("%5.2f (%5.2f%%)", tDiff, target)
+				end
 			end
 		}
 else
@@ -375,7 +460,11 @@ else
 					else
 						diffuse(self, negative)
 					end
-					self:settextf("%5.2f (%5.2f%%)", tDiff, target)
+					if hideMSD() then
+						self:settextf("%5.2f (%s %5.2f%%)", tDiff, bmsTargetText or "", bmsTarget * 100)
+					else
+						self:settextf("%5.2f (%5.2f%%)", tDiff, target)
+					end
 				end
 			end
 		}
@@ -492,80 +581,9 @@ end
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 	Counts judgments.
 --]]
--- User Parameters
---==--==--==--==--==--==--==--==--==--==--==--==--==--==--==--==--==--==--==--==--==--==--==--==--==--==--==--==--==--==--==--==--==--==--
-local spacing = 10 -- Spacing between the judgetypes
-local frameWidth = 60 -- Width of the Frame
-local frameHeight = ((#jdgT + 1) * spacing) -- Height of the Frame
-local judgeFontSize = 0.40 -- Font sizes for different text elements
-local countFontSize = 0.35
-local gradeFontSize = 0.45
---==--==--==--==--==--==--==--==--==--==--==--==--==--==--==--==--==--==--==--==--==--==--==--==--==--==--==--==--==--==--==--==--==--==--
-
-local j =
-	Def.ActorFrame {
-	Name = "JudgeCounter",
-	InitCommand = function(self)
-		if (allowedCustomization) then
-			Movable.DeviceButton_p.element = self
-			Movable.DeviceButton_p.condition = enabledJudgeCounter
-		end
-		self:xy(MovableValues.JudgeCounterX, MovableValues.JudgeCounterY)
-	end,
-	OnCommand = function(self)
-		for i = 1, #jdgT do
-			jdgCounts[jdgT[i]] = self:GetChild(jdgT[i])
-		end
-	end,
-	SpottedOffsetCommand = function(self)
-		if jdgCur and jdgCounts[jdgCur] ~= nil then
-			settext(jdgCounts[jdgCur], jdgct)
-		end
-	end,
-	Def.Quad {
-		-- bg
-		InitCommand = function(self)
-			self:zoomto(frameWidth, frameHeight):diffuse(color("0,0,0,0.4"))
-		end
-	},
-	MovableBorder(frameWidth, frameHeight, 1, 0, 0)
-}
-
-local function makeJudgeText(judge, index) -- Makes text
-	return LoadFont("Common normal") ..
-		{
-			InitCommand = function(self)
-				self:xy(-frameWidth / 2 + 5, -frameHeight / 2 + (index * spacing)):zoom(judgeFontSize):halign(0)
-			end,
-			OnCommand = function(self)
-				settext(self, getShortJudgeStrings(judge))
-				diffuse(self, jcT[judge])
-			end
-		}
-end
-
-local function makeJudgeCount(judge, index) -- Makes county things for taps....
-	return LoadFont("Common Normal") ..
-		{
-			Name = judge,
-			InitCommand = function(self)
-				self:xy(frameWidth / 2 - 5, -frameHeight / 2 + (index * spacing)):zoom(countFontSize):halign(1):settext(0)
-			end,
-			PracticeModeResetMessageCommand= function(self)
-				self:settext(0)
-			end
-		}
-end
-
--- Build judgeboard
-for i = 1, #jdgT do
-	j[#j + 1] = makeJudgeText(jdgT[i], i)
-	j[#j + 1] = makeJudgeCount(jdgT[i], i)
-end
-
--- Now add the completed judgment table to the primary actor frame t if enabled
+-- the JUDGE DETAIL panel of the result screen, counted live
 if enabledJudgeCounter then
-	t[#t + 1] = j
+	t[#t + 1] = LoadActor("judgedetail")
 end
 
 --[[~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -1446,5 +1464,44 @@ mc = Def.ActorFrame {
 }
 
 -- t[#t + 1] = mc
+
+-- O2Jam pills: five slots under the combo, lit by the pills held. 15 COOLs
+-- in a row give one, a BAD uses one up and counts as a COOL.
+if o2jamPlay then
+	local slot, gap = 14, 4
+	local pillColor = color("#40e0ff")
+	local emptyColor = color("0.2,0.2,0.25,0.8")
+	local pills = Def.ActorFrame {
+		Name = "O2JamPills",
+		OnCommand = function(self)
+			local player = SCREENMAN:GetTopScreen():GetChild("PlayerP1")
+			local x = (player and player:GetX() or SCREEN_CENTER_X) + (MovableValues.NotefieldX or 0)
+			self:xy(x, SCREEN_CENTER_Y + (MovableValues.ComboY or -20) + 30)
+		end,
+		O2JamPillsMessageCommand = function(self, msg)
+			for i = 1, 5 do
+				local q = self:GetChild("pill" .. i)
+				if q then
+					q:finishtweening():diffuse(i <= msg.Pills and pillColor or emptyColor)
+				end
+			end
+			if msg.Used then
+				self:finishtweening():zoom(1.3):linear(0.15):zoom(1)
+			end
+		end,
+		PracticeModeResetMessageCommand = function(self)
+			self:playcommand("O2JamPillsMessage", {Pills = 0})
+		end,
+	}
+	for i = 1, 5 do
+		pills[#pills + 1] = Def.Quad {
+			Name = "pill" .. i,
+			InitCommand = function(self)
+				self:zoomto(slot, 6):x((i - 3) * (slot + gap)):diffuse(emptyColor)
+			end,
+		}
+	end
+	t[#t + 1] = pills
+end
 
 return t

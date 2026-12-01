@@ -1,317 +1,528 @@
+-- profile select in the look of the beatoraja ECFN skin: its select
+-- background and vignette, ":SELECT PROFILE" top left, the picked profile in
+-- the skin's grey window on the left and every profile as a silver wheel bar
+-- on the right (the title menu's bars and glowing cursor). Sizes are in the
+-- skin's 1920x1080 space scaled to the screen (ecfnScale / ecfnX).
+--
+-- The rating is this computer's 7K rating of the profile (BMSSiteRating's
+-- local rating: best lamps, Easy / Hard values, Etterna-style aggregate). A
+-- profile's scores are read only after it is picked, so the value is the one
+-- kept the last time that profile opened the song select
+-- (BMSSiteRating.profileRating). The engine's player rating is 0.01 for 7K.
+
 local translated_info = {
-	Title = THEME:GetString("ScreenSelectProfile", "Title"),
-	SongPlayed = THEME:GetString("ScreenSelectProfile", "SongPlayed"),
-	SongsPlayed = THEME:GetString("ScreenSelectProfile", "SongsPlayed"),
 	NoProfile = THEME:GetString("GeneralInfo", "NoProfile"),
-	PressStart = THEME:GetString("ScreenSelectProfile", "PressStartToJoin"),
-	Gamemode = THEME:GetString("ScreenSelectProfile", "GameMode"),
 }
 
-local function GetLocalProfiles()
-	local t = {}
-
-	for p = 0, PROFILEMAN:GetNumLocalProfiles() - 1 do
-		local profileID = PROFILEMAN:GetLocalProfileIDFromIndex(p)
-		local profile = PROFILEMAN:GetLocalProfileFromIndex(p)
-		local ProfileCard = Def.ActorFrame {
-			Name = p,
-			Def.Quad {
-				InitCommand = function(self)
-					self:y(-3.25):align(0.5,0.5):zoomto(260, 39.5):ztest(true)
-					self:diffusealpha(0)
-				end,
-			},
-			UIElements.TextButton(1, 1, "Common Large") ..  {
-				Name = "PlayerName",
-				InitCommand = function(self)
-					local txt = self:GetChild("Text")
-					local bg = self:GetChild("BG")
-					self:xy(38 / 2, -12)
-					txt:settextf("%s: %.2f", profile:GetDisplayName(), profile:GetPlayerRating())
-					txt:zoom(0.4):ztest(true):maxwidth((260 - 40 - 4) / 0.4)
-					bg:y(-3.25):align(0.5,0.5):zoomto(260, 39.5):zoomto(260, 39.5)
-					self:z((PROFILEMAN:GetNumLocalProfiles() - p))
-				end,
-				ClickCommand = function(self, params)
-					if params.update ~= "OnMouseDown" then return end
-					if params.event == "DeviceButton_left mouse button" then
-						SCREENMAN:GetTopScreen():SetProfileIndex(PLAYER_1, self:GetParent():GetName() + 1)
-						SCREENMAN:GetTopScreen():Finish()
-					end
-				end,
-				RolloverUpdateCommand = function(self, params)
-					if params.update == "in" then
-						self:diffusealpha(0.8)
-						self:GetParent():GetChild("SongsPlayed"):diffusealpha(0.8)
-					else		
-						self:diffusealpha(1)
-						self:GetParent():GetChild("SongsPlayed"):diffusealpha(1)
-					end
-				end,
-			},
-			LoadFont("Common Normal") ..  {
-				Name = "SongsPlayed",
-				InitCommand = function(self)
-					self:xy(38 / 2, 8):zoom(0.5):vertspacing(-8):ztest(true):maxwidth((260 - 40 - 4 - 60) / 0.5)
-				end,
-				BeginCommand = function(self)
-					local numSongsPlayed = profile:GetNumTotalSongsPlayed()
-					self:settextf("%i %s", numSongsPlayed, translated_info["SongPlayed"])
-				end
-			},
-			Def.Sprite {
-				InitCommand = function(self)
-					self:visible(true):halign(0):xy(-127, -3):ztest(true)
-				end,
-				BeginCommand = function(self)
-					self:queuecommand("ModifyAvatar")
-				end,
-				ModifyAvatarCommand = function(self)
-					self:finishtweening()
-					self:Load(getAssetPathFromProfileID("avatar", profileID))
-					self:zoomto(36, 36)
-				end
-			}
-		}
-		t[#t + 1] = ProfileCard
-	end
-
-	return t
+local s = ecfnScale()
+local function px(n)
+	return n * s
 end
-
-local function LoadCard(cColor)
-	local t = Def.ActorFrame {
-		Def.Quad {
-			InitCommand = function(self)
-				self:zoomto(260 + 4, 230 + 4)
-			end,
-			OnCommand = function(self)
-				self:diffuse(color("1,1,1,1"))
-			end
-		},
-		Def.Quad {
-			InitCommand = function(self)
-				self:zoomto(260, 230)
-			end,
-			OnCommand = function(self)
-				self:diffusealpha(0.5):diffuse(cColor)
-			end
-		}
-	}
-	return t
+local dir = THEME:GetCurrentThemeDirectory()
+if dir:sub(1, 1) ~= "/" then
+	dir = "/" .. dir
 end
-local function LoadPlayerStuff(Player)
-	local t = {}
+dir = dir .. "BGAnimations/ScreenSelectMusic decorations/ecfn/"
 
-	local pn = (Player == PLAYER_1) and 1
+local BAR_X, BAR_W, BAR_H = 1158, 730, 52
+local ROW_H = 64
+local LIST_Y = 200
+local VISIBLE = 10
 
-	t[#t + 1] = Def.ActorFrame {
-		Name = "JoinFrame",
-		LoadCard(Color("Purple")),
-		LoadFont("Common Normal") .. {
-			Text = translated_info["PressStart"],
-			InitCommand = function(self)
-				self:shadowlength(1)
-			end,
-			OnCommand = function(self)
-				self:diffuseshift():effectcolor1(Color("White")):effectcolor2(color("0.5,0.5,0.5"))
-			end
-		}
-	}
+local LABEL = color("#a0bef0")
+local SOFT = color("#aab9d7")
+local LIT = color("#9fd0ff")
 
-	t[#t + 1] = Def.ActorFrame {
-		Name = "BigFrame",
-		LoadCard(Brightness(getMainColor("positive"), 0.3)),
+-- every local profile, read once
+local profiles = {}
+for p = 0, PROFILEMAN:GetNumLocalProfiles() - 1 do
+	local profile = PROFILEMAN:GetLocalProfileFromIndex(p)
+	local e = {
+		id = PROFILEMAN:GetLocalProfileIDFromIndex(p),
+		name = profile:GetDisplayName(),
+		plays = profile:GetNumTotalSongsPlayed(),
+		secs = 0,
 	}
-	t[#t + 1] = Def.ActorFrame {
-		Name = "SmallFrame",
-		InitCommand = function(self)
-			self:y(-2)
-		end,
-		Def.Quad {
-			InitCommand = function(self)
-				self:zoomto(260, 40 + 2)
-			end,
-			OnCommand = function(self)
-				self:diffusealpha(0.3)
-			end
-		}
-	}
-
-	t[#t + 1] = Def.ActorScroller {
-		Name = "Scroller",
-		NumItemsToDraw = 6,
-		OnCommand = function(self)
-			self:y(1):SetFastCatchup(true):SetMask(270, 58):SetSecondsPerItem(0.15)
-		end,
-		TransformFunction = function(self, offset, itemIndex, numItems)
-			local focus = scale(math.abs(offset), 0, 2, 1, 0)
-			self:visible(false)
-			self:y(math.floor(offset * 40))
-			self:z(offset)
-		end,
-		children = GetLocalProfiles()
-	}
-
-	t[#t + 1] = Def.ActorFrame {
-		Name = "EffectFrame"
-	}
-	t[#t + 1] = LoadFont("Common Normal") .. {
-		--is there a reason we dont use this just for showing the "no profile" text??
-		Name = "SelectedProfileText",
-		InitCommand = function(self)
-			self:y(160):maxwidth(SCREEN_WIDTH * 0.9):visible(0)
+	local ok, secs = pcall(function() return profile:GetTotalSessionSeconds() end)
+	e.secs = ok and tonumber(secs) or 0
+	if BMSSiteRating and BMSSiteRating.profileRating then
+		local ok2, r = pcall(BMSSiteRating.profileRating, profile)
+		if ok2 and r then
+			e.rating = r.rating
+			e.clears = r.clears
 		end
-	}
-
-	return t
+	end
+	profiles[#profiles + 1] = e
 end
 
-local function UpdateInternal3(self, Player)
-	local pn = (Player == PLAYER_1) and 1
-	local frame = self:GetChild(string.format("P%uFrame", pn))
-	local scroller = frame:GetChild("Scroller")
-	local seltext = frame:GetChild("SelectedProfileText")
-	local joinframe = frame:GetChild("JoinFrame")
-	local smallframe = frame:GetChild("SmallFrame")
-	local bigframe = frame:GetChild("BigFrame")
+local sel = 1 -- 1-based picked profile
+local top = 1 -- first row shown
 
-	if GAMESTATE:IsHumanPlayer() then
-		frame:visible(true)
-			--using profile if any
-			joinframe:visible(false)
-			smallframe:visible(true)
-			bigframe:visible(true)
-			seltext:visible(false)--
-			scroller:visible(true)
-			local ind = SCREENMAN:GetTopScreen():GetProfileIndex(Player)
-			if ind > 0 then
-				scroller:SetDestinationItem(ind - 1)
-				seltext:settext(PROFILEMAN:GetLocalProfileFromIndex(ind - 1):GetDisplayName())
-			else
-				if SCREENMAN:GetTopScreen():SetProfileIndex(Player, 1) then
-					scroller:SetDestinationItem(0)
-					self:queuecommand("UpdateInternal2")
-				else
-					joinframe:visible(true)
-					smallframe:visible(false)
-					bigframe:visible(false)
-					scroller:visible(false)
-					seltext:visible(true):settext(translated_info["NoProfile"])
+local function picked()
+	return profiles[sel]
+end
+
+local function ratingText(e)
+	if e and e.rating then
+		return string.format("%.2f", e.rating)
+	end
+	return "-"
+end
+
+local function playTime(secs)
+	secs = math.floor(secs or 0)
+	local h = math.floor(secs / 3600)
+	local m = math.floor((secs % 3600) / 60)
+	return string.format("%dh %02dm", h, m)
+end
+
+local function avatarOf(e)
+	return getAssetPathFromProfileID("avatar", e.id)
+end
+
+local function screen()
+	return SCREENMAN:GetTopScreen()
+end
+
+-- text fitted to a height in skin pixels (the title menu's fit)
+local function fit(self, h)
+	local txt = self:GetText()
+	self:settext("Ag")
+	local z = h * s * 0.8 / self:GetHeight()
+	self:settext(txt):zoom(z)
+	return z
+end
+
+-- text in an ECFN font: fixed, or get() on Refresh
+local function text(font, x, y, h, align, c, value, maxw)
+	return LoadFont(font) .. {
+		InitCommand = function(self)
+			self:settext("Ag")
+			self.z = fit(self, h)
+			self:halign(align or 0):valign(0.5):xy(x, y):diffuse(c or color("#ffffff"))
+			self:shadowlength(2 * s):shadowcolor(color("0,0,0,0.6"))
+			if maxw then
+				self:maxwidth(maxw / self.z)
+			end
+			self:settext(type(value) == "string" and value or "")
+		end,
+		RefreshCommand = function(self)
+			if type(value) == "function" then
+				local v, c2 = value()
+				self:settext(v or "")
+				if c2 then
+					self:diffuse(c2)
 				end
 			end
-	else
-		joinframe:visible(true)
-		scroller:visible(false)
-		seltext:visible(false)
-		smallframe:visible(false)
-		bigframe:visible(false)
-	end
+		end,
+	}
 end
 
 local t = Def.ActorFrame {}
 
-t[#t + 1] = Def.ActorFrame {
-	StorageDevicesChangedMessageCommand = function(self, params)
-		self:queuecommand("UpdateInternal2")
+t[#t + 1] = Def.Quad {
+	InitCommand = function(self)
+		self:halign(0):valign(0):zoomto(SCREEN_WIDTH, SCREEN_HEIGHT):diffuse(color("0,0,0,1"))
 	end,
-	BeginCommand = function(self)
-		SCREENMAN:GetTopScreen():AddInputCallback(function(event)
-			if event.type == "InputEventType_FirstPress" then
-				if event.button == "Start" then
-					MESSAGEMAN:Broadcast("StartButton")
-					if not GAMESTATE:IsHumanPlayer() then
-						SCREENMAN:GetTopScreen():SetProfileIndex(PLAYER_1, -1)
-					else
-						SCREENMAN:GetTopScreen():Finish()
-					end
-				elseif event.button == "MenuUp"  or event.button == "Up" then
-					if GAMESTATE:IsHumanPlayer() then
-						local ind = SCREENMAN:GetTopScreen():GetProfileIndex(PLAYER_1)
-						if ind > 1 then
-							if SCREENMAN:GetTopScreen():SetProfileIndex(PLAYER_1, ind - 1) then
-								MESSAGEMAN:Broadcast("DirectionButton")
-								self:queuecommand("UpdateInternal2")
-							end
-						end
-					end
-				elseif event.button == "MenuDown" or event.button == "Down" then
-					if GAMESTATE:IsHumanPlayer() then
-						local ind = SCREENMAN:GetTopScreen():GetProfileIndex(PLAYER_1)
-						if ind > 0 then
-							if SCREENMAN:GetTopScreen():SetProfileIndex(PLAYER_1, ind + 1) then
-								MESSAGEMAN:Broadcast("DirectionButton")
-								self:queuecommand("UpdateInternal2")
-							end
-						end
-					end
-				elseif event.button == "Back" then
-					SCREENMAN:GetTopScreen():Cancel()
-				end
-			end
-		end)
+}
+t[#t + 1] = Def.Sprite {
+	Texture = dir .. "background.png",
+	InitCommand = function(self)
+		self:halign(0):valign(0):zoomto(SCREEN_WIDTH, SCREEN_HEIGHT)
 	end,
-	PlayerJoinedMessageCommand = function(self, params)
-		self:queuecommand("UpdateInternal2")
+}
+t[#t + 1] = Def.Sprite {
+	Texture = dir .. "shadow.png",
+	InitCommand = function(self)
+		self:halign(0):valign(0):zoomto(SCREEN_WIDTH, SCREEN_HEIGHT)
 	end,
-	PlayerUnjoinedMessageCommand = function(self, params)
-		self:queuecommand("UpdateInternal2")
-	end,
-	OnCommand = function(self, params)
-		self:queuecommand("UpdateInternal2")
-	end,
-	UpdateInternal2Command = function(self)
-		UpdateInternal3(self, PLAYER_1)
-	end,
-	children = {
-		Def.ActorFrame {
-			Name = "P1Frame",
-			InitCommand = function(self)
-				self:Center()
-			end,
-			OnCommand = function(self)
-				self:zoom(0):bounceend(0.25):zoom(1)
-			end,
-			OffCommand = function(self)
-				self:bouncebegin(0.25):zoom(0)
-			end,
-			PlayerJoinedMessageCommand = function(self, param)
-				if param.Player == PLAYER_1 then
-					self:zoom(1.15):bounceend(0.175):zoom(1.0)
-				end
-			end,
-			children = LoadPlayerStuff(PLAYER_1)
-		},
-		-- sounds
-		LoadActor(THEME:GetPathS("Common", "start")) .. {
-			StartButtonMessageCommand = function(self)
-				self:play()
-			end
-		},
-		LoadActor(THEME:GetPathS("Common", "cancel")) .. {
-			BackButtonMessageCommand = function(self)
-				self:play()
-			end
-		},
-		LoadActor(THEME:GetPathS("Common", "value")) .. {
-			DirectionButtonMessageCommand = function(self)
-				self:play()
-			end
-		}
+}
+
+-- top left screen name, strips and footer like the title menu
+t[#t + 1] = text("ECFN Normal", ecfnX(14), px(40), 26, 0, color("#ffffff"), ":SELECT PROFILE")
+local function strip(y)
+	return Def.Quad {
+		InitCommand = function(self)
+			self:halign(0):valign(0):xy(0, y):zoomto(SCREEN_WIDTH, 2 * s)
+			self:diffuseleftedge(color("#c8d2e0")):diffuserightedge(color("#3f9fff")):diffusealpha(0.55)
+		end,
 	}
-}
-t[#t + 1] = LoadActor("_frame")
-t[#t + 1] = LoadFont("Common Large") .. {
+end
+t[#t + 1] = strip(px(72))
+t[#t + 1] = Def.Quad {
 	InitCommand = function(self)
-		self:xy(5, 32):halign(0):valign(1):zoom(0.55):diffuse(getMainColor("positive"))
-		self:settextf("%s:", translated_info["Title"])
+		self:halign(0):valign(0):xy(0, SCREEN_HEIGHT - px(40)):zoomto(SCREEN_WIDTH, px(40)):diffuse(color("0,0,0,0.55"))
+	end,
+}
+t[#t + 1] = strip(SCREEN_HEIGHT - px(40))
+t[#t + 1] = text("ECFN Normal", ecfnX(20), SCREEN_HEIGHT - px(20), 16, 0, SOFT,
+	"MODE  " .. string.upper(GAMESTATE:GetCurrentGame():GetName()))
+t[#t + 1] = text("ECFN Normal", ecfnX(1900), SCREEN_HEIGHT - px(20), 16, 1, SOFT,
+	"UP / DOWN  SELECT        START  DECIDE        BACK  EXIT")
+
+---------------------------------------------------------------------------
+-- the picked profile in the skin's window, left
+---------------------------------------------------------------------------
+local WX, WY, WW, WH = 150, 200, 640, 562
+local detail = Def.ActorFrame {
+	Name = "Detail",
+	OnCommand = function(self)
+		self:diffusealpha(0):addx(-px(30)):decelerate(0.25):diffusealpha(1):addx(px(30))
+	end,
+	OffCommand = function(self)
+		self:accelerate(0.15):diffusealpha(0)
+	end,
+}
+detail[#detail + 1] = text("ECFN Normal", ecfnX(WX + 4), px(WY - 18), 18, 0, LABEL, "PLAYER DATA")
+detail[#detail + 1] = Def.Sprite {
+	Texture = dir .. "win_profile.png",
+	InitCommand = function(self)
+		self:halign(0):valign(0):xy(ecfnX(WX), px(WY)):zoomto(px(WW), px(WH))
+	end,
+}
+-- avatar with a dark frame
+local AX, AY, AV = WX + 32, WY + 48, 200
+detail[#detail + 1] = Def.Quad {
+	InitCommand = function(self)
+		self:halign(0):valign(0):xy(ecfnX(AX - 3), px(AY - 3)):zoomto(px(AV + 6), px(AV + 6)):diffuse(color("#1a1d24"))
+	end,
+}
+detail[#detail + 1] = Def.Sprite {
+	InitCommand = function(self)
+		self:halign(0):valign(0):xy(ecfnX(AX), px(AY))
+	end,
+	ShowCommand = function(self)
+		local e = picked()
+		if not e then
+			self:visible(false)
+			return
+		end
+		self:visible(true):Load(avatarOf(e)):zoomto(px(AV), px(AV))
+	end,
+}
+-- name, rating right of the avatar
+local NX = AX + AV + 28
+detail[#detail + 1] = text("ECFN Normal", ecfnX(NX), px(AY + 12), 16, 0, LABEL, "NAME")
+detail[#detail + 1] = text("ECFN Bar", ecfnX(NX), px(AY + 52), 40, 0, color("#ffffff"), function()
+	local e = picked()
+	return e and e.name or translated_info.NoProfile
+end, px(WX + WW - 24 - NX))
+detail[#detail + 1] = Def.Sprite {
+	Texture = dir .. "name_line.png",
+	InitCommand = function(self)
+		self:halign(0):xy(ecfnX(NX - 6), px(AY + 84)):zoomto(px(WX + WW - 16 - NX), px(12))
+	end,
+}
+detail[#detail + 1] = text("ECFN Normal", ecfnX(NX), px(AY + 118), 16, 0, LABEL, "7K RATING")
+detail[#detail + 1] = text("ECFN Large", ecfnX(NX), px(AY + 168), 60, 0, LIT, function()
+	local e = picked()
+	return ratingText(e), (e and e.rating) and LIT or color("#6a7488")
+end)
+
+-- stats, a row each, under the avatar
+local SY = AY + AV + 40
+local function statRow(i, label, get)
+	local y = SY + (i - 1) * 56
+	return Def.ActorFrame {
+		Def.Quad {
+			InitCommand = function(self)
+				self:halign(0):valign(0):xy(ecfnX(AX), px(y)):zoomto(px(WW - 64), px(46)):diffuse(color("0,0,0,0.28"))
+			end,
+		},
+		text("ECFN Normal", ecfnX(AX + 16), px(y + 23), 18, 0, SOFT, label),
+		text("ECFN Bar", ecfnX(AX + WW - 64 - 16), px(y + 23), 26, 1, color("#ffffff"), get),
+	}
+end
+detail[#detail + 1] = statRow(1, "RATED CLEARS", function()
+	local e = picked()
+	return (e and e.clears) and tostring(e.clears) or "-"
+end)
+detail[#detail + 1] = statRow(2, "SONGS PLAYED", function()
+	local e = picked()
+	return e and tostring(e.plays) or "-"
+end)
+detail[#detail + 1] = statRow(3, "PLAY TIME", function()
+	local e = picked()
+	return e and playTime(e.secs) or "-"
+end)
+detail[#detail + 1] = text("ECFN Normal", ecfnX(WX + 4), px(WY + WH + 26), 15, 0, SOFT, function()
+	local e = picked()
+	if e and not e.rating then
+		return "NO RATING YET: IT IS WORKED OUT WHEN THIS PROFILE OPENS THE SONG SELECT"
 	end
+	return "LOCAL RATING FROM THIS COMPUTER'S BEST LAMPS, AS OF THE LAST SONG SELECT"
+end, px(WW))
+t[#t + 1] = detail
+
+---------------------------------------------------------------------------
+-- every profile as a wheel bar, right
+---------------------------------------------------------------------------
+local list = Def.ActorFrame {
+	Name = "List",
+	OnCommand = function(self)
+		self:diffusealpha(0):addx(px(40)):decelerate(0.25):diffusealpha(1):addx(-px(40))
+	end,
+	OffCommand = function(self)
+		self:accelerate(0.15):diffusealpha(0)
+	end,
 }
-t[#t+1] = LoadFont("Common Large") .. {
+list[#list + 1] = text("ECFN Normal", ecfnX(BAR_X + 4), px(LIST_Y - 18), 18, 0, LABEL,
+	string.format("PROFILES  %d", #profiles))
+
+local function pick(i, finish)
+	if not profiles[i] then
+		return
+	end
+	if i ~= sel then
+		if screen():SetProfileIndex(PLAYER_1, i) then
+			MESSAGEMAN:Broadcast("DirectionButton")
+		end
+	end
+	if finish then
+		MESSAGEMAN:Broadcast("StartButton")
+		screen():Finish()
+	end
+end
+
+local cursor = dir .. "cursor.png"
+for slot = 1, math.min(VISIBLE, #profiles) do
+	local y = LIST_Y + 12 + (slot - 1) * ROW_H + BAR_H / 2
+	local function entry()
+		return profiles[top + slot - 1], top + slot - 1
+	end
+	local function isSel()
+		local _, i = entry()
+		return i == sel
+	end
+	list[#list + 1] = Def.ActorFrame {
+		Name = "Row" .. slot,
+		InitCommand = function(self)
+			self:xy(ecfnX(BAR_X), px(y))
+		end,
+		-- the picked bar slides left inside the glowing cursor
+		ShowCommand = function(self)
+			self:finishtweening():decelerate(0.1):x(ecfnX(BAR_X) - (isSel() and px(40) or 0))
+		end,
+		Def.Sprite {
+			Texture = THEME:GetPathG("", "_title bar 1x2"),
+			InitCommand = function(self)
+				self:animate(false):setstate(0):halign(0):zoomto(px(BAR_W), px(BAR_H))
+			end,
+			ShowCommand = function(self)
+				self:setstate(isSel() and 1 or 0)
+			end,
+		},
+		Def.Sprite {
+			Texture = cursor,
+			InitCommand = function(self)
+				self:halign(0):x(-px(10)):zoomto(px(712), px(83)):visible(false)
+			end,
+			ShowCommand = function(self)
+				self:visible(isSel())
+			end,
+		},
+		Def.Sprite {
+			Texture = cursor,
+			InitCommand = function(self)
+				self:halign(0):x(-px(10)):zoomto(px(712), px(83)):blend("BlendMode_Add"):visible(false)
+				self:diffuseshift():effectcolor1(color("1,1,1,0")):effectcolor2(color("1,1,1,0.6")):effectperiod(2.5)
+			end,
+			ShowCommand = function(self)
+				self:visible(isSel())
+			end,
+		},
+		-- small avatar in the bar's left end
+		Def.Sprite {
+			InitCommand = function(self)
+				self:halign(0):x(px(44))
+			end,
+			ShowCommand = function(self)
+				local e = entry()
+				if not e then
+					self:visible(false)
+					return
+				end
+				self:visible(true):Load(avatarOf(e)):zoomto(px(38), px(38))
+			end,
+		},
+		LoadFont("ECFN Bar") .. {
+			InitCommand = function(self)
+				self:settext("Ag")
+				self.z = fit(self, 26)
+				self:halign(0):x(px(96)):y(px(1)):shadowlength(2 * s):shadowcolor(color("0,0,0,0.75"))
+				self:maxwidth(px(300) / self.z)
+			end,
+			ShowCommand = function(self)
+				local e = entry()
+				self:settext(e and e.name or "")
+				self:diffuse(isSel() and color("#ffffff") or color("#e8eef8"))
+			end,
+		},
+		-- rating at the silver part's right end
+		LoadFont("ECFN Bar") .. {
+			InitCommand = function(self)
+				self:settext("Ag")
+				self.z = fit(self, 24)
+				self:halign(1):x(px(515)):y(px(1)):shadowlength(2 * s):shadowcolor(color("0,0,0,0.75"))
+			end,
+			ShowCommand = function(self)
+				local e = entry()
+				self:settext(ratingText(e))
+				if e and e.rating then
+					self:diffuse(isSel() and LIT or color("#d0dcf0"))
+				else
+					self:diffuse(color("#8a94a8"))
+				end
+			end,
+		},
+		-- songs played on the dark tail
+		LoadFont("ECFN Normal") .. {
+			InitCommand = function(self)
+				self:settext("Ag")
+				self.z = fit(self, 15)
+				self:halign(1):x(px(BAR_W - 18)):y(px(1)):maxwidth(px(170) / self.z)
+			end,
+			ShowCommand = function(self)
+				local e = entry()
+				self:settext(e and string.format("%d PLAYS", e.plays) or "")
+				self:diffuse(SOFT)
+			end,
+		},
+		-- mouse: hover picks, click decides
+		UIElements.QuadButton(1, 1) .. {
+			InitCommand = function(self)
+				self:halign(0):zoomto(px(BAR_W), px(BAR_H)):diffusealpha(0)
+			end,
+			MouseOverCommand = function(self)
+				local _, i = entry()
+				pick(i, false)
+			end,
+			MouseDownCommand = function(self, params)
+				if params.event == "DeviceButton_left mouse button" then
+					local _, i = entry()
+					pick(i, true)
+				end
+			end,
+		},
+	}
+end
+
+-- more rows than fit: arrows above and under the list
+if #profiles > VISIBLE then
+	list[#list + 1] = text("ECFN Normal", ecfnX(BAR_X + BAR_W / 2), px(LIST_Y + 2), 16, 0.5, SOFT, function()
+		return top > 1 and "MORE ABOVE" or ""
+	end)
+	list[#list + 1] = text("ECFN Normal", ecfnX(BAR_X + BAR_W / 2), px(LIST_Y + 24 + VISIBLE * ROW_H), 16, 0.5, SOFT, function()
+		return top + VISIBLE - 1 < #profiles and "MORE BELOW" or ""
+	end)
+end
+t[#t + 1] = list
+
+-- no profile at all
+t[#t + 1] = LoadFont("ECFN Normal") .. {
+	Name = "NoProfile",
 	InitCommand = function(self)
-		self:xy(5, SCREEN_HEIGHT-21)
-		self:halign(0):valign(0):zoom(0.35):diffuse(getMainColor("positive"))
-		self:settextf("%s: %s", translated_info["Gamemode"], GAMESTATE:GetCurrentGame():GetName())
+		self:settext(translated_info.NoProfile)
+		fit(self, 24)
+		self:Center():diffuse(SOFT):visible(false)
+	end,
+}
+
+---------------------------------------------------------------------------
+-- state and input (same rules as the stock screen)
+---------------------------------------------------------------------------
+local function update(self)
+	local top_ = screen()
+	local ind = top_:GetProfileIndex(PLAYER_1)
+	if ind <= 0 then
+		if top_:SetProfileIndex(PLAYER_1, 1) then
+			ind = 1
+		end
+	end
+	local none = ind <= 0 or #profiles == 0
+	self:GetChild("NoProfile"):visible(none)
+	self:GetChild("List"):visible(not none)
+	self:GetChild("Detail"):visible(not none)
+	if none then
+		return
+	end
+	sel = ind
+	if sel < top then
+		top = sel
+	elseif sel > top + VISIBLE - 1 then
+		top = sel - VISIBLE + 1
+	end
+	self:playcommand("Show")
+	self:playcommand("Refresh")
+end
+
+local function move(self, d)
+	if not GAMESTATE:IsHumanPlayer() then
+		return
+	end
+	local ind = screen():GetProfileIndex(PLAYER_1)
+	if ind > 0 and profiles[ind + d] and screen():SetProfileIndex(PLAYER_1, ind + d) then
+		MESSAGEMAN:Broadcast("DirectionButton")
+		self:queuecommand("Update")
+	end
+end
+
+t.BeginCommand = function(self)
+	screen():AddInputCallback(function(event)
+		if event.type ~= "InputEventType_FirstPress" and event.type ~= "InputEventType_Repeat" then
+			return
+		end
+		local dev = event.DeviceInput and event.DeviceInput.button
+		if event.button == "MenuUp" or event.button == "Up" or dev == "DeviceButton_mousewheel up" then
+			move(self, -1)
+		elseif event.button == "MenuDown" or event.button == "Down" or dev == "DeviceButton_mousewheel down" then
+			move(self, 1)
+		elseif event.type == "InputEventType_FirstPress" then
+			if event.button == "Start" then
+				MESSAGEMAN:Broadcast("StartButton")
+				if not GAMESTATE:IsHumanPlayer() then
+					screen():SetProfileIndex(PLAYER_1, -1)
+				else
+					screen():Finish()
+				end
+			elseif event.button == "Back" then
+				screen():Cancel()
+			end
+		end
+	end)
+end
+t.OnCommand = function(self)
+	self:queuecommand("Update")
+end
+t.UpdateCommand = update
+t.StorageDevicesChangedMessageCommand = function(self)
+	self:queuecommand("Update")
+end
+t.PlayerJoinedMessageCommand = function(self)
+	self:queuecommand("Update")
+end
+t.PlayerUnjoinedMessageCommand = function(self)
+	self:queuecommand("Update")
+end
+-- hover changed the pick
+t.DirectionButtonMessageCommand = function(self)
+	self:queuecommand("Update")
+end
+
+-- sounds
+t[#t + 1] = LoadActor(THEME:GetPathS("Common", "start")) .. {
+	StartButtonMessageCommand = function(self)
+		self:play()
+	end,
+}
+t[#t + 1] = LoadActor(THEME:GetPathS("Common", "cancel")) .. {
+	BackButtonMessageCommand = function(self)
+		self:play()
+	end,
+}
+t[#t + 1] = LoadActor(THEME:GetPathS("Common", "value")) .. {
+	DirectionButtonMessageCommand = function(self)
+		self:play()
 	end,
 }
 

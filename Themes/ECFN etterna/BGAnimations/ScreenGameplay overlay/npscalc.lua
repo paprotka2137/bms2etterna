@@ -139,18 +139,13 @@ end
 -- Every time it is called, the function will loop and remove all old notes
 -- from noteTable and subtract the corresponding chord size from noteSum.
 local function removeNote(pn)
-	local exit = false
-	while not exit do
-		if #noteTable[pn] >= 1 then
-			if noteTable[pn][1][1] + npsWindow[pn] < GetTimeSinceStart() then
-				noteSum[pn] = noteSum[pn] - noteTable[pn][1][2]
-				table.remove(noteTable[pn], 1)
-			else
-				exit = true
-			end
-		else
-			exit = true
-		end
+	-- performance: the clock is read once per call, not once per note
+	local now = GetTimeSinceStart()
+	local notes = noteTable[pn]
+	local window = npsWindow[pn]
+	while notes[1] ~= nil and notes[1][1] + window < now do
+		noteSum[pn] = noteSum[pn] - notes[1][2]
+		table.remove(notes, 1)
 	end
 end
 
@@ -160,13 +155,28 @@ local function getCurNPS(pn)
 	return noteSum[pn] / clamp(GAMESTATE:GetSongPosition():GetMusicSeconds(), minWindow, npsWindow[pn])
 end
 
+-- performance: the players and the text actor are looked up once, and the
+-- text is set only when the shown numbers change (not laid out every frame)
+local enabledPlayers
+local npsText = {}
+-- rounds like "%0.0f" does (halves to even), so the text changes exactly
+-- when the shown number does
+local function round0(x)
+	local f = math.floor(x)
+	local d = x - f
+	if d > 0.5 or (d == 0.5 and f % 2 == 1) then
+		return f + 1
+	end
+	return f
+end
+local shownNPS, shownPeak = {}, {}
+
 -- This is an update function that is being called every frame while this is loaded.
 local function Update(self)
-	self.InitCommand = function(self)
-		self:SetUpdateFunction(Update)
+	if enabledPlayers == nil then
+		enabledPlayers = GAMESTATE:GetEnabledPlayers()
 	end
-
-	for _, pn in pairs(GAMESTATE:GetEnabledPlayers()) do
+	for _, pn in ipairs(enabledPlayers) do
 		if enabled.NPSDisplay[pn] or enabled.NPSGraph[pn] then
 			-- We want to constantly check for old notes to remove and update the NPS counter text.
 			removeNote(pn)
@@ -193,7 +203,15 @@ local function Update(self)
 						tostring(dynamicWindow)
 					)
 				else
-					self:GetDescendant("NPSDisplay", "Text"):settextf("%0.0f %s (%s %0.0f)", curNPS, translated_info["NPS"], translated_info["Peak"], peakNPS[pn])
+					-- the text rounds to whole numbers: compare what it would show
+					local n, p = round0(curNPS), round0(peakNPS[pn])
+					if n ~= shownNPS[pn] or p ~= shownPeak[pn] then
+						shownNPS[pn], shownPeak[pn] = n, p
+						if npsText[pn] == nil then
+							npsText[pn] = self:GetDescendant("NPSDisplay", "Text")
+						end
+						npsText[pn]:settextf("%0.0f %s (%s %0.0f)", curNPS, translated_info["NPS"], translated_info["Peak"], peakNPS[pn])
+					end
 				end
 			end
 			-- update the window size.

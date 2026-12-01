@@ -306,49 +306,69 @@ DisplayAdapter::CommandBatcher::HandleDrawCommand(
 		InsertRenderTargetCommand(0, false);
 	}
 
+	auto makeCall = [&]() {
+		DrawCall call{ *m_CurrentPipeline,
+					   (size_t)indexOffset,
+					   (size_t)0,
+					   renderState.blendingMode,
+					   renderState.depthTestMode,
+					   renderState.depthWriteEnabled,
+					   renderState.cullMode };
+		call.DepthBias = renderState.zBias;
+		return call;
+	};
+
 	auto& node = m_RenderNodes[m_CurrentNodeIndex];
 	if (!node.DrawCalls.size()) {
-		m_RenderNodes[m_CurrentNodeIndex].DrawCalls.push_back(
-		  DrawCall{ *m_CurrentPipeline,
-					(size_t)indexOffset,
-					(size_t)0,
-					renderState.blendingMode,
-					renderState.depthTestMode,
-					renderState.depthWriteEnabled,
-					renderState.cullMode });
+		node.DrawCalls.push_back(makeCall());
+	}
+
+	// a pending ClearZBuffer has to happen right before this draw, so it can't
+	// be merged into a call that was already filled
+	if (m_PendingDepthClear) {
+		m_PendingDepthClear = false;
+		auto& last = node.DrawCalls.back();
+		if (last.IndexCount == 0) {
+			const auto settings = last.Settings;
+			last = makeCall();
+			last.Settings = settings;
+		} else {
+			node.DrawCalls.push_back(makeCall());
+		}
+		node.DrawCalls.back().ClearDepth = true;
 	}
 
 	// if we previously filled in a different draw call, we should create a new
 	// one
 	// or if we changed render state stuffs
 
+	auto& last = node.DrawCalls.back();
 	bool filledPreviousCall =
-	  node.DrawCalls[node.DrawCalls.size() - 1].IndexCount != 0 &&
-	  node.DrawCalls[node.DrawCalls.size() - 1].IndexCount +
-		  node.DrawCalls[node.DrawCalls.size() - 1].IndexOffset !=
-		indexOffset;
+	  last.IndexCount != 0 &&
+	  last.IndexCount + last.IndexOffset != (size_t)indexOffset;
 	bool differentRenderState =
 	  !filledPreviousCall &&
-	  std::tie(node.DrawCalls[node.DrawCalls.size() - 1].BlendingMode,
-			   node.DrawCalls[node.DrawCalls.size() - 1].DepthTestMode,
-			   node.DrawCalls[node.DrawCalls.size() - 1].DepthWriteEnabled,
-			   node.DrawCalls[node.DrawCalls.size() - 1].cullMode) !=
-		std::tie(renderState.blendingMode,
-				 renderState.depthTestMode,
-				 renderState.depthWriteEnabled,
-				 renderState.cullMode);
+	  std::tie(last.BlendingMode,
+			   last.DepthTestMode,
+			   last.DepthWriteEnabled,
+			   last.cullMode,
+			   last.DepthBias) != std::tie(renderState.blendingMode,
+										  renderState.depthTestMode,
+										  renderState.depthWriteEnabled,
+										  renderState.cullMode,
+										  renderState.zBias);
 
 	if (filledPreviousCall || differentRenderState) {
-		node.DrawCalls.push_back(DrawCall{ *m_CurrentPipeline,
-										   (size_t)indexOffset,
-										   (size_t)0,
-										   renderState.blendingMode,
-										   renderState.depthTestMode,
-										   renderState.depthWriteEnabled,
-										   renderState.cullMode });
+		node.DrawCalls.push_back(makeCall());
 	}
 
-	node.DrawCalls[node.DrawCalls.size() - 1].IndexCount += indexCount;
+	node.DrawCalls.back().IndexCount += indexCount;
+}
+
+void
+DisplayAdapter::CommandBatcher::InsertClearDepthCommand()
+{
+	m_PendingDepthClear = true;
 }
 
 void
@@ -368,6 +388,7 @@ DisplayAdapter::CommandBatcher::Clear()
 	m_CurrentPipeline = std::nullopt;
 	m_SwapchainNodeIndex = std::nullopt;
 	m_CurrentNodeIndex = 0;
+	m_PendingDepthClear = false;
 }
 
 void

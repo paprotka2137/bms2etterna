@@ -35,14 +35,38 @@ local function dim(c, f)
 	return {c[1] * f, c[2] * f, c[3] * f, 1}
 end
 
+-- performance: the dimmed colors are made once per gauge instead of a new
+-- table on every life change and flicker tick
+for _, g in pairs(gauges) do
+	g.lowFlicker, g.highFlicker = dim(g.low, 0.55), dim(g.high, 0.55)
+	g.lowOff, g.highOff = dim(g.low, 0.22), dim(g.high, 0.22)
+end
+
 local function segColor(i)
 	-- segment i holds the gauge from (i-1)*2 to i*2 percent
 	return i * 2 > gauge.border and gauge.high or gauge.low
 end
+local function segFlicker(i)
+	return i * 2 > gauge.border and gauge.highFlicker or gauge.lowFlicker
+end
+local function segOff(i)
+	return i * 2 > gauge.border and gauge.highOff or gauge.lowOff
+end
+
+-- the segment actors, found once (no GetChild("Seg" .. i) per frame)
+local segs = {}
+local borderActor
+local streamHidden = false
+local drawnGauge -- the gauge the segments were last colored for
+local drawnLit = -1
 
 local t = Def.ActorFrame {
 	Name = "BMSGauge",
 	InitCommand = function(self)
+		for i = 1, segments do
+			segs[i] = self:GetChild("Seg" .. i)
+		end
+		borderActor = self:GetChild("Border")
 		self:SetUpdateFunction(function(self, dt)
 			-- the top lit segments flicker like LR2
 			flickerWait = flickerWait - dt
@@ -51,8 +75,7 @@ local t = Def.ActorFrame {
 			end
 			flickerWait = 0.05
 			for i = math.max(1, lit - 2), lit do
-				local seg = self:GetChild("Seg" .. i)
-				seg:diffuse(math.random() < 0.4 and dim(segColor(i), 0.55) or segColor(i))
+				segs[i]:diffuse(math.random() < 0.4 and segFlicker(i) or segColor(i))
 			end
 		end)
 	end,
@@ -61,21 +84,32 @@ local t = Def.ActorFrame {
 		if meter == nil or (params.Player ~= nil and params.Player ~= PLAYER_1) then
 			return
 		end
-		local stream = meter:GetChild("Stream")
-		if stream ~= nil then
-			stream:visible(false)
+		if not streamHidden then
+			local stream = meter:GetChild("Stream")
+			if stream ~= nil then
+				stream:visible(false)
+				streamHidden = true
+			end
 		end
 		local classGauge = meter.GetBMSClassGauge and meter:GetBMSClassGauge()
 		gauge = gauges[classGauge or meter:GetBMSGauge() or "Normal"] or gauges.Normal
 		life = meter:GetLife() * 100
 		lit = math.floor(life / 2 + 0.0001)
-		for i = 1, segments do
-			local c = segColor(i)
-			self:GetChild("Seg" .. i):diffuse(i <= lit and c or dim(c, 0.22))
+		-- only the segments that changed (and the old flickering top) are
+		-- colored again; all of them when the gauge changed
+		local from, to = 1, segments
+		if gauge == drawnGauge then
+			from = math.max(1, math.min(lit, drawnLit) - 2)
+			to = math.min(segments, math.max(lit, drawnLit))
+		else
+			borderActor:visible(gauge.border > 0)
+			borderActor:x(left + barW * gauge.border / 100)
 		end
-		local border = self:GetChild("Border")
-		border:visible(gauge.border > 0)
-		border:x(left + barW * gauge.border / 100)
+		for i = from, to do
+			segs[i]:diffuse(i <= lit and segColor(i) or segOff(i))
+		end
+		drawnGauge = gauge
+		drawnLit = lit
 	end,
 	Def.Quad {
 		Name = "Back",

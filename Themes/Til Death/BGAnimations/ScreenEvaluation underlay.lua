@@ -1,3 +1,8 @@
+-- 7k draws its own background in the ECFN layout (decorations/ecfn.lua)
+if ecfnSkin() then
+	return Def.ActorFrame {}
+end
+
 local enabled = PREFSMAN:GetPreference("ShowBackgrounds")
 local brightness = 0.4
 local t = Def.ActorFrame {}

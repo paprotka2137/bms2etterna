@@ -1471,13 +1471,41 @@ RendererVK::RecordCommands(uint32_t imageIndex,
 
 		buffer.beginRendering(renderInfo);
 
+		float currentDepthBias = -1.0f; // forces setViewport on the first call
 		for (auto& call : node.DrawCalls) {
 			if (call.IndexCount == 0) {
 				continue;
 			}
 
-			buffer.setDepthTestEnable(
-			  call.DepthTestMode != ZTEST_OFF ? VK_TRUE : VK_FALSE);
+			// Actor::clearzbuffer / MaskSource
+			if (call.ClearDepth) {
+				vk::ClearAttachment clearDepth{};
+				clearDepth.aspectMask = vk::ImageAspectFlagBits::eDepth;
+				clearDepth.clearValue = vk::ClearDepthStencilValue(1.0f, 0);
+				vk::ClearRect clearRect(
+				  vk::Rect2D({ 0, 0 }, { extent.width, extent.height }), 0, 1);
+				buffer.clearAttachments(clearDepth, clearRect);
+			}
+
+			// Same as glDepthRange in RageDisplay_Legacy::SetZBias. Masks
+			// (BlendMode_NoEffect) get a bias of 1 so MaskDest fails the
+			// depth test where the mask was drawn.
+			if (call.DepthBias != currentDepthBias) {
+				currentDepthBias = call.DepthBias;
+				buffer.setViewport(
+				  0,
+				  vk::Viewport(0.0f,
+							   static_cast<float>(extent.height),
+							   static_cast<float>(extent.width),
+							   -static_cast<float>(extent.height),
+							   SCALE(currentDepthBias, 0.0f, 1.0f, 0.05f, 0.0f),
+							   SCALE(currentDepthBias, 0.0f, 1.0f, 1.0f, 0.95f)));
+			}
+
+			// Like OpenGL, keep the depth test on and use "always" for
+			// ZTEST_OFF: disabling the test in Vulkan also disables depth
+			// writes, which breaks MaskSource (zwrite without ztest).
+			buffer.setDepthTestEnable(VK_TRUE);
 			buffer.setDepthWriteEnable(call.DepthWriteEnabled ? VK_TRUE
 															  : VK_FALSE);
 

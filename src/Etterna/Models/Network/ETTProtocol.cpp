@@ -14,6 +14,8 @@
 #include "Etterna/Singletons/ReplayManager.h"
 
 #include "rapidjson/writer.h"
+#include "RageUtil/File/RageFile.h"
+#include "Etterna/Singletons/MessageManager.h"
 #include "rapidjson/stringbuffer.h"
 #include <curl/curl.h>
 
@@ -1016,6 +1018,50 @@ ETTProtocol::handlePing()
 	completeAndSend(doc);
 }
 
+// osu! set id of a chart loaded from an .osu file: BeatmapSetID in the file,
+// else the "<id> Artist - Title" folder name the pack downloader gives it.
+// 0 when it is not an osu! chart or the set was never uploaded.
+static int
+OsuSetIdOf(Song* song, Steps* steps)
+{
+	if (song == nullptr || steps == nullptr)
+		return 0;
+	const auto& file = steps->GetFilename();
+	if (file.size() < 4 || make_lower(file.substr(file.size() - 4)) != ".osu")
+		return 0;
+	RageFile f;
+	if (f.Open(file)) {
+		std::string line;
+		for (auto i = 0; i < 80 && f.GetLine(line) > 0; i++) {
+			if (line.rfind("BeatmapSetID:", 0) == 0) {
+				try {
+					auto id = std::stoi(line.substr(13));
+					if (id > 0)
+						return id;
+				} catch (...) {
+				}
+				break;
+			}
+		}
+	}
+	auto dir = song->GetSongDir();
+	while (!dir.empty() && dir.back() == '/')
+		dir.pop_back();
+	auto name = dir.substr(dir.find_last_of('/') + 1);
+	size_t digits = 0;
+	while (digits < name.size() && isdigit(static_cast<unsigned char>(name[digits])))
+		digits++;
+	if (digits > 0 && digits < 10 && digits < name.size() && name[digits] == ' ')
+		return std::stoi(name.substr(0, digits));
+	return 0;
+}
+
+static std::string
+JsonString(rapidjson::Value& v, const char* key)
+{
+	return v.HasMember(key) && v[key].IsString() ? v[key].GetString() : "";
+}
+
 void
 ETTProtocol::handleSelectChart(rapidjson::Value& payload)
 {
@@ -1023,6 +1069,13 @@ ETTProtocol::handleSelectChart(rapidjson::Value& payload)
 
 	if (!payload.HasMember("chart") || !payload["chart"].IsObject())
 		return;
+
+	{
+		rapidjson::StringBuffer buffer;
+		rapidjson::Writer<rapidjson::StringBuffer> writer(buffer);
+		payload.Accept(writer);
+		lastSelectChart = buffer.GetString();
+	}
 
 	auto& ch = payload["chart"];
 	FindJsonChart(NSMAN, ch);
@@ -1033,9 +1086,34 @@ ETTProtocol::handleSelectChart(rapidjson::Value& payload)
 
 	if (type == ettpc_haschart) {
 		SCREENMAN->SendMessageToTopScreen(ETTP_SelectChart);
+		MESSAGEMAN->Broadcast("MultiChartFound");
+	} else {
+		// the theme offers a download (osu! set or one of our convert packs)
+		Message msg("MultiChartMissing");
+		msg.SetParam("title", JsonString(ch, "title"));
+		msg.SetParam("subtitle", JsonString(ch, "subtitle"));
+		msg.SetParam("artist", JsonString(ch, "artist"));
+		msg.SetParam("pack", JsonString(ch, "pack"));
+		msg.SetParam("difficulty", JsonString(ch, "difficulty"));
+		msg.SetParam("osuset",
+					 ch.HasMember("osuset") && ch["osuset"].IsInt()
+					   ? ch["osuset"].GetInt()
+					   : 0);
+		MESSAGEMAN->Broadcast(msg);
 	}
 
 	completeAndSend(doc);
+}
+
+void
+ETTProtocol::RecheckSelectedChart()
+{
+	if (lastSelectChart.empty())
+		return;
+	rapidjson::Document d;
+	if (d.Parse(lastSelectChart.c_str()).HasParseError() || !d.IsObject())
+		return;
+	handleSelectChart(d);
 }
 
 void
@@ -2045,6 +2123,9 @@ ETTProtocol::SelectUserSong(NetworkSyncManager* n, Song* song)
 		  payload, "pack", correct_non_utf_8(song->m_sGroupName), allocator);
 		addStringMember(
 		  payload, "chartkey", curSteps->GetChartKey(), allocator);
+		// players without the chart can download the set from osu! mirrors
+		if (const auto osuSet = OsuSetIdOf(song, curSteps); osuSet > 0)
+			payload.AddMember("osuset", osuSet, allocator);
 		addStringMember(payload,
 						"difficulty",
 						DifficultyToString(curSteps->GetDifficulty()),

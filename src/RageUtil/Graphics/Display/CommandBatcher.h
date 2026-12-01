@@ -35,6 +35,7 @@ class CommandBatcher
 	void HandleDrawCommand(int indexOffset,
 						   int indexCount,
 						   const RenderState& renderState);
+	void InsertClearDepthCommand();
 	void Clear();
 	void FixRenderNodeOrder();
 
@@ -47,6 +48,7 @@ class CommandBatcher
 
 	std::optional<size_t> m_SwapchainNodeIndex;
 	size_t m_CurrentNodeIndex = 0;
+	bool m_PendingDepthClear = false;
 
 	std::optional<PipelineSettings> m_CurrentPipeline = std::nullopt;
 };

@@ -23,6 +23,9 @@ struct DrawCall
 	ZTestMode DepthTestMode = ZTEST_OFF;
 	bool DepthWriteEnabled = false;
 	CullMode cullMode = CULL_BACK;
+	float DepthBias = 0.0f;
+	// clear the depth buffer before this call (ClearZBuffer)
+	bool ClearDepth = false;
 };
 
 struct RenderNode

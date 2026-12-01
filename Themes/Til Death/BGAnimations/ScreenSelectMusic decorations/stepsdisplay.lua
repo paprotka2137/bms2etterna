@@ -1,5 +1,8 @@
 local itsOn = false -- chart preview state
-local stepsdisplayx = SCREEN_WIDTH * 0.56 - 54
+-- 7k: in the gap between the ECFN panels and the wheel, only for songs with
+-- more than one chart (BMS songs usually have one)
+local stepsdisplayx = ecfnSkin() and ecfnX(1068) or SCREEN_WIDTH * 0.56 - 54
+local stepsdisplayy = ecfnSkin() and 52 or 68
 local thesteps = {}
 
 local rowwidth = 60
@@ -14,17 +17,18 @@ local displayindexoffset = 0
 local sd = Def.ActorFrame {
 	Name = "StepsDisplay",
 	InitCommand = function(self)
-		self:xy(stepsdisplayx, 68):valign(0)
+		self:xy(stepsdisplayx, stepsdisplayy):valign(0)
 	end,
 	OffCommand = function(self)
 		self:visible(false)
 	end,
 	OnCommand = function(self)
-		self:visible(true)
+		self:visible(not (ecfnSkin() and #thesteps <= 1))
 	end,
 	TabChangedMessageCommand = function(self, params)
 		self:finishtweening()
-		if getTabIndex() < 3 and GAMESTATE:GetCurrentSong() then
+		-- 7k only shows it next to the ECFN panels on the first tab
+		if getTabIndex() < 3 and GAMESTATE:GetCurrentSong() and not (ecfnSkin() and getTabIndex() ~= 0) then
 			-- dont display this if the score nested tab is already online
 			-- prevents repeat 3 presses to break the display
 			-- (let page 2 handle this specifically)
@@ -49,7 +53,7 @@ local sd = Def.ActorFrame {
 			-- if in online scores tab it still pops up for 1 frame
 			-- so the bug fixed in the above command makes a return
 			-- how sad
-			if getTabIndex() < 3 then
+			if getTabIndex() < 3 and not (ecfnSkin() and getTabIndex() ~= 0) then
 				self:playcommand("On")
 			end
 			self:playcommand("UpdateStepsRows")

@@ -496,7 +496,8 @@ do
 	local top, bottom = 41, SCREEN_HEIGHT - 82
 	local widths = {
 		[2] = wide, -- Scores
-		[10] = narrow, -- Ranking
+		-- as wide as the Ranking list itself (ranking.lua uses ECFNWindow.width)
+		[10] = ECFNWindow and ECFNWindow.width or narrow, -- Ranking
 	}
 	local f = Def.ActorFrame {
 		BeginCommand = function(self)
@@ -513,10 +514,10 @@ do
 		PlaceCommand = function(self)
 			local w = widths[getTabIndex()]
 			if w then
-				self:stoptweening():visible(true):zoomto(w, bottom - top):xy(10 - 500, top)
+				self:stoptweening():visible(true):zoomto(w, bottom - top):xy(10 - 560, top)
 				self:diffuse(rxColor("bg", 0)):bouncebegin(0.2):x(10):diffusealpha(0.96)
 			elseif self:GetVisible() then
-				self:stoptweening():bouncebegin(0.2):addx(-500):diffusealpha(0)
+				self:stoptweening():bouncebegin(0.2):addx(-560):diffusealpha(0)
 				self:sleep(0.04):queuecommand("Hide")
 			end
 		end,

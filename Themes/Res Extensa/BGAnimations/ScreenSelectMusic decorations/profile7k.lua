@@ -1,7 +1,8 @@
 -- 7k: the "Profile" window (key 2) in the Dan window's look (Scripts/
 -- ECFNWindow.lua). BEST lists the best play of every 7k chart sorted by its
 -- Good enough rating (like the site's profile; O2Jam charts by level and
--- lamp), RECENT the latest plays, TOP the best EX rates. Clicking a row
+-- lamp), RECENT the latest plays, TOP the best EX rates, SKILLS the
+-- rating per skillset. Clicking a row
 -- moves the wheel to its song. The lists are worked out from this computer's
 -- scores; the SITE button (when logged in to the ranking site) switches to the
 -- site's lists instead (every computer's plays).
@@ -367,6 +368,9 @@ local function currentGame()
 end
 
 local function current()
+	if mode == "skills" then
+		return {}
+	end
 	return currentGame()[mode] or {}
 end
 
@@ -434,7 +438,7 @@ t[#t + 1] = W.text(8, W.top + 30, 0.34, 0) .. {
 		end
 		self:diffuse(W.gray)
 		-- the BMS / O2JAM switch sits on the right of this line
-		self:maxwidth((W.width - 16 - 112) / 0.34)
+		self:maxwidth((W.width - 16 - 166) / 0.34)
 	end,
 }
 local modes = {{"best", "BEST"}, {"recent", "RECENT"}, {"top", "TOP"}}
@@ -447,6 +451,14 @@ for k, m in ipairs(modes) do
 		return mode == m[1]
 	end)
 end
+-- SKILLS (rating per skillset), under BEST
+t[#t + 1] = W.button("SKILLS", W.width - 8 - 3 * 54 + 27, W.top + 30, 50, function()
+	mode = "skills"
+	page = 0
+	MESSAGEMAN:Broadcast("BMSProfileRefresh")
+end, nil, function()
+	return mode == "skills"
+end)
 -- BMS / O2JAM, under RECENT and TOP
 local games = {{"bms", "BMS"}, {"o2jam", "O2JAM"}}
 for k, g in ipairs(games) do
@@ -471,6 +483,7 @@ local function head(x, align, label, o2label)
 		self:settext(label):diffuse(W.gray)
 	end) .. {
 		ShowCommand = function(self)
+			self:visible(mode ~= "skills")
 			self:settext(o2label and isO2() and o2label or label)
 		end,
 	}
@@ -481,6 +494,7 @@ t[#t + 1] = W.text(col.gr, listY - 14, 0.3, 1, function(self)
 	self:diffuse(W.gray)
 end) .. {
 	ShowCommand = function(self)
+		self:visible(mode ~= "skills")
 		self:settext(isO2() and "" or "RATING")
 	end,
 }
@@ -578,6 +592,138 @@ for i = 1, rows do
 	}
 end
 
+---------------------------------------------------------------------------
+-- SKILLS: the player's rating per skillset (Scripts/BMSSkillsetRating.lua
+-- in _fallback, the same as the site's profile): every BEST clear counts for
+-- its chart's main skillset(s) from the clear calc, each skillset rated
+-- Etterna style like the overall rating
+---------------------------------------------------------------------------
+local skills
+local function skillData()
+	local best = currentGame().best or {}
+	if not skills or skills.list ~= best then
+		local entries = {}
+		for _, e in ipairs(best) do
+			if not e.o2 then
+				entries[#entries + 1] = {ck = e.ck, steps = e.steps, gr = e.gr or lampGR(e)}
+			end
+		end
+		local r, u = {}, 0
+		if BMSSkillsetRatings then
+			local ok, a, b = pcall(BMSSkillsetRatings, entries)
+			if ok and a then
+				r, u = a, b or 0
+			end
+		end
+		skills = {list = best, r = r, unknown = u}
+	end
+	return skills
+end
+local function skillsShown()
+	return mode == "skills" and not isO2()
+end
+
+local skY = listY + 2
+local skGap = 24
+local skBar = {x = 112, w = math.max(60, W.width - 112 - 196)}
+local skRows = {{key = "overall", name = "Overall", color = "#ffd080"}}
+for _, s in ipairs(BMSSkillsets or {}) do
+	skRows[#skRows + 1] = {key = s.key, name = s.name, color = getBMSPatternColor and getBMSPatternColor(s.key) or "#ededed"}
+end
+-- the longest bar: the highest linear rating shown
+local function skMax(d)
+	local m = 0
+	for _, row in ipairs(skRows) do
+		local v = d.r[row.key]
+		if v and v.lin and v.lin > m then
+			m = v.lin
+		end
+	end
+	return m
+end
+t[#t + 1] = W.text(skBar.x, skY - 14, 0.3, 0, function(self)
+	self:diffuse(W.gray)
+end) .. {
+	ShowCommand = function(self)
+		self:visible(skillsShown()):settext("RATING PER SKILLSET")
+	end,
+}
+for i, row in ipairs(skRows) do
+	local y = skY + (i - 1) * skGap + (i > 1 and 6 or 0)
+	t[#t + 1] = Def.ActorFrame {
+		ShowCommand = function(self)
+			self:visible(skillsShown())
+		end,
+		W.text(16, y, 0.38, 0, function(self)
+			self:settext(row.name):diffuse(color(row.color)):maxwidth((skBar.x - 24) / 0.38)
+		end),
+		Def.Quad {
+			InitCommand = function(self)
+				self:xy(W.x + skBar.x, y):halign(0):zoomto(skBar.w, 10):diffuse(W.white):diffusealpha(0.06)
+			end,
+		},
+		Def.Quad {
+			InitCommand = function(self)
+				self:xy(W.x + skBar.x, y):halign(0):zoomto(0, 10):diffuse(color(row.color))
+			end,
+			ShowCommand = function(self)
+				if not skillsShown() then
+					return
+				end
+				local d = skillData()
+				local v, m = d.r[row.key], skMax(d)
+				local w = v and v.lin and m > 0 and skBar.w * v.lin / m or 0
+				self:zoomto(math.max(0, w), 10):diffusealpha(0.75)
+			end,
+		},
+		W.text(W.width - 128, y, 0.36, 1) .. {
+			ShowCommand = function(self)
+				if not skillsShown() then
+					return
+				end
+				local v = skillData().r[row.key]
+				self:settext(v and v.rating and string.format("★%.2f", v.rating) or "-"):diffuse(color("#ffd080"))
+			end,
+		},
+		W.text(W.width - 70, y, 0.3, 1) .. {
+			ShowCommand = function(self)
+				if not skillsShown() then
+					return
+				end
+				local v = skillData().r[row.key]
+				self:settext(v and v.lin and string.format("%.2f lin", v.lin) or ""):diffuse(W.gray)
+			end,
+		},
+		W.text(W.width - 10, y, 0.3, 1) .. {
+			ShowCommand = function(self)
+				if not skillsShown() then
+					return
+				end
+				local v = skillData().r[row.key]
+				local n = v and v.charts or 0
+				self:settext(n == 1 and "1 chart" or n .. " charts"):diffuse(W.gray)
+			end,
+		},
+	}
+end
+t[#t + 1] = W.text(16, skY + #skRows * skGap + 16, 0.28, 0, function(self)
+	self:valign(0):wrapwidthpixels((W.width - 32) / 0.28)
+end) .. {
+	ShowCommand = function(self)
+		self:visible(mode == "skills")
+		if isO2() then
+			self:settext("Skillset ratings are for BMS charts (O2Jam charts have no clear calc rating).")
+		else
+			local u = skillsShown() and skillData().unknown or 0
+			self:settext("Every BEST clear counts for its chart's main skillset (and the second one when it is close)"
+				.. " from the clear calc. Each skillset's rating is worked out like the overall one, Etterna style"
+				.. " from those clears at their best lamp, on the linear scale and shown in ★."
+				.. (u > 0 and string.format(" %d rated clear%s on charts not on this computer have no skillset.", u, u == 1 and "" or "s") or ""))
+		end
+		self:diffuse(W.gray)
+	end,
+}
+
 -- pages
 local pageY = listY + rows * W.rowH + 8
 t[#t + 1] = W.button("PREV", 34, pageY, 56, function()
@@ -591,7 +737,9 @@ end)
 t[#t + 1] = W.text(W.width / 2, pageY, 0.3, 0.5) .. {
 	ShowCommand = function(self)
 		local n = #current()
-		if n == 0 then
+		if mode == "skills" then
+			self:settext("")
+		elseif n == 0 then
 			self:settext(isO2() and "No O2Jam plays yet" or "No plays yet"):diffuse(W.gray)
 		else
 			self:settextf("%d-%d of %d", page * rows + 1, math.min(n, (page + 1) * rows), n):diffuse(W.gray)

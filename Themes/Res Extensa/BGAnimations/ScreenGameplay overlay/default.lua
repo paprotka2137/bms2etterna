@@ -18,6 +18,8 @@ t[#t + 1] = LoadActor("leaderboard.lua")
 t[#t + 1] = LoadActor("lanes")
 -- 7k: the ECFN score graph (pacemaker)
 t[#t + 1] = LoadActor("pacemaker")
+-- 7k: BMS style song info + progress bar (Progress Style = BMS)
+t[#t + 1] = LoadActor("bmsprogress")
 if inReplay then
 	t[#t + 1] = LoadActor("replayscrolling")
 end

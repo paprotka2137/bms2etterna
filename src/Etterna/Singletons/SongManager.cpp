@@ -211,6 +211,294 @@ SongManager::InstallSmzip(const std::string& sZipFile)
 	return true;
 }
 
+namespace {
+// one .osu inside an .osz, the parts InstallOsz needs
+struct OsuDiff
+{
+	std::string zipName;   // path in the zip
+	std::string version;   // [Metadata] Version
+	std::string audio;	   // [General] AudioFilename as written
+	std::string timing;	   // the uninherited timing points, joined
+	std::string background; // [Events] 0,0,"file"
+	int mode{ -1 };
+	int keys{ 0 };
+};
+
+std::string
+OsuTrim(const std::string& s)
+{
+	auto b = s.find_first_not_of(" \t\r\n\xEF\xBB\xBF");
+	if (b == std::string::npos)
+		return "";
+	auto e = s.find_last_not_of(" \t\r\n");
+	return s.substr(b, e - b + 1);
+}
+
+OsuDiff
+ParseOsuDiff(const std::string& zipName, const std::string& text)
+{
+	OsuDiff d;
+	d.zipName = zipName;
+	std::string section;
+	size_t pos = 0;
+	while (pos <= text.size()) {
+		auto nl = text.find('\n', pos);
+		if (nl == std::string::npos)
+			nl = text.size();
+		auto line = OsuTrim(text.substr(pos, nl - pos));
+		pos = nl + 1;
+		if (line.empty() || line.starts_with("//"))
+			continue;
+		if (line.front() == '[' && line.back() == ']') {
+			section = line.substr(1, line.size() - 2);
+			continue;
+		}
+		if (section == "General" || section == "Metadata" ||
+			section == "Difficulty") {
+			auto colon = line.find(':');
+			if (colon == std::string::npos)
+				continue;
+			auto key = OsuTrim(line.substr(0, colon));
+			auto val = OsuTrim(line.substr(colon + 1));
+			try {
+				if (key == "AudioFilename")
+					d.audio = val;
+				else if (key == "Mode")
+					d.mode = std::stoi(val);
+				else if (key == "Version")
+					d.version = val;
+				else if (key == "CircleSize")
+					d.keys = static_cast<int>(std::lround(std::stod(val)));
+			} catch (...) {
+			}
+		} else if (section == "Events") {
+			// background: 0,0,"bg.jpg",0,0
+			if (d.background.empty() && line.starts_with("0,0,")) {
+				auto q1 = line.find('"');
+				auto q2 = q1 == std::string::npos ? q1 : line.find('"', q1 + 1);
+				if (q2 != std::string::npos)
+					d.background = line.substr(q1 + 1, q2 - q1 - 1);
+			}
+		} else if (section == "TimingPoints") {
+			// time,beatLength,meter,sampleSet,sampleIndex,volume,uninherited,...
+			std::vector<std::string> f;
+			split(line, ",", f);
+			if (f.size() < 2)
+				continue;
+			auto uninherited = f.size() >= 7 ? f[6] == "1" : true;
+			try {
+				if (uninherited && std::stod(f[1]) > 0)
+					d.timing += f[0] + ":" + f[1] + ";";
+			} catch (...) {
+			}
+		}
+	}
+	if (d.mode < 0)
+		d.mode = 0; // osu! leaves Mode out for standard
+	return d;
+}
+
+// a folder or file name that works on Windows and Linux
+std::string
+OsuSafeName(std::string s, size_t maxLen = 120)
+{
+	for (auto& c : s)
+		if (std::string("/\\:*?\"<>|").find(c) != std::string::npos ||
+			static_cast<unsigned char>(c) < 32)
+			c = '_';
+	if (s.size() > maxLen) {
+		s.resize(maxLen);
+		// don't cut a UTF-8 character in half
+		while (!s.empty() && (static_cast<unsigned char>(s.back()) & 0xC0) == 0x80)
+			s.pop_back();
+		if (!s.empty() && (static_cast<unsigned char>(s.back()) & 0x80))
+			s.pop_back();
+	}
+	while (!s.empty() && (s.back() == '.' || s.back() == ' '))
+		s.pop_back();
+	return s.empty() ? std::string("_") : s;
+}
+
+// a relative path from inside the zip that stays inside the song folder
+bool
+OsuSafeRelPath(const std::string& p)
+{
+	return !p.empty() && p.find("..") == std::string::npos && p[0] != '/' &&
+		   p[0] != '\\' && p.find(':') == std::string::npos;
+}
+
+std::string
+OsuStem(const std::string& path)
+{
+	auto slash = path.find_last_of("/\\");
+	auto name = slash == std::string::npos ? path : path.substr(slash + 1);
+	auto dot = name.find_last_of('.');
+	return dot == std::string::npos ? name : name.substr(0, dot);
+}
+} // namespace
+
+int
+SongManager::InstallOsz(const std::string& sZipFile,
+						const std::string& setName,
+						int keys)
+{
+	miniz_cpp::zip_file fi;
+	try {
+		fi.load(sZipFile);
+	} catch (std::exception& e) {
+		Locator::getLogger()->error("osu!: {} is not a beatmap set: {}",
+									sZipFile,
+									e.what());
+		return -1;
+	}
+
+	// zip names by lower case: .osu files are written on Windows, where
+	// "Audio.mp3" and "audio.mp3" are the same file
+	std::map<std::string, std::string> byLower;
+	std::vector<OsuDiff> diffs;
+	try {
+		for (auto& info : fi.infolist()) {
+			const auto& name = info.filename;
+			if (name.empty() || name.back() == '/')
+				continue;
+			byLower[make_lower(name)] = name;
+			if (make_lower(name).ends_with(".osu")) {
+				auto d = ParseOsuDiff(name, fi.read(info));
+				if (d.mode == 3 && (keys <= 0 || d.keys == keys) &&
+					!d.audio.empty())
+					diffs.push_back(d);
+			}
+		}
+	} catch (std::exception& e) {
+		Locator::getLogger()->error("osu!: can't read {}: {}", sZipFile, e.what());
+		return -1;
+	}
+	if (byLower.empty())
+		return -1;
+	if (diffs.empty()) {
+		SCREENMAN->SystemMessage(
+		  keys > 0 ? fmt::format("{} has no {}K osu!mania charts", setName, keys)
+				   : fmt::format("{} has no osu!mania charts", setName));
+		return 0;
+	}
+
+	// one song folder per audio file + timing
+	std::vector<std::pair<std::string, std::vector<const OsuDiff*>>> groups;
+	for (auto& d : diffs) {
+		auto key = make_lower(d.audio) + "|" + d.timing;
+		auto it = std::find_if(groups.begin(), groups.end(), [&](auto& g) {
+			return g.first == key;
+		});
+		if (it == groups.end())
+			groups.push_back({ key, { &d } });
+		else
+			it->second.push_back(&d);
+	}
+
+	const std::string extractTo =
+	  downloadPacksToAdditionalSongs ? "/AdditionalSongs/" : "/Songs/";
+	auto root =
+	  FILEMAN->ResolveSongFolder(extractTo, downloadPacksToAdditionalSongs);
+	while (!root.empty() && (root.back() == '/' || root.back() == '\\'))
+		root.pop_back();
+	root += "/osu!/";
+
+	const auto base = OsuSafeName(setName);
+	std::set<std::string> usedFolders;
+	auto folders = 0;
+	auto files = 0;
+	for (auto& g : groups) {
+		auto* first = g.second.front();
+		std::string folder = base;
+		if (groups.size() > 1) {
+			folder = OsuSafeName(base + " (" + OsuStem(first->audio) + ")", 160);
+			// lower case: on Windows "(Audio)" and "(audio)" are one folder
+			if (usedFolders.contains(make_lower(folder)))
+				folder = OsuSafeName(base + " [" + first->version + "]", 160);
+			auto n = 2;
+			while (usedFolders.contains(make_lower(folder)))
+				folder = OsuSafeName(base + " " + std::to_string(n++), 160);
+		}
+		usedFolders.insert(make_lower(folder));
+		const auto dir = root + folder + "/";
+
+		// what to copy: the .osu files, the audio (under the name the .osu
+		// uses), the backgrounds
+		std::vector<std::pair<std::string, std::string>> copy; // zip name, out
+		for (auto* d : g.second)
+			copy.emplace_back(d->zipName, d->zipName.substr(d->zipName.find_last_of('/') + 1));
+		auto addRef = [&](const std::string& ref) {
+			if (!OsuSafeRelPath(ref))
+				return;
+			auto norm = ref;
+			std::replace(norm.begin(), norm.end(), '\\', '/');
+			auto it = byLower.find(make_lower(norm));
+			if (it != byLower.end())
+				copy.emplace_back(it->second, norm);
+		};
+		addRef(first->audio);
+		for (auto* d : g.second)
+			addRef(d->background);
+
+		std::error_code ec;
+		ghc::filesystem::create_directories(dir, ec);
+		std::set<std::string> written;
+		auto ok = 0;
+		for (auto& [zipName, out] : copy) {
+			if (!OsuSafeRelPath(out) || written.contains(out))
+				continue;
+			written.insert(out);
+			try {
+				auto data = fi.read(zipName);
+				const auto path = dir + out;
+				auto slash = out.find_last_of('/');
+				if (slash != std::string::npos)
+					ghc::filesystem::create_directories(
+					  dir + out.substr(0, slash), ec);
+				std::ofstream f(path, std::ios::binary | std::ios::trunc);
+				f.write(data.data(), static_cast<std::streamsize>(data.size()));
+				if (f.good())
+					ok++;
+				else
+					Locator::getLogger()->error("osu!: couldn't write {}", path);
+			} catch (std::exception& e) {
+				Locator::getLogger()->error(
+				  "osu!: failed to extract {}: {}", zipName, e.what());
+			}
+		}
+		if (ok > 0) {
+			folders++;
+			files += ok;
+		}
+	}
+	SCREENMAN->SystemMessage(fmt::format(
+	  "Installed {} ({} song folder{}, {} files)",
+	  setName,
+	  folders,
+	  folders == 1 ? "" : "s",
+	  files));
+	return folders;
+}
+
+bool
+SongManager::IsOsuSetInstalled(int setId)
+{
+	const auto prefix = std::to_string(setId) + " ";
+	for (auto additional : { false, true }) {
+		auto root = FILEMAN->ResolveSongFolder(
+		  additional ? "/AdditionalSongs/" : "/Songs/", additional);
+		while (!root.empty() && (root.back() == '/' || root.back() == '\\'))
+			root.pop_back();
+		std::error_code ec;
+		ghc::filesystem::directory_iterator it(root + "/osu!", ec), end;
+		for (; !ec && it != end; it.increment(ec)) {
+			if (it->path().filename().string().starts_with(prefix))
+				return true;
+		}
+	}
+	return false;
+}
+
 bool
 SongManager::BMSUpdateIsCheckout()
 {

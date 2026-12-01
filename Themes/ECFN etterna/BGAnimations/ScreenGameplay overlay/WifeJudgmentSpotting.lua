@@ -39,6 +39,9 @@ local o2jamWeights = {
 	TapNoteScore_W4 = -800, TapNoteScore_W5 = -800, TapNoteScore_Miss = -800,
 }
 local o2jamPlay = isO2JamPlay()
+-- performance: the keymode does not change during the screen, so the 7k
+-- check is made once here instead of several times per judgment
+local bms = hideMSD()
 local o2jamGoods = 0
 local bmsEx = 0
 local bmsJudged = 0
@@ -175,8 +178,10 @@ local usingReverse
 
 --guess checking if things are enabled before changing them is good for not having a log full of errors
 local enabledErrorBar = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).ErrorBar
-local enabledMiniBar = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).MiniProgressBar
-local enabledFullBar = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).FullProgressBar
+-- 7k: Progress Style = BMS shows bmsprogress.lua instead of these two
+local bmsProgressStyle = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).ProgressBarStyle == 1
+local enabledMiniBar = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).MiniProgressBar and not bmsProgressStyle
+local enabledFullBar = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).FullProgressBar and not bmsProgressStyle
 local enabledTargetTracker = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).TargetTracker
 local enabledDisplayPercent = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).DisplayPercent
 local enabledDisplayMean = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).DisplayMean
@@ -279,7 +284,7 @@ local t =
 		-- 7k shows the LR2 / beatoraja rate of what was judged so far:
 		-- EX score (PGREAT 2, GREAT 1) over 2 per judged note. Counted here
 		-- because the judgment message comes before the stage stats update.
-		if hideMSD() and o2jamPlay then
+		if bms and o2jamPlay then
 			-- O2Jam score of what was judged so far (bmsEx counts COOLs,
 			-- o2jamGoods GOODs)
 			local w = o2jamWeights[msg.Judgment]
@@ -292,7 +297,7 @@ local t =
 				bmsJudged = bmsJudged + 1
 			end
 			wifey = Floor(getO2JamScoreOf(bmsEx, o2jamGoods, bmsJudged, bmsJudged) * 100) / 100
-		elseif hideMSD() then
+		elseif bms then
 			local w = bmsExWeights[msg.Judgment]
 			if w and not msg.HoldNoteScore then
 				bmsEx = bmsEx + w
@@ -310,7 +315,7 @@ local t =
 		else
 			dvCur = nil
 		end
-		if hideMSD() then
+		if bms then
 			-- 7k: the engine's differential is in wife points against a wife
 			-- target, but 7k shows the EX rate, so pace the target (or the
 			-- PB's EX rate) on the same EX score shown on screen
@@ -328,7 +333,7 @@ local t =
 			tDiff = msg.WifePBDifferential
 		end
 		jdgCur = msg.Judgment
-		if hideMSD() then
+		if bms then
 			-- the ECFN score graph (pacemaker.lua) draws the same score
 			Broadcast(MESSAGEMAN, "BMSPace", {
 				ex = bmsEx,
@@ -349,7 +354,7 @@ local t =
 		jdgCur = nil
 		curMeanSum = 0
 		curMeanCount = 0
-		if hideMSD() then
+		if bms then
 			Broadcast(MESSAGEMAN, "BMSPace", {ex = 0, judged = 0, rate = 0})
 		end
 		self:playcommand("SpottedOffset")
@@ -384,7 +389,7 @@ local target = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).TargetGoal
 
 -- 7k PB target: the best EX rate (O2Jam: score) at the current rate on this
 -- chart; set target: the pacemaker (A- .. AAA+, MAX, NEXT, MYBEST, goal %)
-if hideMSD() then
+if bms then
 	bmsPBRate = getBMSPBRateForCurrentChart()
 	local _, _, text
 	bmsTarget, _, text = getPacemakerRate(bmsPBRate)
@@ -395,7 +400,7 @@ if hideMSD() then
 	bmsPBRate = nil
 end
 GAMESTATE:GetPlayerState():SetTargetGoal(target / 100)
-GAMESTATE:GetPlayerState():SetGoalTrackerUsesReplay(targetTrackerMode == 2 and not hideMSD())
+GAMESTATE:GetPlayerState():SetGoalTrackerUsesReplay(targetTrackerMode == 2 and not bms)
 
 -- We can save space by wrapping the personal best and set percent trackers into one function, however
 -- this would make the actor needlessly cumbersome and unnecessarily punish those who don't use the
@@ -438,7 +443,7 @@ if targetTrackerMode == 0 then
 				else
 					diffuse(self, negative)
 				end
-				if hideMSD() then
+				if bms then
 					self:settextf("%5.2f (%s%5.2f%%)", tDiff, bmsTargetLabel(), bmsTarget * 100)
 				else
 					self:settextf("%5.2f (%5.2f%%)", tDiff, target)
@@ -473,7 +478,7 @@ else
 					else
 						diffuse(self, negative)
 					end
-					if hideMSD() then
+					if bms then
 						self:settextf("%5.2f (%s%5.2f%%)", tDiff, bmsTargetLabel(), bmsTarget * 100)
 					else
 						self:settextf("%5.2f (%5.2f%%)", tDiff, target)
@@ -492,6 +497,7 @@ end
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 	Displays the current percent for the score.
 ]]
+local shownWifey -- the percent the display shows now
 local cp =
 	Def.ActorFrame {
 	Name = "DisplayPercent",
@@ -527,7 +533,11 @@ local cp =
 				self:settextf("%05.2f%%", 0)
 			end,
 			SpottedOffsetCommand = function(self)
-				self:settextf("%05.2f%%", wifey)
+				-- performance: the text is laid out again only when it changes
+				if wifey ~= shownWifey then
+					shownWifey = wifey
+					self:settextf("%05.2f%%", wifey)
+				end
 			end
 		},
 	MovableBorder(100, 13, 1, 0, 0)
@@ -1006,9 +1016,16 @@ local a = GAMESTATE:GetPlayerState():GetSongPosition()
 local r = GAMESTATE:GetSongOptionsObject("ModsLevel_Current"):MusicRate() * 60
 local GetBPS = SongPosition.GetCurBPS
 
+-- this runs every frame on charts with BPM changes (SetUpdateRate does not
+-- slow the update function down): the text is set only when the shown BPM
+-- changes, not laid out again each frame
+local shownBPM
 local function UpdateBPM(self)
-	local bpm = GetBPS(a) * r
-	settext(BPM, Round(bpm, 2))
+	local bpm = Round(GetBPS(a) * r, 2)
+	if bpm ~= shownBPM then
+		shownBPM = bpm
+		settext(BPM, bpm)
+	end
 end
 
 t[#t + 1] =
@@ -1029,6 +1046,7 @@ t[#t + 1] =
 			self:SetUpdateFunction(UpdateBPM)
 			self:SetUpdateRate(0.5)
 		else
+			shownBPM = nil
 			BPM:settextf("%5.2f", GetBPS(a) * r) -- i wasn't thinking when i did this, we don't need to avoid formatting for performance because we only call this once -mina
 		end
 	end,
@@ -1050,6 +1068,7 @@ t[#t + 1] =
 	-- basically a copy of the init
 	CurrentRateChangedMessageCommand = function(self)
 		r = GAMESTATE:GetSongOptionsObject("ModsLevel_Current"):MusicRate() * 60
+		shownBPM = nil
 		if #GAMESTATE:GetCurrentSteps():GetTimingData():GetBPMs() > 1 then
 			self:SetUpdateFunction(UpdateBPM)
 			self:SetUpdateRate(0.5)

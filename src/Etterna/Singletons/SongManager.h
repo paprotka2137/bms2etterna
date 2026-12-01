@@ -206,6 +206,17 @@ class SongManager
 	/////
 	// External static util
 	static bool InstallSmzip(const std::string& zipFile);
+	// osu! beatmap set (.osz) from the pack downloader's osu! source.
+	// Unpacks into Songs/osu!/<setName>/; the diffs are split into one
+	// folder per audio file + timing (the osu! loader takes those from the
+	// first .osu of a folder). keys: only mania diffs with that many keys
+	// (0 = every mania diff). Returns the number of song folders written,
+	// 0 when the set has no such diffs, -1 when the file is not a zip.
+	static int InstallOsz(const std::string& zipFile,
+						  const std::string& setName,
+						  int keys);
+	// set folders (Songs/osu!/<setId> ...) of this osu! set already there
+	static bool IsOsuSetInstalled(int setId);
 	// in-game updater: unpacks a files update (a zip with paths from the
 	// game folder, like "Themes/ECFN etterna/...") over the game. Only the
 	// game's data folders are written. false when the zip can't be read.

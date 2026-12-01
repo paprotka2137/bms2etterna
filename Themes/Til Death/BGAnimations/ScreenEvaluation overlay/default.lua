@@ -1,4 +1,9 @@
 local t = Def.ActorFrame {}
+-- the ECFN layout on 7k fills the screen, no Til Death header there
+if ecfnSkin() then
+	t[#t + 1] = LoadActor("../_cursor")
+	return t
+end
 t[#t + 1] = LoadActor("../_frame")
 t[#t + 1] = LoadActor("../_PlayerInfo")
 

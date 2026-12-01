@@ -869,6 +869,15 @@ class LunaNetworkSyncManager : public Luna<NetworkSyncManager>
 		lua_pushstring(L, p->chat[{ tabName, tabType }][l].c_str());
 		return 1;
 	}
+	// NSMAN:RecheckSelectedChart(): after downloading the room's chart, look
+	// for it again and tell the room we have it (MultiChartFound /
+	// MultiChartMissing again)
+	static int RecheckSelectedChart(T* p, lua_State* L)
+	{
+		if (auto* ettp = dynamic_cast<ETTProtocol*>(p->curProtocol))
+			ettp->RecheckSelectedChart();
+		return 0;
+	}
 	static int GetCurrentRoomName(T* p, lua_State* L)
 	{
 		auto roomname = p->GetRoomName();
@@ -1007,6 +1016,7 @@ class LunaNetworkSyncManager : public Luna<NetworkSyncManager>
 		ADD_METHOD(Logout);
 		ADD_METHOD(IsETTP);
 		ADD_METHOD(GetCurrentRoomName);
+		ADD_METHOD(RecheckSelectedChart);
 		ADD_METHOD(GetLobbyUserList);
 		ADD_METHOD(GetLoggedInUsername);
 	}

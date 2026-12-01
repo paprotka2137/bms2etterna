@@ -73,7 +73,9 @@ t[#t + 1] =
 		self:visible(false)
 	end,
 	DLProgressAndQueueUpdateMessageCommand = function(self)
-		self:visible(true)
+		-- the pack downloader shows its own progress line in the top bar
+		local top = SCREENMAN:GetTopScreen()
+		self:visible(not (top and top:GetName() == "ScreenPackDownloader"))
 	end,
 	BeginCommand = function(self)
 		self:SetUpdateFunction(dooting)

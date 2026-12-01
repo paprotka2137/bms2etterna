@@ -13,9 +13,19 @@ local noteCount = 0
 local numfaves = 0
 local AvatarX = 0
 local AvatarY = SCREEN_HEIGHT - 50
+-- 7k song select: the avatar sits inside the bar's panel with some padding,
+-- in a frame, cropped to a square (center) so any picture fills it
+local avSize = 50
+local avX, avY = AvatarX, AvatarY
+local nameX = AvatarX + 54
 -- 7k song select: the bottom bar ends before the ECFN wheel, what sat on the
 -- right and in the middle moves into it (the clock stays in the corner like ECFN)
 local ecfn = Var("ecfn") == true
+if ecfn then
+	avSize = 40
+	avX, avY = 9, SCREEN_HEIGHT - 47.5
+	nameX = avX + avSize + 9
+end
 local rightX = ecfn and SCREEN_WIDTH - 12 or SCREEN_WIDTH - 3
 local middleX = ecfn and ecfnX(745) or SCREEN_CENTER_X
 local uploadX = ecfn and ecfnX(640) or SCREEN_WIDTH * 2/3
@@ -205,10 +215,23 @@ t[#t + 1] = Def.ActorFrame {
 			self:visible(true)
 		end
 	end,
+		-- a 1px frame in the site's line color on a black backing
+		Def.Quad {
+			InitCommand = function(self)
+				self:halign(0):valign(0):xy(avX - 1, avY - 1):zoomto(avSize + 2, avSize + 2)
+				self:diffuse(rxColor("line2")):visible(ecfn)
+			end,
+		},
+		Def.Quad {
+			InitCommand = function(self)
+				self:halign(0):valign(0):xy(avX, avY):zoomto(avSize, avSize)
+				self:diffuse(rxColor("bg")):visible(ecfn)
+			end,
+		},
 	UIElements.SpriteButton(1, 1, nil) .. {
 		Name = "Image",
 		InitCommand = function(self)
-			self:visible(true):halign(0):valign(0):xy(AvatarX, AvatarY)
+			self:visible(true):halign(0):valign(0):xy(avX, avY)
 		end,
 		BeginCommand = function(self)
 			self:queuecommand("ModifyAvatar")
@@ -216,7 +239,13 @@ t[#t + 1] = Def.ActorFrame {
 		ModifyAvatarCommand = function(self)
 			self:finishtweening()
 			self:Load(getAvatarPath(PLAYER_1))
-			self:zoomto(50, 50)
+			if ecfn then
+				-- fill the square and cut what sticks out, no stretching
+				self:CropTo(avSize, avSize)
+				self:xy(avX, avY)
+			else
+				self:zoomto(avSize, avSize)
+			end
 		end,
 		MouseDownCommand = function(self, params)
 			if params.event == "DeviceButton_left mouse button" and not SCREENMAN:get_input_redirected(PLAYER_1) then
@@ -229,9 +258,9 @@ t[#t + 1] = Def.ActorFrame {
 		Name = "Name",
 		InitCommand = function(self)
 			self:halign(0)
-			self:xy(AvatarX + 54, AvatarY + 8)
+			self:xy(nameX, AvatarY + 8)
 			self:zoom(0.55)
-			self:maxwidth(ecfn and 190 / 0.55 or capWideScale(360,500))
+			self:maxwidth(ecfn and (ecfnX(560) - 8 - nameX) / 0.55 or capWideScale(360,500))
 			self:maxheight(22)
 			self:diffuse(ButtonColor)
 		end,
@@ -819,10 +848,10 @@ t[#t + 1] = Def.ActorFrame {
 if ecfn then
 	local rows = {
 		-- the rating the ranking site shows on the player's profile
-		{56, 150, AvatarY + 22, "RATING", function() return BMSSiteRating.text() end},
-		{56, 150, AvatarY + 37, "PLAYS", function() return tostring(playCount) end},
-		{162, 245, AvatarY + 22, "TIME", function() return SecondsToHHMMSS(playTime) end},
-		{162, 245, AvatarY + 37, "NOTES", function() return tostring(noteCount) end},
+		{nameX, 150, AvatarY + 22, "RATING", function() return BMSSiteRating.text() end},
+		{nameX, 150, AvatarY + 37, "PLAYS", function() return tostring(playCount) end},
+		{166, 245, AvatarY + 22, "TIME", function() return SecondsToHHMMSS(playTime) end},
+		{166, 245, AvatarY + 37, "NOTES", function() return tostring(noteCount) end},
 	}
 	local block = Def.ActorFrame {
 		BeginCommand = function(self)

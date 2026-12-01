@@ -9,6 +9,17 @@ local IgnoreTabInput = themeConfig:get_data().global.IgnoreTabInput
 
 local function searchInput(event)
 	if event.type ~= "InputEventType_Release" and active == true then
+		-- 7k: a right click leaves the search box and keeps the results, like Start
+		if hideMSD() and event.type == "InputEventType_FirstPress" and event.DeviceInput.button == "DeviceButton_right mouse button" then
+			local tind = getTabIndex()
+			resetTabIndex(0)
+			if not instantSearch then
+				whee:SongSearch(searchstring)
+			end
+			MESSAGEMAN:Broadcast("EndingSearch")
+			MESSAGEMAN:Broadcast("TabChanged", {from = tind, to = 0})
+			return false
+		end
 		if event.button == "Back" then
 			local tind = getTabIndex()
 			searchstring = ""
@@ -43,7 +54,7 @@ local function searchInput(event)
 			end
 		end
 		if lastsearchstring ~= searchstring then
-			MESSAGEMAN:Broadcast("UpdateString")
+			MESSAGEMAN:Broadcast("UpdateString", {searchstring = searchstring})
 			if instantSearch then
 				whee:SongSearch(searchstring)
 			end
@@ -78,7 +89,9 @@ local t = Def.ActorFrame {
 		self:visible(false)
 	end,
 	OnCommand = function(self)
-		self:bouncebegin(0.2):xy(0, 0):diffusealpha(1)
+		-- 7k types into the ECFN search box at the top (overlay/ecfnsearch.lua),
+		-- this panel only does the work there
+		self:bouncebegin(0.2):xy(0, 0):diffusealpha(ecfnSkin() and 0 or 1)
 	end,
 	SetCommand = function(self)
 		self:finishtweening()
@@ -121,7 +134,7 @@ local t = Def.ActorFrame {
 			if params.searchstring then
 				searchstring = params.searchstring
 				lastsearchstring = searchstring --i dont like this
-				MESSAGEMAN:Broadcast("UpdateString")
+				MESSAGEMAN:Broadcast("UpdateString", {searchstring = searchstring})
 			end
 		end
 	},

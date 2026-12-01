@@ -12,12 +12,13 @@
 -- downloaded from the ranking site once per game start (kept in
 -- Save/BMSCache for the next start), so a plain install works too. Logged in to the ranking
 -- site, the lamps of every computer's plays count too. Clicking a row moves
--- the wheel to its song.
+-- the wheel to its song. Only SHOWN charts of each list are shown (3 pages):
+-- the closest ones first, and REFRESH draws another set from all of them,
+-- still mostly the close ones (a weighted pick, see sample()).
 local W = ECFNWindow
 local tab = 12
 local listY = W.top + 62
 local rows = 17
-local RATING_TOP = 20
 local page = 0
 -- kept in globals so the choices stay when the screen is reloaded
 BMSRecommendMode = BMSRecommendMode or "hard"
@@ -28,7 +29,14 @@ local prefix = {insane = "★", satellite = "sl", stella = "st", overjoy = "★�
 -- chips above still pick which ones the rating counts)
 local ALL_TABLES = {"insane", "satellite", "stella", "overjoy", "delayjoy", "delay", "dystopia", "ude", "gachimijoy"}
 local lists = {clear = {}, hard = {}}
+-- how many charts a list shows: three pages of the window
+local SHOWN = rows * 3
+-- 0: the closest SHOWN charts; REFRESH counts it up for another pick (kept
+-- in a global so the pick stays when the screen is reloaded)
+BMSRecommendSeed = BMSRecommendSeed or 0
 local nowRating
+local counts = {clear = 0, hard = 0}
+local sample
 
 ---------------------------------------------------------------------------
 -- Good enough rating of a chart: {Easy, Hard} on the insane ★ scale, from
@@ -210,23 +218,47 @@ local function lampOf(ck)
 	return a or b
 end
 
-local function avgTop(vals)
-	local top = {}
-	for _, v in ipairs(vals) do
-		top[#top + 1] = v
-	end
-	table.sort(top, function(x, y)
-		return x > y
-	end)
-	local n = math.min(#top, RATING_TOP)
-	if n == 0 then
+-- the rating of a list of clear ratings (★): Etterna style, the same as the
+-- site's (BMSAggregateRating in Scripts/BMSClearCalc.lua); nil with none
+local function topRating(vals)
+	if #vals == 0 or not BMSAggregateRating then
 		return nil
 	end
-	local sum = 0
-	for i = 1, n do
-		sum = sum + top[i]
+	return (BMSAggregateRating(vals))
+end
+
+-- SHOWN charts of a sorted list (closest first): with seed 0 the first ones,
+-- else a weighted pick from the whole list without repeats (a chart's
+-- weight 1 / (1 + place / SHOWN), so close charts still come up more often),
+-- shown in the list's order. A small random of its own (Park-Miller), so the
+-- same seed picks the same charts when the list is built again.
+sample = function(list, seed)
+	if #list <= SHOWN then
+		return list
 	end
-	return sum / n, top
+	if seed < 2 then
+		local out = {}
+		for i = 1, SHOWN do out[i] = list[i] end
+		return out
+	end
+	local x = (seed * 7919 + 12345) % 2147483646 + 1
+	local function rnd()
+		x = (x * 16807) % 2147483647
+		return x / 2147483647
+	end
+	for _ = 1, 4 do rnd() end
+	local keyed = {}
+	for i = 1, #list do
+		local w = 1 / (1 + (i - 1) / SHOWN)
+		keyed[i] = {i = i, k = math.log(rnd()) / w}
+	end
+	table.sort(keyed, function(a, b) return a.k > b.k end)
+	local pick = {}
+	for i = 1, SHOWN do pick[i] = keyed[i].i end
+	table.sort(pick)
+	local out = {}
+	for i, n in ipairs(pick) do out[i] = list[n] end
+	return out
 end
 
 -- the site's nextClears: charts whose rating would raise the player's one
@@ -243,31 +275,25 @@ local function build()
 			end
 		end
 	end
-	local now, top = avgTop(vals)
+	local now = topRating(vals)
 	nowRating = now
-	local floor = (top and #top >= RATING_TOP) and top[RATING_TOP] or -math.huge
+	-- a clear under the rating does not move it, and the clears under it never
+	-- count: they are left out of the sums, which keeps the gains quick
+	local floor = now or -math.huge
+	local above = {}
+	for k, x in pairs(best) do
+		if x >= floor then above[k] = x end
+	end
 	-- the rating with the chart at value v
 	local function gain(ck, v)
 		if best[ck] and best[ck] >= v then
 			return nil
 		end
-		local after
-		if best[ck] then
-			local copy = {}
-			for k, x in pairs(best) do
-				copy[#copy + 1] = k == ck and v or x
-			end
-			after = avgTop(copy)
-		else
-			-- one more value: the new top 20 average
-			local n = math.min(#vals, RATING_TOP)
-			if n < RATING_TOP then
-				after = ((now or 0) * n + v) / (n + 1)
-			else
-				after = now + (v - top[RATING_TOP]) / RATING_TOP
-			end
+		local copy = {v}
+		for k, x in pairs(above) do
+			if k ~= ck then copy[#copy + 1] = x end
 		end
-		return after - (now or 0)
+		return topRating(copy) - (now or 0)
 	end
 	local out = {clear = {}, hard = {}}
 	for _, c in ipairs(charts) do
@@ -306,6 +332,10 @@ local function build()
 			end
 			return a.gain > b.gain
 		end)
+	end
+	counts = {clear = #out.clear, hard = #out.hard}
+	for m, list in pairs(out) do
+		out[m] = sample(list, BMSRecommendSeed * 2 + (m == "hard" and 1 or 0))
 	end
 	lists = out
 end
@@ -442,6 +472,16 @@ for k, tb in ipairs(TABLES) do
 	end)
 end
 
+-- another pick of SHOWN charts (both lists)
+t[#t + 1] = W.button("REFRESH", W.width - 8 - 35, W.top + 32, 70, function()
+	BMSRecommendSeed = BMSRecommendSeed + 1
+	build()
+	page = 0
+	refresh()
+end, function()
+	return (counts[BMSRecommendMode] or 0) > SHOWN
+end)
+
 -- column names
 local col = {num = 18, lv = 24, title = 96, v = W.width - 112, now = W.width - 62, gain = W.width - 10}
 local function head(x, align, label)
@@ -542,7 +582,10 @@ t[#t + 1] = W.text(W.width / 2, pageY, 0.3, 0.5) .. {
 		elseif n == 0 then
 			self:settext("Nothing in these tables would raise the rating"):diffuse(W.gray)
 		else
-			self:settextf("%d-%d of %d", page * rows + 1, math.min(n, (page + 1) * rows), n):diffuse(W.gray)
+			local all = counts[BMSRecommendMode] or n
+			self:settextf("%d-%d of %d%s", page * rows + 1, math.min(n, (page + 1) * rows), n,
+				all > n and string.format(" (picked from %d)", all) or ""):diffuse(W.gray)
+			self:maxwidth((W.width - 140) / 0.3)
 		end
 	end,
 }

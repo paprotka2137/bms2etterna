@@ -518,6 +518,13 @@ MovieDecoder_FFMpeg::OpenCodec()
 	m_pStream->codec->idct_algo = FF_IDCT_AUTO;
 	m_pStream->codec->error_concealment = 3;
 
+	// Background videos are decoded on the main thread, so a slow decode
+	// costs frame time in gameplay. Split each frame across the CPU cores.
+	// Slice threading adds no delay, unlike frame threading, so the video
+	// stays in step with the music. Codecs without slice support ignore it.
+	m_pStream->codec->thread_count = 0; // let ffmpeg pick the core count
+	m_pStream->codec->thread_type = FF_THREAD_SLICE;
+
 	if (pCodec->capabilities & CODEC_CAP_DR1)
 		m_pStream->codec->flags |= CODEC_FLAG_EMU_EDGE;
 

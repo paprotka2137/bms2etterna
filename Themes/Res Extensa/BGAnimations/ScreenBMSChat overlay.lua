@@ -531,6 +531,7 @@ local function input(event)
 	return true
 end
 
+local shownWatchers -- the watcher count the LIVE badge shows
 local function update(self)
 	local top = SCREENMAN:GetTopScreen()
 	if top then
@@ -563,7 +564,9 @@ local function update(self)
 		local live = self:GetChild("LiveBadge")
 		local n = BMSSpectate.watchers or 0
 		live:visible(n > 0 and isGameplay(screenName))
-		if n > 0 then
+		-- performance: the badge text is set only when the count changes
+		if n > 0 and n ~= shownWatchers then
+			shownWatchers = n
 			live:GetChild("Text"):settext(string.format("LIVE  %d watching", n))
 		end
 	end
@@ -895,15 +898,29 @@ t[#t + 1] = Def.ActorFrame {
 -- open panel and the toast hid it. Draw the same pointer again on top.
 t[#t + 1] = Def.ActorFrame {
 	InitCommand = function(self)
-		-- the frame stays visible so this runs every frame, the quad shows only when needed
-		self:SetUpdateFunction(function(f)
-			local q = f:GetChild("Pointer")
-			-- same rule as _cursor.lua: the theme pointer is shown in exclusive fullscreen
-			local fullscreen = not PREFSMAN:GetPreference("Windowed") and
-				not PREFSMAN:GetPreference("FullscreenIsBorderlessWindow")
-			local toast = f:GetParent():GetChild("Toast")
+		-- the frame stays visible so this runs every frame, the quad shows only when needed.
+		-- performance: the actors are found once and the window mode is read
+		-- once a second, not every frame (this runs during songs too)
+		local q, toast
+		local fullscreen, checkIn = false, 0
+		local shown
+		self:SetUpdateFunction(function(f, dt)
+			if q == nil then
+				q = f:GetChild("Pointer")
+				toast = f:GetParent():GetChild("Toast")
+			end
+			checkIn = checkIn - (dt or 0)
+			if checkIn <= 0 then
+				checkIn = 1
+				-- same rule as _cursor.lua: the theme pointer is shown in exclusive fullscreen
+				fullscreen = not PREFSMAN:GetPreference("Windowed") and
+					not PREFSMAN:GetPreference("FullscreenIsBorderlessWindow")
+			end
 			local show = fullscreen and (open or toast:GetDiffuseAlpha() > 0)
-			q:visible(show)
+			if show ~= shown then
+				shown = show
+				q:visible(show)
+			end
 			if show then
 				q:xy(INPUTFILTER:GetMouseX(), INPUTFILTER:GetMouseY())
 			end

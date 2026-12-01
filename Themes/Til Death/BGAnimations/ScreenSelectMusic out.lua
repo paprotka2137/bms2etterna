@@ -11,6 +11,11 @@ t[#t + 1] = Def.Quad {
 		self:xy(SCREEN_CENTER_X, SCREEN_CENTER_Y):zoomto(SCREEN_WIDTH, SCREEN_HEIGHT)
 	end,
 	OnCommand = function(self)
+		-- 7k goes straight into the ECFN decide screen, no fade
+		if ecfnSkin() then
+			self:diffuse(color("0,0,0,0"))
+			return
+		end
 		self:diffuse(color("0,0,0,0")):sleep(0.1):linear(0.1):diffusealpha(1)
 	end
 }
@@ -36,8 +41,10 @@ t[#t + 1] = Def.ActorFrame {
 	Def.Quad {
 		InitCommand = function(self)
 			self:zoomto(SCREEN_WIDTH,80)
-			self:diffusetopedge(Brightness(getMainColor("tabs"), 0.45))
-			self:diffusebottomedge(Brightness(getMainColor("tabs"), 0.15))
+			-- 7k panels have see-through "tabs", the transition keeps a solid navy
+			local c = ecfnSkin() and color("#0b1626ff") or getMainColor("tabs")
+			self:diffusetopedge(Brightness(c, 0.45))
+			self:diffusebottomedge(Brightness(c, 0.15))
 		end,
 	},
 	Def.Quad {

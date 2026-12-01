@@ -101,7 +101,13 @@ DisplayAdapter::Display::EndFrame()
 		CurrentBufferScale = newScale;
 	}
 
+	// Same frame limiter as RageDisplay_Legacy::EndFrame (FrameLimit /
+	// FrameLimitGameplay). The renderer measures present time itself and
+	// reports it with SetPresentTime().
+	FrameLimitBeforeVsync();
 	m_Renderer->OnRender(GetActualVideoModeParams(), m_Batcher);
+	FrameLimitAfterVsync(GetActualVideoModeParams()->rate);
+
 	RageDisplay::EndFrame();
 }
 
@@ -440,6 +446,7 @@ DisplayAdapter::Display::SetTextureMode(TextureUnit tu, TextureMode tm)
 void
 DisplayAdapter::Display::SetZBias(float f)
 {
+	m_RenderState.zBias = f;
 }
 
 void
@@ -450,6 +457,7 @@ DisplayAdapter::Display::SetAlphaTest(bool b)
 void
 DisplayAdapter::Display::ClearZBuffer()
 {
+	m_Batcher.InsertClearDepthCommand();
 }
 
 void

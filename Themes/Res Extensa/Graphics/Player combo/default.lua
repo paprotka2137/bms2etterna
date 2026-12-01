@@ -57,6 +57,12 @@ local fcNumbers = getComboColor("FullCombo")
 local regNumbers = getComboColor("RegularCombo")
 
 local translated_combo = THEME:GetString("ScreenGameplay", "ComboText")
+-- performance: colors made once, and the label text set only when it changes
+local labelBottom = color("0.75,0.75,0.75,1")
+local missNumbers = color("#ff0000")
+local missLabel = Color("Red")
+local missLabelBottom = color("0.5,0,0,1")
+local labelText
 
 local t = Def.ActorFrame {
 	InitCommand = function(self)
@@ -122,7 +128,10 @@ local t = Def.ActorFrame {
 		c.Number:visible(true)
 		c.Number:settext(iCombo)
 		c.Label:visible(not CenterCombo)
-		c.Label:settext(translated_combo)
+		if labelText ~= translated_combo then
+			c.Label:settext(translated_combo)
+			labelText = translated_combo
+		end
 
 		-- FullCombo Rewards
 		if param.FullComboW1 then
@@ -138,15 +147,15 @@ local t = Def.ActorFrame {
 			c.Number:diffuse(regNumbers)
 			c.Number:stopeffect()
 			c.Label:diffuse(labelColor)
-			c.Label:diffusebottomedge(color("0.75,0.75,0.75,1"))
+			c.Label:diffusebottomedge(labelBottom)
 		else
 			-- I actually don't know what this is.
 			-- It's probably for if you want to fade out the combo after a miss.
 			-- Oh well; Til death doesn't care.		-poco
-			c.Number:diffuse(color("#ff0000"))
+			c.Number:diffuse(missNumbers)
 			c.Number:stopeffect()
-			c.Label:diffuse(Color("Red"))
-			c.Label:diffusebottomedge(color("0.5,0,0,1"))
+			c.Label:diffuse(missLabel)
+			c.Label:diffusebottomedge(missLabelBottom)
 		end
 
 		--Animations

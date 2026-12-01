@@ -919,7 +919,9 @@ std::shared_ptr<Download>
 DownloadManager::DownloadAndInstallPack(DownloadablePack* pack, bool mirror)
 {
 	std::vector<std::string> packs;
-	SONGMAN->GetSongGroupNames(packs);
+	// osu! sets all go into the "osu!" group, so that check is not for them
+	if (!pack->isOsz)
+		SONGMAN->GetSongGroupNames(packs);
 	for (auto packName : packs) {
 		if (packName == pack->name) {
 			SCREENMAN->SystemMessage("Already have pack " + packName +
@@ -6481,7 +6483,14 @@ Download::Install()
 {
 	Core::Platform::requestUserAttention();
 	Message* msg;
-	if (!SongManager::InstallSmzip(m_TempFileName))
+	if (p_Pack != nullptr && p_Pack->isOsz) {
+		const auto r =
+		  SongManager::InstallOsz(m_TempFileName, p_Pack->name, p_Pack->oszKeys);
+		// not a zip (the mirror sent an error page): try the next mirror
+		if (r < 0 && DLMAN->BMSRetryOsuMirror(p_Pack))
+			return;
+		msg = new Message(r > 0 ? "PackDownloaded" : "DownloadFailed");
+	} else if (!SongManager::InstallSmzip(m_TempFileName))
 		msg = new Message("DownloadFailed");
 	else
 		msg = new Message("PackDownloaded");
@@ -6499,6 +6508,9 @@ Download::MakeTempFileName(std::string s)
 void
 Download::Failed()
 {
+	if (p_Pack != nullptr && p_Pack->isOsz && !p_RFWrapper.stop &&
+		DLMAN->BMSRetryOsuMirror(p_Pack))
+		return;
 	Message msg("DownloadFailed");
 	msg.SetParam("pack", LuaReference::CreateFromPush(*p_Pack));
 	MESSAGEMAN->Broadcast(msg);
@@ -6600,6 +6612,107 @@ DownloadManager::BMSRankingRequest(
 		req->Failed = [done](HTTPRequest& r) { done(0, ""); };
 		req->duringGameplay = duringGameplay;
 	}
+}
+
+void
+DownloadManager::BMSRefreshPacks(std::function<void(bool, int)> done)
+{
+	if (bmsPacksLoading)
+		return;
+	bmsPacksLoading = true;
+	BMSRankingRequest(
+	  "GET", "/api/packs", {}, [this, done](long code, const std::string& body) {
+		  bmsPacksLoading = false;
+		  Document d;
+		  if (code != 200 || d.Parse(body.c_str()).HasParseError() ||
+			  !d.IsObject() || !d.HasMember("data") || !d["data"].IsArray()) {
+			  Locator::getLogger()->warn(
+				"BMSRefreshPacks: no pack list (status {})", code);
+			  if (done)
+				  done(false, 0);
+			  return;
+		  }
+		  std::vector<BMSPackInfo> list;
+		  for (auto& pack : d["data"].GetArray()) {
+			  if (!pack.IsObject())
+				  continue;
+			  DownloadablePack dl;
+			  dl.id = getJsonInt(pack, "id");
+			  dl.name = getJsonString(pack, "name");
+			  dl.url = getJsonString(pack, "download");
+			  dl.mirror = dl.url;
+			  dl.size = getJsonInt64(pack, "size");
+			  dl.songs = getJsonInt(pack, "song_count");
+			  if (dl.id == 0 || dl.name.empty() || dl.url.empty())
+				  continue;
+			  // keep the entry (and its downloading flag) if it is already
+			  // there: a running download points at it
+			  auto it = downloadablePacks.find(dl.id);
+			  if (it == downloadablePacks.end())
+				  downloadablePacks[dl.id] = dl;
+			  else if (!it->second.downloading) {
+				  it->second.name = dl.name;
+				  it->second.url = dl.url;
+				  it->second.mirror = dl.mirror;
+				  it->second.size = dl.size;
+				  it->second.songs = dl.songs;
+			  }
+			  BMSPackInfo info;
+			  info.id = dl.id;
+			  info.level = getJsonString(pack, "level");
+			  info.charts = getJsonInt(pack, "chart_count");
+			  list.push_back(info);
+		  }
+		  bmsPacks = std::move(list);
+		  Locator::getLogger()->info("BMSRefreshPacks: {} packs",
+									 bmsPacks.size());
+		  if (done)
+			  done(true, static_cast<int>(bmsPacks.size()));
+	  });
+}
+
+DownloadablePack*
+DownloadManager::BMSAddOsuSet(int setId,
+							  const std::string& name,
+							  const std::vector<std::string>& mirrors,
+							  int keys)
+{
+	auto& pack = downloadablePacks[-setId];
+	if (pack.downloading || pack.isQueued())
+		return &pack;
+	pack.id = -setId;
+	pack.name = name;
+	pack.isOsz = true;
+	pack.oszKeys = keys;
+	pack.mirrors.clear();
+	for (auto& m : mirrors) {
+		auto url = m;
+		auto at = url.find("{id}");
+		if (at != std::string::npos)
+			url.replace(at, 4, std::to_string(setId));
+		pack.mirrors.push_back(url);
+	}
+	pack.mirrorIndex = 0;
+	pack.url = pack.mirrors.empty() ? "" : pack.mirrors.front();
+	pack.mirror = pack.url;
+	return &pack;
+}
+
+bool
+DownloadManager::BMSRetryOsuMirror(DownloadablePack* pack)
+{
+	if (pack == nullptr || !pack->isOsz ||
+		pack->mirrorIndex + 1 >= pack->mirrors.size())
+		return false;
+	pack->mirrorIndex++;
+	pack->url = pack->mirrors[pack->mirrorIndex];
+	pack->mirror = pack->url;
+	Locator::getLogger()->info("osu!: {} trying the next mirror: {}",
+							   pack->name,
+							   pack->url);
+	SCREENMAN->SystemMessage(pack->name + ": trying another mirror");
+	DownloadQueue.push_back(std::make_pair(pack, false));
+	return true;
 }
 
 void
@@ -7190,6 +7303,83 @@ class LunaDownloadManager : public Luna<DownloadManager>
 		  },
 		  duringGameplay);
 		return 0;
+	}
+	// DLMAN:BMSRefreshPacks(function(ok, count) end): loads the convert
+	// pack list from the ranking site (GET /api/packs)
+	static int BMSRefreshPacks(T* p, lua_State* L)
+	{
+		LuaReference ref;
+		if (lua_isfunction(L, 1)) {
+			lua_pushvalue(L, 1);
+			ref.SetFromStack(L);
+		}
+		p->BMSRefreshPacks([ref](bool ok, int count) {
+			if (ref.IsNil() || !ref.IsSet())
+				return;
+			auto* L = LUA->Get();
+			ref.PushSelf(L);
+			if (!lua_isnil(L, -1)) {
+				std::string Error = "Error running BMSRefreshPacks callback: ";
+				lua_pushboolean(L, ok ? 1 : 0);
+				lua_pushnumber(L, count);
+				LuaHelpers::RunScriptOnStack(L, Error, 2, 0, true);
+			} else {
+				lua_pop(L, 1);
+			}
+			LUA->Release(L);
+		});
+		return 0;
+	}
+	// DLMAN:BMSGetPacks(): { {pack = DownloadablePack, level = "sl05",
+	// charts = n}, ... } in the site's order, empty until BMSRefreshPacks
+	static int BMSGetPacks(T* p, lua_State* L)
+	{
+		lua_createtable(L, p->bmsPacks.size(), 0);
+		int i = 0;
+		for (auto& info : p->bmsPacks) {
+			auto it = p->downloadablePacks.find(info.id);
+			if (it == p->downloadablePacks.end())
+				continue;
+			lua_createtable(L, 0, 3);
+			it->second.PushSelf(L);
+			lua_setfield(L, -2, "pack");
+			lua_pushstring(L, info.level.c_str());
+			lua_setfield(L, -2, "level");
+			lua_pushnumber(L, info.charts);
+			lua_setfield(L, -2, "charts");
+			lua_rawseti(L, -2, ++i);
+		}
+		return 1;
+	}
+	// DLMAN:BMSAddOsuSet(setId, name, {mirror urls with {id}}, keys):
+	// DownloadablePack for an osu! set from the site's osu! search
+	static int BMSAddOsuSet(T* p, lua_State* L)
+	{
+		const auto setId = IArg(1);
+		const std::string name = SArg(2);
+		std::vector<std::string> mirrors;
+		if (lua_istable(L, 3)) {
+			lua_pushvalue(L, 3);
+			LuaHelpers::ReadArrayFromTable(mirrors, L);
+			lua_pop(L, 1);
+		}
+		const auto keys = lua_isnumber(L, 4) ? IArg(4) : 7;
+		if (setId <= 0 || mirrors.empty()) {
+			lua_pushnil(L);
+			return 1;
+		}
+		p->BMSAddOsuSet(setId, name, mirrors, keys)->PushSelf(L);
+		return 1;
+	}
+	static int BMSIsOsuSetInstalled(T* p, lua_State* L)
+	{
+		lua_pushboolean(L, SongManager::IsOsuSetInstalled(IArg(1)) ? 1 : 0);
+		return 1;
+	}
+	static int BMSIsLoadingPacks(T* p, lua_State* L)
+	{
+		lua_pushboolean(L, p->bmsPacksLoading ? 1 : 0);
+		return 1;
 	}
 	// in-game updater, see BMSUpdateRequest / BMSUpdateLaunch
 	// DLMAN:BMSUpdateGet(url, function(status, body) end)
@@ -7782,6 +7972,11 @@ class LunaDownloadManager : public Luna<DownloadManager>
 		ADD_METHOD(ShowUserPage);
 		ADD_METHOD(ShowScorePage);
 		ADD_METHOD(BMSRequest);
+		ADD_METHOD(BMSRefreshPacks);
+		ADD_METHOD(BMSGetPacks);
+		ADD_METHOD(BMSIsLoadingPacks);
+		ADD_METHOD(BMSAddOsuSet);
+		ADD_METHOD(BMSIsOsuSetInstalled);
 		ADD_METHOD(BMSUploadLocalScore);
 		ADD_METHOD(BMSIsLoggedIn);
 		ADD_METHOD(BMSGetName);
@@ -7875,7 +8070,7 @@ class LunaDownloadablePack : public Luna<DownloadablePack>
 	}
 	static int IsDownloading(T* p, lua_State* L)
 	{
-		lua_pushboolean(L, p->downloading == 0);
+		lua_pushboolean(L, p->downloading ? 1 : 0); // was inverted upstream
 		return 1;
 	}
 	static int GetDownload(T* p, lua_State* L)

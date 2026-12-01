@@ -163,5 +163,11 @@ private:
 
 	void FindJsonChart(NetworkSyncManager* n, rapidjson::Value& ch);
 
+  public:
+	// the room's last selectchart payload, so a player who just downloaded
+	// the chart can say they have it now (NSMAN:RecheckSelectedChart)
+	std::string lastSelectChart{};
+	void RecheckSelectedChart();
+
 
 };

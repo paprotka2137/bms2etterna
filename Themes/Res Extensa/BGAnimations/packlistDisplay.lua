@@ -3,17 +3,28 @@ local pdh = 42 * tzoom
 local ygap = 2
 local packspaceY = pdh + ygap
 
-local numpacks = 15
+-- the list fills the screen under the search box (ScreenPackDownloader
+-- underlay.lua puts it at PACKLIST_X, PACKLIST_Y), with a footer line below
+PACKLIST_X = 10
+PACKLIST_Y = 104
+local footerh = 26
+local numpacks = math.max(5, math.floor((SCREEN_HEIGHT - PACKLIST_Y - footerh) / packspaceY) - 2)
 local offx = 5
-local width = SCREEN_WIDTH * 0.6
+local width = SCREEN_WIDTH - PACKLIST_X * 2
 local dwidth = width - offx * 2
 local height = (numpacks + 2) * packspaceY
+local accent = getMainColor("positive")
+local tabw = 130
+local lastDLRefresh = -1 -- GetTimeSinceStart() of the last refresh for a download
+local tabh = 22
 
 local adjx = 14
 local c1x = 10
 local c2x = c1x + (tzoom * 5 * adjx) -- guesswork adjustment for epxected text length
 local c6x = dwidth -- right aligned cols
-local c5x = c6x - adjx - (tzoom * 7 * adjx) -- right aligned cols
+-- the Download column is wide enough for "Downloading..."
+local downloadColW = 90
+local c5x = c6x - downloadColW -- right aligned cols
 local c4x = c5x - adjx - (tzoom * 4 * adjx) -- right aligned cols
 local c3x = c4x - adjx - (tzoom * 6.6 * adjx) -- right aligned cols
 local c2xc3x = (c3x - adjx - (tzoom * 6 * adjx))
@@ -36,9 +47,29 @@ local translated_info = {
 	IsNSFW = THEME:GetString("PacklistDisplay", "IsNSFW"),
 }
 
--- initialize the base pack search
-local packlist = PackList:new()
+-- three sources: our convert packs from the ranking site
+-- (ResExtensaPackList), osu!mania sets through the ranking site's osu! search
+-- (OsuPackList), both in _fallback/Scripts, and EtternaOnline (PackList)
+local sources = {
+	{ name = "res extensa", list = ResExtensaPackList:new() },
+	{ name = "osu! 7K", list = OsuPackList:new() },
+	{ name = "EtternaOnline", list = PackList:new() },
+}
+local sourceIndex = 1
+local lastSearch = { name = "", tags = {}, tagsMatchAny = true }
+local packlist = sources[sourceIndex].list
 packlist:FilterAndSearch("", {}, true, numpacks)
+
+local function setSource(i)
+	sourceIndex = i
+	packlist = sources[sourceIndex].list
+	packlist:FilterAndSearch(lastSearch.name, lastSearch.tags, lastSearch.tagsMatchAny, numpacks)
+end
+
+-- a column title: the source's own, or EtternaOnline's
+local function header(key)
+	return packlist.headers and packlist.headers[key] or translated_info[key]
+end
 
 local o = Def.ActorFrame {
 	Name = "PacklistDisplay",
@@ -63,6 +94,7 @@ local o = Def.ActorFrame {
 		self:queuecommand("PackTableRefresh")
 	end,
 	InvokePackSearchMessageCommand = function(self, params)
+		lastSearch = { name = params.name, tags = params.tags, tagsMatchAny = params.tagsMatchAny }
 		packlist:FilterAndSearch(params.name, params.tags, params.tagsMatchAny, numpacks)
 		self:queuecommand("Update")
 	end,
@@ -74,6 +106,24 @@ local o = Def.ActorFrame {
 	end,
 	DFRFinishedMessageCommand = function(self)
 		self:queuecommand("Update")
+	end,
+	-- the Download column shows Downloading / Queued / Installed
+	PackDownloadedMessageCommand = function(self)
+		self:queuecommand("Update")
+	end,
+	DownloadFailedMessageCommand = function(self)
+		self:queuecommand("Update")
+	end,
+	AllDownloadsCompletedMessageCommand = function(self)
+		self:queuecommand("Update")
+	end,
+	-- a queued pack starting: refresh at most twice a second
+	DLProgressAndQueueUpdateMessageCommand = function(self)
+		local now = GetTimeSinceStart()
+		if now - lastDLRefresh > 0.5 then
+			lastDLRefresh = now
+			self:queuecommand("Update")
+		end
 	end,
 	PackListRequestFinishedMessageCommand = function(self, params)
 		self:queuecommand("Update")
@@ -89,8 +139,73 @@ local o = Def.ActorFrame {
 		InitCommand = function(self)
 			self:zoomto(width, height - headeroff)
 			self:halign(0):valign(0)
-			self:diffuse(color("#888888"))
+			self:diffuse(color("#000000")):diffusealpha(0.55)
 		end
+	},
+	-- footer: page, the 2 GB note, osu!'s status filter
+	LoadFont("Common Normal") .. {
+		Name = "PageText",
+		InitCommand = function(self)
+			self:xy(offx, height - headeroff + footerh / 2)
+			self:zoom(tzoom)
+			self:halign(0)
+			self:diffuse(color("#BBBBBB"))
+		end,
+		UpdateCommand = function(self)
+			local more = packlist.HasMore and packlist:HasMore()
+			self:settextf("Page %d / %d%s   (mouse wheel to scroll)", packlist:GetCurrentPage(), packlist:GetTotalPages(), more and "+" or "")
+		end
+	},
+	LoadFont("Common Normal") .. {
+		Name = "SizeNote",
+		InitCommand = function(self)
+			self:xy(width / 2, height - headeroff + footerh / 2)
+			self:zoom(tzoom)
+			self:diffuse(color("#888888"))
+			self:maxwidth(width / 3 / tzoom)
+			self:settext(THEME:GetString("ScreenPackDownloader", "ExplainSizeLimit"))
+		end,
+		UpdateCommand = function(self)
+			self:visible(not packlist.isOsu)
+		end
+	},
+	UIElements.TextToolTip(1, 1, "Common Normal") .. {
+		Name = "OsuStatus",
+		InitCommand = function(self)
+			self:xy(width - offx, height - headeroff + footerh / 2)
+			self:zoom(tzoom)
+			self:halign(1)
+			self:diffuse(accent)
+		end,
+		UpdateCommand = function(self)
+			self:visible(packlist.isOsu == true)
+			if packlist.isOsu then
+				self:settext(packlist.rankedOnly and "Showing ranked + loved  [show all]" or "Showing all statuses  [ranked + loved only]")
+			end
+		end,
+		MouseOverCommand = function(self)
+			self:diffusealpha(hoverAlpha)
+		end,
+		MouseOutCommand = function(self)
+			self:diffusealpha(1)
+		end,
+		MouseDownCommand = function(self, params)
+			if params.event == "DeviceButton_left mouse button" and packlist.isOsu and self:GetVisible() then
+				packlist:ToggleRankedOnly()
+				self:GetParent():queuecommand("Update")
+			end
+		end
+	},
+	-- right click the list's top row (or a tab) to load it again
+	LoadFont("Common Normal") .. {
+		Name = "ReloadHint",
+		InitCommand = function(self)
+			self:xy(width - offx, -tabh / 2 - 2)
+			self:zoom(tzoom * 0.85)
+			self:halign(1)
+			self:diffuse(color("#777777"))
+			self:settext("right click a tab to refresh")
+		end,
 	},
 	-- headers
 	Def.Quad {
@@ -99,7 +214,7 @@ local o = Def.ActorFrame {
 			self:xy(offx, headeroff)
 			self:zoomto(dwidth, pdh)
 			self:halign(0)
-			self:diffuse(color("#333333"))
+			self:diffuse(color("#222222"))
 		end
 	},
 	LoadFont("Common Normal") .. {
@@ -110,7 +225,8 @@ local o = Def.ActorFrame {
 			self:halign(0)
 		end,
 		UpdateCommand = function(self)
-			self:settext(packlist:GetTotalResults())
+			local more = packlist.HasMore and packlist:HasMore()
+			self:settext(packlist:GetTotalResults() .. (more and "+" or ""))
 		end
 	},
 	UIElements.TextToolTip(1, 1, "Common Normal") .. {
@@ -142,6 +258,9 @@ local o = Def.ActorFrame {
 			self:halign(1)
 			self:settext(translated_info["AverageDiff"])
 		end,
+		UpdateCommand = function(self)
+			self:settext(header("AverageDiff"))
+		end,
 		MouseOverCommand = function(self)
 			self:diffusealpha(hoverAlpha)
 		end,
@@ -162,6 +281,9 @@ local o = Def.ActorFrame {
 			self:zoom(tzoom)
 			self:halign(1)
 			self:settext(translated_info["Size"])
+		end,
+		UpdateCommand = function(self)
+			self:settext(header("Size"))
 		end,
 		MouseOverCommand = function(self)
 			self:diffusealpha(hoverAlpha)
@@ -184,6 +306,9 @@ local o = Def.ActorFrame {
 			self:halign(1)
 			self:settext(translated_info["PackPlays"])
 		end,
+		UpdateCommand = function(self)
+			self:settext(header("PackPlays"))
+		end,
 		MouseOverCommand = function(self)
 			self:diffusealpha(hoverAlpha)
 		end,
@@ -204,6 +329,9 @@ local o = Def.ActorFrame {
 			self:zoom(tzoom)
 			self:halign(1)
 			self:settext(translated_info["SongCount"])
+		end,
+		UpdateCommand = function(self)
+			self:settext(header("SongCount"))
 		end,
 		MouseOverCommand = function(self)
 			self:diffusealpha(hoverAlpha)
@@ -230,7 +358,12 @@ local o = Def.ActorFrame {
 				self:settext(translated_info["AwaitingRequest"])
 				self:visible(true)
 			else
-				if packlist:GetTotalResults() == 0 then
+				if packlist.HasFailed and packlist:HasFailed() then
+					self:visible(true)
+					local why = packlist.GetErrorText and packlist:GetErrorText() or ""
+					if why == "" then why = "Couldn't reach the ranking site" end
+					self:settext(why .. " (right click the tab to retry)")
+				elseif packlist:GetTotalResults() == 0 then
 					self:visible(true)
 					self:settext(translated_info["NoPacks"])
 				else
@@ -241,8 +374,61 @@ local o = Def.ActorFrame {
 	},
 }
 
+-- source tabs above the list (sizes are set at the top)
+local function makeTab(i)
+	return UIElements.TextButton(1, 1, "Common Normal") .. {
+		Name = "Tab" .. i,
+		InitCommand = function(self)
+			self.txt = self:GetChild("Text")
+			self.bg = self:GetChild("BG")
+			self:xy(offx + (i - 1) * (tabw + 4), -tabh - 2)
+			self.bg:halign(0):valign(0)
+			self.bg:zoomto(tabw, tabh)
+			self.txt:xy(tabw / 2, tabh / 2)
+			self.txt:zoom(tzoom * 1.1)
+			self.txt:maxwidth((tabw - 8) / (tzoom * 1.1))
+			self.txt:settext(sources[i].name)
+		end,
+		UpdateCommand = function(self)
+			local active = i == sourceIndex
+			if active then
+				self.bg:diffuse(accent):diffusealpha(0.9)
+				self.txt:diffuse(color("#FFFFFF"))
+			else
+				self.bg:diffuse(color("#222222")):diffusealpha(isOver(self.bg) and 0.9 or 0.6)
+				self.txt:diffuse(color("#AAAAAA"))
+			end
+		end,
+		RolloverUpdateCommand = function(self, params)
+			self:playcommand("Update")
+		end,
+		ClickCommand = function(self, params)
+			if params.update ~= "OnMouseDown" then return end
+			if params.event == "DeviceButton_right mouse button" then
+				if i == sourceIndex and packlist.Reload then
+					packlist:Reload()
+				end
+			elseif i ~= sourceIndex then
+				setSource(i)
+			end
+			self:GetParent():queuecommand("Update")
+		end,
+	}
+end
+
+-- DownloadablePack:IsDownloading() answers the opposite in this build, so ask
+-- the list of running downloads instead
+local function isDownloading(pack)
+	local name = pack:GetName()
+	for _, d in ipairs(DLMAN:GetDownloadingPacks()) do
+		if d:GetName() == name then return true end
+	end
+	return false
+end
+
 local function makePackDisplay(i)
 	local packinfo
+	local entry -- res extensa / osu! only: the source's own row, with .cols and .name
 	local installed
 	local o = Def.ActorFrame {
 		Name = "Pack"..i,
@@ -256,8 +442,13 @@ local function makePackDisplay(i)
 			end
 
 			packinfo = packlist:GetPacks()[i]
+			entry = packlist.GetEntries and packlist:GetEntries()[i] or nil
 			if packinfo then
-				installed = SONGMAN:DoesSongGroupExist(packinfo:GetName())
+				if packlist.IsInstalled then
+					installed = packlist:IsInstalled(i)
+				else
+					installed = SONGMAN:DoesSongGroupExist(packinfo:GetName())
+				end
 				self:queuecommand("Display")
 				self:visible(true)
 			else
@@ -273,7 +464,7 @@ local function makePackDisplay(i)
 			end,
 			DisplayCommand = function(self)
 				if installed then
-					self:diffuse(color("#444444CC"))
+					self:diffuse(color("#2A2A2ACC"))
 				else
 					self:diffuse(color("#111111CC"))
 				end
@@ -301,8 +492,13 @@ local function makePackDisplay(i)
 				self:halign(0)
 			end,
 			DisplayCommand = function(self)
-				self:settext(packinfo:GetName())
-				self:diffuse(bySkillRange(packinfo:GetAvgDifficulty()))
+				if entry then
+					self:settext(entry.name or packinfo:GetName())
+					self:diffuse(color("#FFFFFF"))
+				else
+					self:settext(packinfo:GetName())
+					self:diffuse(bySkillRange(packinfo:GetAvgDifficulty()))
+				end
 			end,
 			MouseOverCommand = function(self)
 				self:diffusealpha(hoverAlpha)
@@ -311,7 +507,8 @@ local function makePackDisplay(i)
 				self:diffusealpha(1)
 			end,
 			MouseDownCommand = function(self, params)
-				if params.event == "DeviceButton_left mouse button" then
+				-- EtternaOnline's pack page; the other sources have none
+				if params.event == "DeviceButton_left mouse button" and not entry then
 					DLMAN:ShowPackPage(packinfo:GetID())
 				end
 			end
@@ -343,6 +540,11 @@ local function makePackDisplay(i)
 				self:halign(1)
 			end,
 			DisplayCommand = function(self)
+				if entry and entry.cols and entry.cols.AverageDiff then
+					self:settext(entry.cols.AverageDiff)
+					self:diffuse(color("#FFFFFF"))
+					return
+				end
 				local avgdiff = packinfo:GetAvgDifficulty()
 				self:settextf("%0.2f", avgdiff)
 				self:diffuse(byMSD(avgdiff))
@@ -354,6 +556,11 @@ local function makePackDisplay(i)
 				self:x(c3x):zoom(tzoom):halign(1)
 			end,
 			DisplayCommand = function(self)
+				if entry and entry.cols and entry.cols.Size then
+					self:settext(entry.cols.Size)
+					self:diffuse(color("#FFFFFF"))
+					return
+				end
 				local psize = packinfo:GetSize() / 1024 / 1024
 				self:settextf("%i%s", psize, translated_info["MB"])
 				self:diffuse(byFileSize(psize))
@@ -365,7 +572,11 @@ local function makePackDisplay(i)
 				self:x(c4x):zoom(tzoom):halign(1)
 			end,
 			DisplayCommand = function(self)
-				self:settextf("%d", packinfo:GetPlayCount())
+				if entry and entry.cols and entry.cols.PackPlays then
+					self:settext(entry.cols.PackPlays)
+				else
+					self:settextf("%d", packinfo:GetPlayCount())
+				end
 			end
 		},
 		LoadFont("Common normal") .. {
@@ -374,7 +585,11 @@ local function makePackDisplay(i)
 				self:x(c5x):zoom(tzoom):halign(1)
 			end,
 			DisplayCommand = function(self)
-				self:settextf("%d", packinfo:GetSongCount())
+				if entry and entry.cols and entry.cols.SongCount then
+					self:settext(entry.cols.SongCount)
+				else
+					self:settextf("%d", packinfo:GetSongCount())
+				end
 			end
 		},
 		UIElements.TextToolTip(1, 1, "Common normal") .. {
@@ -383,17 +598,26 @@ local function makePackDisplay(i)
 				self:x(c6x)
 				self:zoom(tzoom)
 				self:halign(1)
+				self:maxwidth((downloadColW - 10) / tzoom)
 			end,
 			DisplayCommand = function(self)
 				if installed then
 					self:settext(translated_info["Installed"])
+					self:diffuse(color("#777777"))
+				elseif isDownloading(packinfo) then
+					self:settext("Downloading...")
+					self:diffuse(color("#AAAAAA"))
+				elseif packinfo:IsQueued() then
+					self:settext("Queued")
+					self:diffuse(color("#AAAAAA"))
 				else
 					self:settext(translated_info["Download"])
+					self:diffuse(accent)
 				end
 			end,
 			MouseOverCommand = function(self)
 				self:diffusealpha(hoverAlpha)
-				if packinfo:IsNSFW() and not installed then
+				if not entry and packinfo:IsNSFW() and not installed then
 					TOOLTIP:SetText(translated_info["IsNSFW"])
 					TOOLTIP:Show()
 				end
@@ -409,6 +633,7 @@ local function makePackDisplay(i)
 					else
 						packinfo:DownloadAndInstall(false)
 					end
+					self:GetParent():GetParent():queuecommand("Update")
 				end
 			end
 		},
@@ -418,6 +643,9 @@ end
 
 for i = 1, numpacks do
 	o[#o + 1] = makePackDisplay(i)
+end
+for i = 1, #sources do
+	o[#o + 1] = makeTab(i)
 end
 
 return o

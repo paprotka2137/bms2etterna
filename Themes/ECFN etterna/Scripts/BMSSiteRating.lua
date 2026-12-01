@@ -1,6 +1,7 @@
 -- The player's rating as the ranking site shows it on Players and on the
--- profile ("Good enough rating"): the average clear rating of the 20 best
--- charts, each at its best lamp (Hard value for FC / EX HARD / HARD, Easy
+-- profile ("Good enough rating"): Etterna style from every clear (the
+-- BMSAggregateRating in BMSClearCalc.lua, on the linear scale, shown in ★),
+-- each chart at its best lamp (Hard value for FC / EX HARD / HARD, Easy
 -- value for CLEAR / EASY), from the site's /calcrating.json and the best
 -- lamps in /api/players, the same way public/app.js playerRating() does it
 -- with every table on. Asked once per song select visit; the answer comes
@@ -9,13 +10,12 @@
 -- By default the footer shows the same rating worked out from this
 -- computer's scores (S.localRating): the best lamp of every 7k chart played
 -- with BMS rules, its Easy / Hard value from calcrating.json on this computer,
--- else the game's clear calc, and the average of the 20 best. The site's
+-- else the game's clear calc, and the same Etterna-style rating. The site's
 -- number is asked for and shown only while the Profile window's SITE switch
 -- (BMSProfileSite) is on.
 
 BMSSiteRating = BMSSiteRating or {}
 local S = BMSSiteRating
-local RATING_TOP = 20
 -- unranked: 7k charts in no table, rated by the game's clear calc (/api/unranked-calc)
 local TABLES = {insane = true, satellite = true, stella = true, overjoy = true, delay = true, delayjoy = true, dystopia = true, ude = true, gachimijoy = true, unranked = true}
 
@@ -46,18 +46,10 @@ local function compute(best)
 			vals[#vals + 1] = lamp <= 3 and g[2] or g[1]
 		end
 	end
-	table.sort(vals, function(a, b)
-		return a > b
-	end)
-	local n = math.min(#vals, RATING_TOP)
-	if n == 0 then
+	if #vals == 0 or not BMSAggregateRating then
 		return nil
 	end
-	local sum = 0
-	for i = 1, n do
-		sum = sum + vals[i]
-	end
-	return sum / n
+	return (BMSAggregateRating(vals))
 end
 
 ---------------------------------------------------------------------------
@@ -139,18 +131,66 @@ function S.computeLocal()
 		n = n + 1
 		hs = SCOREMAN:GetRecentScoreForGame(n)
 	end
-	table.sort(vals, function(a, b)
-		return a > b
-	end)
-	local k = math.min(#vals, RATING_TOP)
-	if k == 0 then
+	if #vals == 0 or not BMSAggregateRating then
+		return nil, 0
+	end
+	return (BMSAggregateRating(vals)), #vals
+end
+
+---------------------------------------------------------------------------
+-- the local rating of every profile, kept in a file so the profile select
+-- screen can show it before a profile is loaded (its scores are not read
+-- yet there). One line per profile: guid, rating, rated clears.
+---------------------------------------------------------------------------
+
+local PROFILE_FILE = "/Save/BMSCache/profileratings.txt"
+
+local function readProfiles()
+	local out = {}
+	local f = RageFileUtil.CreateRageFile()
+	if f:Open(PROFILE_FILE, 1) then
+		local str = f:Read() or ""
+		f:Close()
+		for g, r, n in str:gmatch("([^\t\n]+)\t([^\t\n]*)\t([^\t\n]*)") do
+			out[g] = {rating = tonumber(r), clears = tonumber(n) or 0}
+		end
+	end
+	f:destroy()
+	return out
+end
+
+-- {rating, clears} of a profile (a Profile object), nil before its first song select
+function S.profileRating(profile)
+	local ok, g = pcall(function() return profile:GetGUID() end)
+	if not ok or not g or g == "" then
 		return nil
 	end
-	local sum = 0
-	for i = 1, k do
-		sum = sum + vals[i]
+	S.profileCache = S.profileCache or readProfiles()
+	return S.profileCache[g]
+end
+
+local function storeProfile(v, n)
+	local ok, g = pcall(function() return PROFILEMAN:GetProfile(PLAYER_1):GetGUID() end)
+	if not ok or not g or g == "" then
+		return
 	end
-	return sum / k
+	local all = readProfiles()
+	local old = all[g]
+	if old and old.rating == v and old.clears == (n or 0) then
+		return
+	end
+	all[g] = {rating = v, clears = n or 0}
+	S.profileCache = all
+	local lines = {}
+	for k, e in pairs(all) do
+		lines[#lines + 1] = string.format("%s\t%s\t%d", k, e.rating and string.format("%.4f", e.rating) or "", e.clears or 0)
+	end
+	local f = RageFileUtil.CreateRageFile()
+	if f:Open(PROFILE_FILE, 2) then
+		f:Write(table.concat(lines, "\n") .. "\n")
+		f:Close()
+	end
+	f:destroy()
 end
 
 local function done()
@@ -185,8 +225,11 @@ end
 -- work out the local rating, and ask the site again when SITE is on (the
 -- cached value stays shown until it answers)
 function S.refresh()
-	local ok, v = pcall(S.computeLocal)
+	local ok, v, n = pcall(S.computeLocal)
 	S.localRating = ok and v or nil
+	if ok then
+		pcall(storeProfile, v, n)
+	end
 	done()
 	if not (BMSRanking and BMSRanking.loggedIn and BMSRanking.loggedIn()) then
 		return

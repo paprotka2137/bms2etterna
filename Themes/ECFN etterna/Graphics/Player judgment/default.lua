@@ -89,25 +89,51 @@ local bms = hideMSD()
 -- nil keeps the LR2 style text
 local skinFiles = bms and getJudgmentSkinFiles(getPlayerJudgmentSkin(PLAYER_1)) or nil
 
+-- performance: judge names (O2Jam or LR2) are looked up once per chart
+-- instead of checking the play mode on every judgment, the W1 shimmer colors
+-- are made once, and only the picture shown last is hidden again
+local judgeNames = {}
+local function cacheJudgeNames()
+	for tns in pairs(TNSFrames) do
+		judgeNames[tns] = getBMSJudgeName(tns)
+	end
+end
+local w1Color1, w1Color2 = color("#80e8ff"), color("#ffffa0")
+local bmsKids -- children of the judgment frame, found once
+local shownKid -- the child shown by the last judgment
+local textShown -- the text the Text child has now
+
 -- LR2 style judgment: quick pop, then hold and fade. Shows the skin's picture
 -- for the judgment, or the text when the skin has none for it.
 local function showBMSJudgment(frame, tns, emptyPoor)
 	local jz = MovableValues.JudgeZoom or 1
-	local name = getBMSJudgeName(tns)
+	local name = judgeNames[tns]
 	local key = getJudgmentSkinKey(skinFiles, emptyPoor and "EMPTYPOOR" or name)
-	local kids = frame:GetChildren()
 	frame:finishtweening():visible(true):diffusealpha(1)
-	for k, a in pairs(kids) do
-		a:stopeffect():visible(false)
-	end
-	if key and kids["Skin" .. key] then
-		kids["Skin" .. key]:visible(true):setstate(0)
-	else
-		local text = kids.Text
-		text:visible(true):settext(name):diffuse(getBMSJudgeColor(tns)):diffusealpha(1)
-		if tns == "TapNoteScore_W1" then
-			text:diffuseshift():effectperiod(0.08):effectcolor1(color("#80e8ff")):effectcolor2(color("#ffffa0"))
+	if bmsKids == nil then
+		bmsKids = frame:GetChildren()
+		for k, a in pairs(bmsKids) do
+			a:stopeffect():visible(false)
 		end
+	elseif shownKid then
+		shownKid:stopeffect():visible(false)
+	end
+	local skin = key and bmsKids["Skin" .. key]
+	if skin then
+		skin:visible(true):setstate(0)
+		shownKid = skin
+	else
+		local text = bmsKids.Text
+		text:visible(true)
+		if textShown ~= name then
+			text:settext(name)
+			textShown = name
+		end
+		text:diffuse(getBMSJudgeColor(tns)):diffusealpha(1)
+		if tns == "TapNoteScore_W1" then
+			text:diffuseshift():effectperiod(0.08):effectcolor1(w1Color1):effectcolor2(w1Color2)
+		end
+		shownKid = text
 	end
 	if JTEnabled then
 		frame:zoom(1.15 * jz):linear(0.05):zoom(1 * jz):sleep(0.5):linear(0.1):diffusealpha(0)
@@ -177,6 +203,7 @@ local t = Def.ActorFrame {
 	OnCommand = function(self)
 		c = self:GetChildren()
 		if bms then
+			cacheJudgeNames()
 			sizeBMSJudgment(c.Judgment)
 		end
 		judgmentZoom(MovableValues.JudgeZoom)
@@ -195,7 +222,7 @@ local t = Def.ActorFrame {
 			return
 		end
 		if bms then
-			if getBMSJudgeName(param.TapNoteScore) then
+			if judgeNames[param.TapNoteScore] then
 				showBMSJudgment(c.Judgment, param.TapNoteScore)
 			end
 			return
@@ -217,6 +244,12 @@ local t = Def.ActorFrame {
 		c.Judgment:setstate(iFrame)
 		if JTEnabled then
 			JudgeCmds[param.TapNoteScore](c.Judgment)
+		end
+	end,
+	-- a playlist or course can go on to a chart that plays by other rules
+	DoneLoadingNextSongMessageCommand = function(self)
+		if bms then
+			cacheJudgeNames()
 		end
 	end,
 	-- LR2 BAD that leaves the note in the lane

@@ -32,6 +32,7 @@ local total = 1
 local pbRate
 local targetRate, targetRow, targetText
 local cur = {ex = 0, judged = 0, rate = 0}
+local arrangeRow
 
 local function loadChart()
 	local steps = GAMESTATE:GetCurrentSteps()
@@ -81,8 +82,15 @@ local function Frame(file, x, y, w, h, get)
 		Texture = dir .. file,
 		InitCommand = function(self)
 			self:animate(false):halign(0):valign(0):xy(x, y):zoomto(w, h)
+			-- performance: every setter here skips the actor calls when its
+			-- value is the same as last time
+			local shown = false
 			setters[#setters + 1] = function()
 				local f = get()
+				if f == shown then
+					return
+				end
+				shown = f
 				self:visible(f ~= nil)
 				if f then
 					self:setstate(f)
@@ -110,15 +118,23 @@ local function Num(file, x, y, gw, gh, digits, get, blank, zeros)
 			end,
 		}
 	end
+	local shown = false
 	setters[#setters + 1] = function()
 		local v = get()
+		if v ~= nil then
+			v = math.floor(math.abs(v))
+		end
+		if v == shown then
+			return
+		end
+		shown = v
 		if v == nil then
 			for i = 1, digits do
 				glyphs[i]:visible(false)
 			end
 			return
 		end
-		local s = tostring(math.floor(math.abs(v)))
+		local s = tostring(v)
 		if #s > digits then
 			s = s:sub(-digits)
 		end
@@ -157,8 +173,13 @@ local function Diff(x, y, get)
 			end,
 		}
 	end
+	local shown = false
 	setters[#setters + 1] = function()
 		local v = get()
+		if v == shown then
+			return
+		end
+		shown = v
 		for i = 1, 5 do
 			glyphs[i]:visible(v ~= nil)
 		end
@@ -202,8 +223,13 @@ local function Bar(file, x, get)
 			self:halign(0):valign(0):xy(x, BAR_Y)
 			self:customtexturerect(0, 0, 1 / 1024, 1):zoomto(60, BAR_H)
 			self:texturewrapping(true):texcoordvelocity(0.1, 0)
+			local shown
 			setters[#setters + 1] = function()
-				self:croptop(1 - math.max(0, math.min(get(), 1)))
+				local c = 1 - math.max(0, math.min(get(), 1))
+				if c ~= shown then
+					shown = c
+					self:croptop(c)
+				end
 			end
 		end,
 	}
@@ -214,8 +240,13 @@ local function FinalBar(x, get)
 		Texture = dir .. "bar_final.png",
 		InitCommand = function(self)
 			self:halign(0):valign(0):xy(x, BAR_Y - 1):zoomto(62, BAR_H + 1)
+			local shown = false
 			setters[#setters + 1] = function()
 				local v = get()
+				if v == shown then
+					return
+				end
+				shown = v
 				self:visible(v ~= nil)
 				self:croptop(1 - math.max(0, math.min(v or 0, 1)))
 			end
@@ -301,8 +332,7 @@ panel[#panel + 1] = Rate(760, function()
 	return cur.rate
 end)
 panel[#panel + 1] = Frame("option 1x10.png", 14, 777, 98, 13, function()
-	local po = GAMESTATE:GetPlayerState():GetPlayerOptions("ModsLevel_Stage")
-	return optionRow[po:ArrangeSetting()]
+	return arrangeRow
 end)
 panel[#panel + 1] = Frame("rank 1x8.png", 208, 764, 69, 23, function()
 	return djLevel(cur.rate)
@@ -330,10 +360,16 @@ end)
 panel[#panel + 1] = LoadFont("Common Normal") .. {
 	InitCommand = function(self)
 		self:halign(0):valign(0.5):xy(16, 918):diffuse(color("0.85,0.85,0.85,1"))
+		-- the text only changes with the chart: set (and measured) only then
+		local shown
 		setters[#setters + 1] = function()
 			self:visible(targetRow == nil)
-			self:settext("PACEMAKER " .. (targetText or ""))
-			self:zoom(13 / math.max(self:GetHeight(), 1) * 1.1)
+			local text = "PACEMAKER " .. (targetText or "")
+			if text ~= shown then
+				shown = text
+				self:settext(text)
+				self:zoom(13 / math.max(self:GetHeight(), 1) * 1.1)
+			end
 		end
 	end,
 }
@@ -346,6 +382,10 @@ end)
 
 local function reset()
 	cur = {ex = 0, judged = 0, rate = 0}
+	-- the lane option does not change during a song: read once per chart
+	-- instead of on every judgment
+	local po = GAMESTATE:GetPlayerState():GetPlayerOptions("ModsLevel_Stage")
+	arrangeRow = optionRow[po:ArrangeSetting()]
 	loadChart()
 	refresh()
 end

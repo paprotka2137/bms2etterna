@@ -87,7 +87,8 @@ local function toggleNoteField()
 		noteField = true
 		MESSAGEMAN:Broadcast("ChartPreviewOn") -- for banner reaction... lazy -mina
 		mcbootlarder:playcommand("SetupNoteField")
-		mcbootlarder:xy(prevX, prevY)
+		-- on 7k this whole frame sits off screen, the preview is moved back on
+		mcbootlarder:xy(prevX + (ecfnSkin() and SCREEN_WIDTH * 2 or 0), prevY)
 		mcbootlarder:diffusealpha(1)
 
 		pOptions = GAMESTATE:GetPlayerState():GetCurrentPlayerOptions()
@@ -155,6 +156,13 @@ local t = Def.ActorFrame {
 		self:queuecommand("MintyFresh")
 	end,
 	OffCommand = function(self)
+		if ecfnSkin() then
+			-- stays put off screen so the chart preview in it doesn't fly around
+			self:stoptweening():diffusealpha(0)
+			toggleCalcInfo(false)
+			self:sleep(0.04):queuecommand("Invis")
+			return
+		end
 		self:bouncebegin(0.2):xy(-500, 0):diffusealpha(0)
 		toggleCalcInfo(false)
 		self:sleep(0.04):queuecommand("Invis")
@@ -163,6 +171,12 @@ local t = Def.ActorFrame {
 		self:visible(false)
 	end,
 	OnCommand = function(self)
+		-- 7k shows the ECFN panels (ecfn.lua) instead, this stays off screen
+		-- so its logic (preview music, Ctrl+R and the other keys) keeps working
+		if ecfnSkin() then
+			self:stoptweening():xy(-SCREEN_WIDTH * 2, 0):diffusealpha(1)
+			return
+		end
 		self:bouncebegin(0.2):xy(0, 0):diffusealpha(1)
 	end,
 	CurrentSongChangedMessageCommand = function()
@@ -171,6 +185,10 @@ local t = Def.ActorFrame {
 			local modslevel = topscreen == "ScreenEditOptions" and "ModsLevel_Stage" or "ModsLevel_Preferred"
 			local playeroptions = GAMESTATE:GetPlayerState():GetPlayerOptions(modslevel)
 			playeroptions:Mirror(false)
+			-- 7k: the one mirror is the lane option's
+			if hideMSD() and playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).OneShotMirror and getBMSOption("Arrange") == 2 then
+				changeBMSOption("Arrange", -1)
+			end
 		end
 		-- if not on General and we started the noteField and we changed tabs then changed songs
 		-- this means the music should be set again as long as the preview is still "on" but off screen
@@ -450,6 +468,11 @@ t[#t + 1] = Def.ActorFrame {
 				local meter = steps:GetMSD(getCurRateValue(), 1)
 				self:settextf("%05.2f", meter)
 				self:diffuse(byMSD(meter))
+			elseif song and hideMSD() then
+				-- 7k: the table level (SP12) or the chart's own level
+				local _, name = getBMSLevel(song, steps)
+				self:settext(name or "")
+				self:diffuse(color("#ffffff"))
 			else
 				self:settext("")
 			end
@@ -544,6 +567,74 @@ t[#t + 1] = Def.ActorFrame {
 			self:visible(true)
 		end
 	},
+	-- 7k: how hard the chart is to EASY and HARD clear (Scripts/BMSClearCalc.lua),
+	-- where the 2nd and 3rd skillsets go for 4k. Worked out a moment after the
+	-- wheel stops. Click: the scale of another table (left forward, right back).
+	Def.ActorFrame {
+		Name = "BMSClear",
+		MintyFreshCommand = function(self)
+			self:stoptweening()
+			self:GetChild("Easy"):settext("")
+			self:GetChild("Hard"):settext("")
+			if song and steps and hideMSD() and getBMSClearDifficulty and not isO2JamSteps(steps) then
+				self:sleep(0.25):queuecommand("Calc")
+			end
+		end,
+		BMSClearScaleChangedMessageCommand = function(self)
+			self:queuecommand("Calc")
+		end,
+		CalcCommand = function(self)
+			if not (song and steps and hideMSD()) then
+				return
+			end
+			local ok, e, _, h, pe, ph = pcall(getBMSClearDifficulty, steps, getCurRateValue())
+			local function stars(v, prefix)
+				if not ok or v == nil then
+					return "-"
+				end
+				return (prefix or "") .. string.format("%.1f", math.max(v, -9.9))
+			end
+			self:GetChild("Easy"):settextf("EASY %s", stars(e, pe))
+			self:GetChild("Hard"):settextf("HARD %s", stars(h, ph or pe))
+		end,
+		ChartPreviewOnMessageCommand = function(self)
+			self:visible(false)
+		end,
+		ChartPreviewOffMessageCommand = function(self)
+			self:visible(true)
+		end,
+		UIElements.QuadButton(1, 1) .. {
+			InitCommand = function(self)
+				self:xy(frameX + 118, frameY - 42):halign(0):valign(0):zoomto(125, 52):diffusealpha(0)
+			end,
+			MouseDownCommand = function(self, params)
+				if not (song and steps and hideMSD() and cycleBMSClearScale) or isO2JamSteps(steps) then
+					return
+				end
+				local dir = params.event == "DeviceButton_left mouse button" and 1 or
+					(params.event == "DeviceButton_right mouse button" and -1 or nil)
+				if not dir then
+					return
+				end
+				local names = {insane = "insane (sp)", satellite = "Satellite (sl)", stella = "Stella (st)", overjoy = "Overjoy (oj)"}
+				local s = cycleBMSClearScale(dir)
+				SCREENMAN:SystemMessage("Clear ratings on " .. (s and names[s] or "the chart's own table") .. " scale")
+				MESSAGEMAN:Broadcast("BMSClearScaleChanged")
+			end,
+		},
+		LoadFont("Common Normal") .. {
+			Name = "Easy",
+			InitCommand = function(self)
+				self:xy(frameX + 120, frameY - 30):halign(0):zoom(0.6):maxwidth(125 / 0.6):diffuse(color("#80ff60"))
+			end,
+		},
+		LoadFont("Common Normal") .. {
+			Name = "Hard",
+			InitCommand = function(self)
+				self:xy(frameX + 120, frameY):halign(0):zoom(0.6):maxwidth(125 / 0.6):diffuse(color("#ff5050"))
+			end,
+		},
+	},
 	-- **score related stuff** These need to be updated with rate changed commands
 	-- Primary percent score
 	LoadFont("Common Large") .. {
@@ -552,7 +643,7 @@ t[#t + 1] = Def.ActorFrame {
 		end,
 		MintyFreshCommand = function(self)
 			if song and score then
-				local perc = score:GetWifeScore() * 100
+				local perc = getDisplayScorePercent(score)
 				if perc > 99.65 then
 					self:settextf("%05.4f%%", notShit.floor(perc, 4))
 				else
@@ -837,6 +928,12 @@ t[#t + 1] = UIElements.SpriteButton(1, 1, nil) .. {
 	MortyFartsCommand = function(self)
 		self:finishtweening()
 		self.song = song
+		-- 7k: this panel stays off screen, loading the picture on every
+		-- wheel move only slowed scrolling down
+		if ecfnSkin() then
+			self:visible(false)
+			return
+		end
 		if song then
 			if song:HasCDTitle() then
 				self:visible(true)
@@ -945,6 +1042,11 @@ t[#t + 1] = Def.Sprite {
 		self:scaletoclipped(capWideScale(get43size(384), 384), capWideScale(get43size(120), 120)):diffusealpha(1)
 	end,
 	MintyFreshCommand = function(self)
+		-- 7k: off screen, the ECFN stage picture (ecfn.lua) shows the song
+		if ecfnSkin() then
+			self:visible(false)
+			return
+		end
 		if INPUTFILTER:IsBeingPressed("tab") then
 			self:finishtweening():smooth(0.25):diffusealpha(0):sleep(0.2):queuecommand("ModifyBanner")
 		else
@@ -988,11 +1090,17 @@ local enabledC = "#099948"
 local disabledC = "#ff6666"
 local force = false
 local ready = false
-local function toggleButton(textEnabled, textDisabled, msg, x, extrawidth, y, enabledF)
+local function toggleButton(textEnabled, textDisabled, msg, x, extrawidth, y, enabledF, ecfnPos)
 	local ison = false
 	return Def.ActorFrame {
 		InitCommand = function(self)
-			self:xy(10 - 115 + capWideScale(get43size(384), 384) + x, 66 + capWideScale(get43size(120), 120) + y)
+			if ecfnSkin() and ecfnPos then
+				-- 7k: this frame sits 2 screens to the left (see OnCommand), put
+				-- the button back on screen next to the user list
+				self:xy(SCREEN_WIDTH * 2 + ecfnX(ecfnPos[1]), ecfnPos[2] * ecfnScale())
+			else
+				self:xy(10 - 115 + capWideScale(get43size(384), 384) + x, 66 + capWideScale(get43size(120), 120) + y)
+			end
 			self.updatebutton = function()
 				if self.ison ~= nil then
 					ison = self.ison
@@ -1048,7 +1156,7 @@ local function toggleButton(textEnabled, textDisabled, msg, x, extrawidth, y, en
 		},
 	}
 end
-local forceStart = toggleButton(translated_info["UnForceStart"], translated_info["ForceStart"], "/force", -35, 30, 11) .. {
+local forceStart = toggleButton(translated_info["UnForceStart"], translated_info["ForceStart"], "/force", -35, 30, 11, nil, {960, 650}) .. {
 	Name = "ForceStart",
 }
 local readyButton = nil
@@ -1070,7 +1178,7 @@ do
 			error "Could not find ourselves in the userlist"
 		end
 	end
-	readyButton = toggleButton(translated_info["Unready"], translated_info["Ready"], "/ready", 50, 0, 11, areWeReadiedUp) .. {
+	readyButton = toggleButton(translated_info["Unready"], translated_info["Ready"], "/ready", 50, 0, 11, areWeReadiedUp, {960, 590}) .. {
 		Name = "Ready",
 		UsersUpdateMessageCommand = function(self)
 			self.ison = areWeReadiedUp()
@@ -1193,6 +1301,11 @@ local function ihatestickinginputcallbackseverywhere(event)
 		if CtrlPressed and not ShiftPressed and event.DeviceInput.button == "DeviceButton_r" and hideMSD() then
 			toggleBMSRandom()
 		end
+		-- Ctrl+M toggles the lane option's Mirror on 7k (the game skips its
+		-- permamirror there)
+		if CtrlPressed and not ShiftPressed and event.DeviceInput.button == "DeviceButton_m" and hideMSD() then
+			toggleBMSMirror()
+		end
 		if event.GameButton == "EffectUp" then
 			lastratepresses[1] = GetTimeSinceStart()
 		end
@@ -1210,6 +1323,15 @@ end
 
 local prevplayerops = "Main"
 
+-- the ECFN panel (7k) toggles the preview by clicking the stage picture
+t[#t + 1] = Def.Actor {
+	ECFNTogglePreviewMessageCommand = function(self)
+		if song or noteField then
+			toggleNoteField()
+		end
+	end,
+}
+
 local lastsortmode = nil
 t[#t + 1] = Def.ActorFrame {
 	Name = "LittleButtonsOnTheLeft",
@@ -1218,7 +1340,10 @@ t[#t + 1] = Def.ActorFrame {
 		Name = "PreviewViewer",
 		BeginCommand = function(self)
 			mcbootlarder = self:GetParent():GetParent():GetChild("ChartPreview")
-			SCREENMAN:GetTopScreen():AddInputCallback(MPinput)
+			-- the Etterna chat overlay that defines MPinput is replaced by the BMS chat
+			if MPinput then
+				SCREENMAN:GetTopScreen():AddInputCallback(MPinput)
+			end
 			SCREENMAN:GetTopScreen():AddInputCallback(ihatestickinginputcallbackseverywhere)
 			self:xy(20, 235):zoom(0.5):halign(0)
 			self:diffuse(getMainColor("positive"))

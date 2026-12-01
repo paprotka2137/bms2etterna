@@ -682,6 +682,35 @@ function MiniProgressBar()
 	return t
 end
 
+-- 7k: Etterna progress bars (full / mini) or the BMS style ones: song info
+-- with the chart's tables and a vertical bar, both moved on their own in
+-- Customize Gameplay (BGAnimations/ScreenGameplay overlay/bmsprogress.lua)
+function ProgressBarStyle()
+	local t = {
+		Name = "ProgressBarStyle",
+		LayoutType = "ShowAllInRow",
+		SelectType = "SelectOne",
+		OneChoiceForAllPlayers = false,
+		ExportOnChange = false,
+		ExportOnCancel = true,
+		Choices = {THEME:GetString("OptionNames", "ProgressStyleEtterna"), THEME:GetString("OptionNames", "ProgressStyleBMS")},
+		LoadSelections = function(self, list, pn)
+			if playerConfig:get_data(pn_to_profile_slot(pn)).ProgressBarStyle == 1 then
+				list[2] = true
+			else
+				list[1] = true
+			end
+		end,
+		SaveSelections = function(self, list, pn)
+			playerConfig:get_data(pn_to_profile_slot(pn)).ProgressBarStyle = list[2] and 1 or 0
+			playerConfig:set_dirty(pn_to_profile_slot(pn))
+			playerConfig:save(pn_to_profile_slot(pn))
+		end
+	}
+	setmetatable(t, t)
+	return t
+end
+
 function LaneCover()
 	local t = {
 		Name = "LaneCover",

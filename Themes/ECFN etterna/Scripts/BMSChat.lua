@@ -342,6 +342,8 @@ local function addMessage(f, me, panelOpen)
 	return nil
 end
 
+local RIVAL_CHECK = 60 -- seconds between rival checks (see C.poll)
+
 -- status: what the player is doing, shown to friends. panelOpen: the chat
 -- panel is open (messages in the open channel do not count as unread)
 function C.poll(status, panelOpen)
@@ -351,7 +353,16 @@ function C.poll(status, panelOpen)
 	C.polling = true
 	C.lastPoll = GetTimeSinceStart()
 	local who = C.myName()
-	DLMAN:BMSRequest("POST", "/api/game/chat/poll", {after = tostring(C.cursor), status = status or ""}, function(code, body)
+	local params = {after = tostring(C.cursor), status = status or ""}
+	-- every minute also ask for rivals passing your EX or lamp since then, so a
+	-- rival's new HARD over your EASY shows up while you play, not only at login
+	if C.first then
+		C.lastRivalCheck = GetTimeSinceStart()
+	elseif GetTimeSinceStart() - (C.lastRivalCheck or 0) >= RIVAL_CHECK then
+		C.lastRivalCheck = GetTimeSinceStart()
+		params.rivals = "1"
+	end
+	DLMAN:BMSRequest("POST", "/api/game/chat/poll", params, function(code, body)
 		C.polling = false
 		C.lastPoll = GetTimeSinceStart()
 		if who ~= C.myName() then

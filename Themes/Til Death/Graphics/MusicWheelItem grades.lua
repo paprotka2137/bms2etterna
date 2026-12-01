@@ -1,3 +1,8 @@
+-- 7k bars show their clear lamp instead
+if ecfnSkin() then
+	return Def.ActorFrame {}
+end
+
 return Def.ActorFrame {
 	Def.Quad {
 		InitCommand = function(self)

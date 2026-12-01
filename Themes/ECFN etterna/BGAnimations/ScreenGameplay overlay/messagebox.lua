@@ -97,6 +97,12 @@ return Def.ActorFrame {
 					table.insert(text, "': "..transStr("PacemakerSize"))
 				end
 			end
+			if playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).ProgressBarStyle == 1 then
+				table.insert(text, "[: "..transStr("BMSSongInfoPosition"))
+				table.insert(text, "]: "..transStr("BMSSongInfoSize"))
+				table.insert(text, "-: "..transStr("BMSProgressPosition"))
+				table.insert(text, "=: "..transStr("BMSProgressSize"))
+			end
 			if playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).LaneCover ~= 0 then
 				local selectStr = THEME:GetString("GameButton", "Select")
 				table.insert(text, selectStr..": "..transStr("LaneCoverHeight"))
