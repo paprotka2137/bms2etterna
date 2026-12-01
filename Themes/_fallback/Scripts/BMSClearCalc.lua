@@ -366,7 +366,8 @@ local function noteDifficulty(t, col, parts)
 			-- a roll / sweep row: the column comes back inside a rolling motion
 			jack = jack * apply(C.ROLL_JACK, wSweep)
 			-- a minijack: the column's gap before was over MINI_RATIO times longer
-			local wMini, wOh = over(lastGap[c] / gap, C.MINI_RATIO), 0
+			local miniR = lastGap[c] / gap
+			local wMini, wOh = over(miniR, C.MINI_RATIO), 0
 			jack = jack * apply(C.MINI_W, wMini)
 			-- a one-hand jack: the hand hit at most OH_FILL other notes since this
 			-- column's last hit and in this row, so it needs no control. OH_CS_W in a
@@ -383,17 +384,24 @@ local function noteDifficulty(t, col, parts)
 			if jk > C.JACK_CAP * rest then jk = C.JACK_CAP * rest + C.JACK_OVER * (jk - C.JACK_CAP * rest) end
 			d[k] = rest + jk
 			rjNote[k] = pc[c] == true
-			-- technical (3): a jack that is half the note's difficulty outside a
-			-- chordjack, a delay / grace on a jacked column or a grace in a
-			-- chordjack section, and a minijack or one-hand jack inside a stream
-			-- (labels only, not the rating)
+			-- labels only, not the rating:
+			-- chordjack (4): a chordjack row, or a column hit again in the very
+			-- next row when either row is a chord;
+			-- technical (3): a delay / grace on a jacked column or a grace in a
+			-- chordjack section, a single-note jack (the column in the very next
+			-- row, not a chord), a minijack (that column's gap before was 3x+
+			-- longer), and a very fast jack (under 120 ms) that is half the note's
+			-- difficulty; a column coming back after a few rows of a chordstream is
+			-- just chordstream
 			local l
 			local jacked = gap < .25 and jk >= .25 * d[k]
+			local rj = rjNote[k] and dt < .25
 			if wCj >= .5 then l = 4
-			elseif jk >= .5 * d[k] and gap < .25 then l = 3
 			elseif wDelay >= .5 then
 				l = (jacked or (prevChord >= 2 and chord <= C.GRACE_MAX and cjf >= .5 * C.GRACE_CJ)) and 3 or 6
-			elseif jacked and (wMini >= .5 or wOh >= .5) then l = 3
+			elseif rj then
+				l = (miniR >= 3 or (chord < 2 and prevChord < 2)) and 3 or 4
+			elseif gap < .12 and (jk >= .5 * d[k] or (jacked and (wMini >= .5 or wOh >= .5))) then l = 3
 			elseif wMash >= .5 then l = 7
 			elseif chord >= 3 and under(dt, C.CS_GAP) < .5 then l = 5
 			else l = cavg >= 1.8 and 2 or 1 end
@@ -695,10 +703,10 @@ BMSCalcPatterns = {
 
 -- Patterns of a chart: every note's label is the one the calc itself gave it
 -- (noteDifficulty), so the debug view and the skillsets show what the calc saw:
---   CHORDJACKS: a chordjack row (see CJ_GAP)
---   TECHNICAL: the note's jack part is half its difficulty or more, a delay /
---     grace on a jacked column or in a chordjack section, a minijack or
---     one-hand jack inside a stream
+--   CHORDJACKS: a chordjack row (see CJ_GAP), or a column hit again in the
+--     very next row when either row is a chord
+--   TECHNICAL: a single-note jack, a minijack, a very fast jack (under 120 ms),
+--     a delay / grace on a jacked column or in a chordjack section
 --   DELAY: a delay / grace row (see DELAY_GAP) and the row it is offset from
 --   TRILLS: a mashable alternation (see MASH_GAP)
 --   CHORDS: a slow row of 3+ notes
@@ -914,6 +922,14 @@ function getBMSMainSkillsets(steps, rate)
 		sums[kind] = (sums[kind] or 0) + w
 	end
 	if all <= 0 then return nil end
+	-- chordstream and chordjack exclude each other: chordjack keeps the chart
+	-- when it has CJ_OVER_CS of chordstream's share or more (its jacks are what
+	-- make such a chart hard), else chordstream (calcskills.py does the same)
+	if (sums.chordjack or 0) >= 0.75 * (sums.chordstream or 0) then
+		sums.chordstream = nil
+	else
+		sums.chordjack = nil
+	end
 	local list = {}
 	for kind, s in pairs(sums) do
 		list[#list + 1] = {key = kind, name = kind, share = s / all}
