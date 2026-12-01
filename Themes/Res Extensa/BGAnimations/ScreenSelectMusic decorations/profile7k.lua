@@ -2,7 +2,7 @@
 -- ECFNWindow.lua). BEST lists the best play of every 7k chart sorted by its
 -- Good enough rating (like the site's profile; O2Jam charts by level and
 -- lamp), RECENT the latest plays, TOP the best EX rates, SKILLS the
--- rating per skillset. Clicking a row
+-- rating per skillset (clicking a skillset lists its BEST plays). Clicking a row
 -- moves the wheel to its song. The lists are worked out from this computer's
 -- scores; the SITE button (when logged in to the ranking site) switches to the
 -- site's lists instead (every computer's plays).
@@ -13,6 +13,8 @@ local tab = 4
 local listY = W.top + 62
 local rows = 17
 local mode = "best"
+-- mode "skill": the BEST plays on charts of this skillset (picked in SKILLS)
+local skillKey = nil
 -- kept in a global so the choice stays when the screen is reloaded
 BMSProfileGame = BMSProfileGame or "bms"
 -- local scores by default, the site's lists only when SITE is switched on
@@ -367,9 +369,41 @@ local function currentGame()
 	return (siteLists or lists)[BMSProfileGame] or {}
 end
 
+-- the BEST plays whose chart has skillset key (BMSChartSkillsets), worked
+-- out once per list and skillset
+local skillList
+local function skillPlays(key)
+	local best = currentGame().best or {}
+	if not skillList or skillList.list ~= best or skillList.key ~= key then
+		local out = {}
+		for _, e in ipairs(best) do
+			local sk = not e.o2 and BMSChartSkillsets and BMSChartSkillsets(e.ck, e.steps)
+			for _, k in ipairs(sk or {}) do
+				if k == key then
+					out[#out + 1] = e
+					break
+				end
+			end
+		end
+		skillList = {list = best, key = key, out = out}
+	end
+	return skillList.out
+end
+
+local function skillName(key)
+	for _, s in ipairs(BMSSkillsets or {}) do
+		if s.key == key then
+			return s.name
+		end
+	end
+	return key or ""
+end
+
 local function current()
 	if mode == "skills" then
 		return {}
+	elseif mode == "skill" then
+		return skillPlays(skillKey)
 	end
 	return currentGame()[mode] or {}
 end
@@ -415,7 +449,8 @@ end)
 t[#t + 1] = W.text(8, W.top + 12, 0.42, 0) .. {
 	ShowCommand = function(self)
 		local profile = PROFILEMAN:GetProfile(PLAYER_1)
-		self:settext(profile:GetDisplayName() .. (siteLists and "  (site)" or "")):maxwidth(155 / 0.42)
+		self:settext(profile:GetDisplayName() .. (siteLists and "  (site)" or "")
+			.. (mode == "skill" and "  ·  " .. skillName(skillKey) or "")):maxwidth(155 / 0.42)
 	end,
 }
 t[#t + 1] = W.text(8, W.top + 30, 0.34, 0) .. {
@@ -457,7 +492,7 @@ t[#t + 1] = W.button("SKILLS", W.width - 8 - 3 * 54 + 27, W.top + 30, 50, functi
 	page = 0
 	MESSAGEMAN:Broadcast("BMSProfileRefresh")
 end, nil, function()
-	return mode == "skills"
+	return mode == "skills" or mode == "skill"
 end)
 -- BMS / O2JAM, under RECENT and TOP
 local games = {{"bms", "BMS"}, {"o2jam", "O2JAM"}}
@@ -654,6 +689,14 @@ for i, row in ipairs(skRows) do
 		ShowCommand = function(self)
 			self:visible(skillsShown())
 		end,
+		-- a skillset row lists its BEST plays (not Overall: that is BEST)
+		row.key ~= "overall" and W.rowBand(i, y, nil, function()
+			if not skillsShown() then
+				return
+			end
+			mode, skillKey, page = "skill", row.key, 0
+			MESSAGEMAN:Broadcast("BMSProfileRefresh")
+		end) or Def.Actor {},
 		W.text(16, y, 0.38, 0, function(self)
 			self:settext(row.name):diffuse(color(row.color)):maxwidth((skBar.x - 24) / 0.38)
 		end),
@@ -717,7 +760,7 @@ end) .. {
 			local u = skillsShown() and skillData().unknown or 0
 			self:settext("Every BEST clear counts for its chart's main skillset (and the second one when it is close)"
 				.. " from the clear calc. Each skillset's rating is worked out like the overall one, Etterna style"
-				.. " from those clears at their best lamp, on the linear scale and shown in ★."
+				.. " from those clears at their best lamp, on the linear scale and shown in ★. Click a skillset to see its plays."
 				.. (u > 0 and string.format(" %d rated clear%s on charts not on this computer have no skillset.", u, u == 1 and "" or "s") or ""))
 		end
 		self:diffuse(W.gray)
@@ -740,7 +783,8 @@ t[#t + 1] = W.text(W.width / 2, pageY, 0.3, 0.5) .. {
 		if mode == "skills" then
 			self:settext("")
 		elseif n == 0 then
-			self:settext(isO2() and "No O2Jam plays yet" or "No plays yet"):diffuse(W.gray)
+			self:settext(mode == "skill" and (isO2() and "Skillsets are for BMS charts" or "No clears on " .. skillName(skillKey) .. " charts yet")
+				or isO2() and "No O2Jam plays yet" or "No plays yet"):diffuse(W.gray)
 		else
 			self:settextf("%d-%d of %d", page * rows + 1, math.min(n, (page + 1) * rows), n):diffuse(W.gray)
 		end
