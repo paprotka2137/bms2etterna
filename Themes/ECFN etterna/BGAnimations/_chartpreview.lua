@@ -270,7 +270,7 @@ if hideMSD() and getBMSClearDebug then
 	local kinds = BMSCalcPatterns
 	local nKinds = #kinds
 	-- a note's own colour in the "all" mode: the first of these it has
-	local priority = {"chordjack", "jack", "delay", "trill", "chordstream", "stream", "chord", "spike", "bpm"}
+	local priority = {"chordjack", "technical", "delay", "trill", "chordstream", "stream", "chord", "spike", "bpm"}
 	local state = {key = nil}
 	-- the 7k preview background spans skin y 44..402 (see "BG" above)
 	local clipTop, clipBottom = 44 - yPos, 402 - yPos

@@ -264,8 +264,9 @@ end
 -- a rule's weight w applied with strength s (0..1)
 local function apply(w, s) return 1 + (w - 1) * s end
 
--- the pattern labels (skillsets) the calc gives notes, by number
-local LABELS = {"stream", "chordstream", "jack", "chordjack", "chord", "delay", "trill"}
+-- the pattern labels the calc gives notes, by number ("technical": odd jacks
+-- and awkward delays, see the labels in noteDifficulty)
+local LABELS = {"stream", "chordstream", "technical", "chordjack", "chord", "delay", "trill"}
 
 -- ln difficulty of every note, t (seconds) and col (0..6) sorted by time,
 -- and every note's pattern label (an index into LABELS). With parts, also
@@ -365,13 +366,15 @@ local function noteDifficulty(t, col, parts)
 			-- a roll / sweep row: the column comes back inside a rolling motion
 			jack = jack * apply(C.ROLL_JACK, wSweep)
 			-- a minijack: the column's gap before was over MINI_RATIO times longer
-			jack = jack * apply(C.MINI_W, over(lastGap[c] / gap, C.MINI_RATIO))
+			local wMini, wOh = over(lastGap[c] / gap, C.MINI_RATIO), 0
+			jack = jack * apply(C.MINI_W, wMini)
 			-- a one-hand jack: the hand hit at most OH_FILL other notes since this
 			-- column's last hit and in this row, so it needs no control. OH_CS_W in a
 			-- chordstream (recent average chord OH_AVG+), OH_ST_W in a stream
 			if c ~= 3 and dirty[c] <= C.OH_FILL and (c < 3 and rowL or rowR) <= 1 + C.OH_FILL then
 				local inCs = 1 - under(cavg, C.OH_AVG)
-				jack = jack * apply(C.OH_ST_W + (C.OH_CS_W - C.OH_ST_W) * inCs, under(gap, C.OH_GAP))
+				wOh = under(gap, C.OH_GAP)
+				jack = jack * apply(C.OH_ST_W + (C.OH_CS_W - C.OH_ST_W) * inCs, wOh)
 			end
 			lastGap[c], lastCol[c] = gap, t[k]
 			local hand, ch = C.HAND_W * h / ts, C.CHORD_W * (chord - 1)
@@ -380,10 +383,17 @@ local function noteDifficulty(t, col, parts)
 			if jk > C.JACK_CAP * rest then jk = C.JACK_CAP * rest + C.JACK_OVER * (jk - C.JACK_CAP * rest) end
 			d[k] = rest + jk
 			rjNote[k] = pc[c] == true
+			-- technical (3): a jack that is half the note's difficulty outside a
+			-- chordjack, a delay / grace on a jacked column or a grace in a
+			-- chordjack section, and a minijack or one-hand jack inside a stream
+			-- (labels only, not the rating)
 			local l
+			local jacked = gap < .25 and jk >= .25 * d[k]
 			if wCj >= .5 then l = 4
 			elseif jk >= .5 * d[k] and gap < .25 then l = 3
-			elseif wDelay >= .5 then l = 6
+			elseif wDelay >= .5 then
+				l = (jacked or (prevChord >= 2 and chord <= C.GRACE_MAX and cjf >= .5 * C.GRACE_CJ)) and 3 or 6
+			elseif jacked and (wMini >= .5 or wOh >= .5) then l = 3
 			elseif wMash >= .5 then l = 7
 			elseif chord >= 3 and under(dt, C.CS_GAP) < .5 then l = 5
 			else l = cavg >= 1.8 and 2 or 1 end
@@ -674,7 +684,7 @@ end
 BMSCalcPatterns = {
 	{key = "stream", name = "STREAMS", color = "#80ff80"},
 	{key = "chordstream", name = "CHORDSTREAMS", color = "#40e0d0"},
-	{key = "jack", name = "JACKS", color = "#ff6060"},
+	{key = "technical", name = "TECHNICAL", color = "#ff6060"},
 	{key = "chordjack", name = "CHORDJACKS", color = "#ff9a40"},
 	{key = "chord", name = "CHORDS", color = "#ffd040"},
 	{key = "delay", name = "DELAY", color = "#c080ff"},
@@ -686,7 +696,9 @@ BMSCalcPatterns = {
 -- Patterns of a chart: every note's label is the one the calc itself gave it
 -- (noteDifficulty), so the debug view and the skillsets show what the calc saw:
 --   CHORDJACKS: a chordjack row (see CJ_GAP)
---   JACKS: the note's jack part is half its difficulty or more
+--   TECHNICAL: the note's jack part is half its difficulty or more, a delay /
+--     grace on a jacked column or in a chordjack section, a minijack or
+--     one-hand jack inside a stream
 --   DELAY: a delay / grace row (see DELAY_GAP) and the row it is offset from
 --   TRILLS: a mashable alternation (see MASH_GAP)
 --   CHORDS: a slow row of 3+ notes
@@ -869,16 +881,16 @@ end
 
 ---------------------------------------------------------------------------
 -- the chart's main skillset, for song select: the pattern labels the calc
--- gives the notes (stream, chordstream, jack, chordjack, chords, delay, trill)
--- weighted by how hard each note is to the calc (squared), so the hard part
+-- gives the notes, grouped into four skillsets (SKILLSET_OF: streams, delays
+-- and trills are delay, chords and chordjacks are chordjack), weighted by how hard each note is to the calc (squared), so the hard part
 -- of the chart decides, not its easy filler. Returns up to two
 -- {key, name, share} sorted by share (the second only when it has half the
 -- first's share or more), nil when the calc does not rate the chart.
 ---------------------------------------------------------------------------
 
-local SKILLSETS = {
-	stream = "stream", chordstream = "chordstream", jack = "jack",
-	chordjack = "chordjack", chord = "chords", delay = "delay", trill = "trill",
+local SKILLSET_OF = {
+	stream = "delay", delay = "delay", trill = "delay", chordstream = "chordstream",
+	chord = "chordjack", chordjack = "chordjack", technical = "technical",
 }
 local skillsetCache = {}
 
@@ -897,14 +909,14 @@ function getBMSMainSkillsets(steps, rate)
 	for k = 1, #t do
 		-- the hard notes decide: each note weighs its difficulty squared
 		local w = exp(2 * ld[k])
-		local kind = LABELS[labels[k]]
+		local kind = SKILLSET_OF[LABELS[labels[k]]]
 		all = all + w
 		sums[kind] = (sums[kind] or 0) + w
 	end
 	if all <= 0 then return nil end
 	local list = {}
 	for kind, s in pairs(sums) do
-		list[#list + 1] = {key = kind, name = SKILLSETS[kind], share = s / all}
+		list[#list + 1] = {key = kind, name = kind, share = s / all}
 	end
 	if #list == 0 then return nil end
 	table.sort(list, function(a, b) return a.share > b.share end)

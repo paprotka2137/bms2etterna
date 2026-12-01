@@ -1,6 +1,6 @@
--- The player's rating per skillset (stream, chordstream, jack, chordjack,
--- chords, delay, trill), for the Profile window's SKILLS view. The same as
--- the site's profile ("Skillsets" in public/app.js skillsetRatings):
+-- The player's rating per skillset (delay, chordstream, chordjack,
+-- technical), for the Profile window's SKILLS view. The same as the site's
+-- profile ("Skillsets" in public/app.js skillsetRatings):
 --   * a chart's skillsets are its main pattern labels from the clear calc
 --     (getBMSMainSkillsets in BMSClearCalc.lua: the top one, and the second
 --     when it has half the top one's share or more), so a chart counts for
@@ -13,18 +13,15 @@
 -- site numbers), else from the game's calc (once per chart per game start).
 
 BMSSkillsets = {
-	{key = "stream", name = "Stream"},
-	{key = "chordstream", name = "Chordstream"},
-	{key = "jack", name = "Jack"},
-	{key = "chordjack", name = "Chordjack"},
-	{key = "chord", name = "Chords"},
 	{key = "delay", name = "Delay"},
-	{key = "trill", name = "Trill"},
+	{key = "chordstream", name = "Chordstream"},
+	{key = "chordjack", name = "Chordjack"},
+	{key = "technical", name = "Technical"},
 }
 
 local SK_FILE = "/leaderboard/site/public/calcskills.json"
 
--- chart key -> "stream" / "stream,jack", read once per game start
+-- chart key -> "delay" / "delay,technical", read once per game start
 local function loadFile()
 	if BMSSkillsetFile then
 		return BMSSkillsetFile
@@ -47,7 +44,7 @@ local function loadFile()
 	return out
 end
 
--- chart key -> {"stream", "jack"} (false: the calc has no skillset for it),
+-- chart key -> {"delay", "technical"} (false: the calc has no skillset for it),
 -- kept for the whole game
 BMSSkillsetChart = BMSSkillsetChart or {}
 
