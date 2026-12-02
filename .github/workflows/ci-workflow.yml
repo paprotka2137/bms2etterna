@@ -577,7 +577,7 @@ jobs:
         with:
           files: main/build/*.exe
 
-  # what the in-game updater reads (Themes/ECFN etterna/BGAnimations/_bmsUpdate.lua):
+  # what the in-game updater reads (Themes/Res Extensa/BGAnimations/_bmsUpdate.lua):
   #  update.json                    {"version", "build", "files"}
   #  res-extensa-files-<tag>.zip    the data folders, unpacked over the game
   # "build" is APP_DISPLAY_VERSION: players whose game program has that
@@ -598,7 +598,12 @@ jobs:
           tag="${GITHUB_REF##*/}"
           version="${tag#v}"
           build=$(sed -n 's/.*set(APP_DISPLAY_VERSION "\(.*\)").*/\1/p' CMakeLists.txt)
-          theme=$(sed -n 's/.*Version = "\(.*\)".*/\1/p' "Themes/ECFN etterna/Scripts/00 ThemeInfo.lua")
+          theme=$(sed -n 's/.*Version = "\(.*\)".*/\1/p' "Themes/Res Extensa/Scripts/00 ThemeInfo.lua")
+          files=$(sed -n 's/^ResExtensaVersion = "\(.*\)".*/\1/p' "Themes/_fallback/Scripts/00 ResExtensaVersion.lua")
+          if [ "$files" != "$version" ]; then
+            echo "::error::ResExtensaVersion in Themes/_fallback/Scripts/00 ResExtensaVersion.lua ($files) has to be the release version ($version)"
+            exit 1
+          fi
           echo "tag $tag, program $build, theme $theme"
           if [ "$theme" != "$version" ]; then
             echo "::error::themeInfo.Version ($theme) has to be the release version ($version)"
@@ -621,7 +626,8 @@ jobs:
       - name: Pack the files update
         run: |
           files="res-extensa-files-${{ steps.ver.outputs.version }}.zip"
-          zip -qr -X "$files" "Themes/ECFN etterna" "Themes/Res Extensa" NoteSkins Data Assets Scripts \
+          # only Res Extensa (and _fallback): ECFN and other themes are addons on the site
+          zip -qr -X "$files" "Themes/_fallback" "Themes/Res Extensa" NoteSkins Data Assets Scripts \
             tools/update_bms_tables.py tools/update_bms_tables.bat \
             -x "*.przed-*" "*.bak*" "*/.git*"
           printf '{"version": "%s", "build": "%s", "files": "%s"}\n' \

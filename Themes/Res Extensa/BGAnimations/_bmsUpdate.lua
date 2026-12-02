@@ -64,6 +64,11 @@ end
 local function jsonString(body, key)
 	return body:match('"' .. key .. '"%s*:%s*"([^"]*)"')
 end
+-- the installed game files' version (Themes/_fallback/Scripts/00 ResExtensaVersion.lua),
+-- the theme's own version on older installs
+local function gameVersion()
+	return ResExtensaVersion or getThemeVersion()
+end
 local function mb(bytes)
 	return string.format("%.1f MB", (bytes or 0) / 1048576)
 end
@@ -226,7 +231,7 @@ end
 
 local function show()
 	note("offering " .. tostring(info.version) .. " (" .. tostring(info.mode) .. " " .. tostring(info.name)
-		.. ") to " .. getThemeVersion() .. " / program " .. tostring(ProductVersion()) .. " on " .. platform)
+		.. ") to " .. gameVersion() .. " / program " .. tostring(ProductVersion()) .. " on " .. platform)
 	-- the answer came after the title menu was left: ask again next time
 	if not frame then
 		BMSUpdateChecked = false
@@ -242,7 +247,7 @@ local function show()
 		what = "There is no package for this system in the release: get it from the release page."
 	end
 	setText(
-		"res extensa " .. info.version .. " is out (you have " .. getThemeVersion() .. ").",
+		"res extensa " .. info.version .. " is out (you have " .. gameVersion() .. ").",
 		what .. "\nSave, songs and settings stay as they are."
 	)
 	if info.mode == "page" then
@@ -262,7 +267,7 @@ local function check()
 			return
 		end
 		local version = clean(jsonString(body, "tag_name"))
-		if version == "" or not newer(version, getThemeVersion()) then
+		if version == "" or not newer(version, gameVersion()) then
 			return
 		end
 		if clean(readFile(SKIP_FILE)) == version then

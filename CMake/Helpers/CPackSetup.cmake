@@ -116,7 +116,8 @@ install(DIRECTORY BGAnimations              COMPONENT Etterna DESTINATION "${ASS
 install(DIRECTORY Data                      COMPONENT Etterna DESTINATION "${ASSET_DIR}")
 install(DIRECTORY NoteSkins                 COMPONENT Etterna DESTINATION "${ASSET_DIR}")
 install(DIRECTORY Scripts                   COMPONENT Etterna DESTINATION "${ASSET_DIR}")
-# only the two themes res extensa ships (plus _fallback, which both build on)
-install(DIRECTORY "Themes/_fallback" "Themes/ECFN etterna" "Themes/Res Extensa"
+# only the Res Extensa theme ships (plus _fallback, which it builds on); ECFN and
+# the other themes are addons on the site
+install(DIRECTORY "Themes/_fallback" "Themes/Res Extensa"
                                             COMPONENT Etterna DESTINATION "${ASSET_DIR}/Themes"
                                             PATTERN "*.przed-*" EXCLUDE PATTERN "*.bak*" EXCLUDE)
