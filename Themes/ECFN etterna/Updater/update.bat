@@ -50,9 +50,14 @@ if exist "%ROOT%\.git" goto checkout
 if not exist "%PKG%" goto nopkg
 call :say Opening the installer: "%PKG%"
 call :say The folder is already filled in, click Install. Save and Songs stay.
-rem /D: install into this game folder (must be last, without quotes)
-start "" /wait "%PKG%" /D=%ROOT%
+rem The installer needs admin rights: "start" can't ask for them (the
+rem installer then fails to open), so PowerShell's RunAs shows the Windows
+rem admin prompt. /D: install into this game folder (must be last, without
+rem quotes). Saying No to the prompt counts as a failed install.
+call :say Windows will ask for admin rights for the installer: click Yes.
+powershell -NoProfile -ExecutionPolicy Bypass -Command "try { $p = Start-Process -FilePath $env:PKG -ArgumentList ('/D=' + $env:ROOT) -Verb RunAs -Wait -PassThru; exit $p.ExitCode } catch { Write-Host $_.Exception.Message; exit 1223 }"
 set "RC=%ERRORLEVEL%"
+if "%RC%"=="1223" call :say The admin prompt was cancelled or the installer couldn't start.
 call :say Installer finished with code %RC%.
 if not "%RC%"=="0" goto failed
 del "%PKG%" >nul 2>&1
