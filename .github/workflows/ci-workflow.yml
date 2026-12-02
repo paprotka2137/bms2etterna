@@ -541,7 +541,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: "Etterna - Windows ${{matrix.cfg.name}}"
-          path: '${{github.workspace}}/main/build/*.exe'
+          path: |
+            ${{github.workspace}}/main/build/*.exe
+            ${{github.workspace}}/main/build/*.zip
 
       - name: Generate Symbols
         run: |
@@ -575,7 +577,10 @@ jobs:
         uses: softprops/action-gh-release@v1
         if: ${{ github.event_name == 'release' && github.event.action == 'published' }}
         with:
-          files: main/build/*.exe
+          # the installer for new players, the zip for the in-game updater (no admin rights needed)
+          files: |
+            main/build/*.exe
+            main/build/*.zip
 
   # what the in-game updater reads (Themes/Res Extensa/BGAnimations/_bmsUpdate.lua):
   #  update.json                    {"version", "build", "files"}
@@ -615,7 +620,8 @@ jobs:
           prev=$(git describe --tags --abbrev=0 "$tag^" 2>/dev/null || true)
           if [ -n "$prev" ]; then
             prevbuild=$(git show "$prev:CMakeLists.txt" | sed -n 's/.*set(APP_DISPLAY_VERSION "\(.*\)").*/\1/p')
-            if [ "$prevbuild" = "$build" ] && ! git diff --quiet "$prev" "$tag" -- src extern CMake CMakeLists.txt; then
+            # (packaging only, CMake/Helpers/CPackSetup.cmake, doesn't change the program)
+            if [ "$prevbuild" = "$build" ] && ! git diff --quiet "$prev" "$tag" -- src extern CMake CMakeLists.txt ':!CMake/Helpers/CPackSetup.cmake'; then
               echo "::error::src/ changed since $prev but APP_DISPLAY_VERSION is still $build: bump it in CMakeLists.txt"
               exit 1
             fi

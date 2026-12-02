@@ -43,7 +43,9 @@ endif()
 
 # Windows Specific CPack
 if(WIN32)
-    set(CPACK_GENERATOR "NSIS")
+    # NSIS: the installer for new players; ZIP: the same files for the in-game
+    # updater, which unpacks it over the game folder (no installer, no admin rights)
+    set(CPACK_GENERATOR "NSIS;ZIP")
     set(CPACK_NSIS_INSTALL_ROOT "C:\\\\Games") # Default install directory
     set(CPACK_NSIS_EXECUTABLES_DIRECTORY Program)
     set(CPACK_NSIS_PACKAGE_NAME "${APP_DISPLAY_NAME} ${APP_DISPLAY_VERSION}")

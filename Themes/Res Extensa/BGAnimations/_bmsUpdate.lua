@@ -85,15 +85,21 @@ local function note(msg)
 	end
 	writeFile(LOG, old .. "[game " .. os.date("%Y-%m-%d %H:%M:%S") .. "] " .. msg .. "\n")
 end
+-- how well a release file fits this system: 0 not at all, higher is better.
+-- Windows prefers the game zip (unpacked over the game folder by update.bat,
+-- no admin rights needed) to the installer
 local function packageFor(name)
 	if platform == "windows" then
-		return name:find("%.exe$") ~= nil
+		if name:find("win64%.zip$") then
+			return 2
+		end
+		return name:find("%.exe$") and 1 or 0
 	elseif platform == "linux" then
-		return name:find("Linux") ~= nil and name:find("%.tar%.gz$") ~= nil
+		return (name:find("Linux") and name:find("%.tar%.gz$")) and 1 or 0
 	elseif platform == "mac-arm64" then
-		return name:find("M1") ~= nil and name:find("%.dmg$") ~= nil
+		return (name:find("M1") and name:find("%.dmg$")) and 1 or 0
 	else
-		return name:find("Darwin%-x64") ~= nil and name:find("%.dmg$") ~= nil
+		return (name:find("Darwin%-x64") and name:find("%.dmg$")) and 1 or 0
 	end
 end
 
@@ -242,7 +248,7 @@ local function show()
 		what = "Quick update: only the game files change (" .. mb(info.size) .. "), then the game restarts."
 	elseif info.mode == "full" then
 		what = "Full update (" .. mb(info.size) .. "): the game closes, the new version is put in and the game starts again."
-			.. (platform == "windows" and " The installer opens with this folder filled in: click Install." or "")
+			.. (platform == "windows" and info.name and info.name:find("%.exe$") and " The installer opens with this folder filled in: click Install." or "")
 	else
 		what = "There is no package for this system in the release: get it from the release page."
 	end
@@ -287,12 +293,12 @@ local function check()
 		) do
 			assets[#assets + 1] = { name = name, size = tonumber(size), url = url }
 		end
-		local manifest, package
+		local manifest, package, fit = nil, nil, 0
 		for _, a in ipairs(assets) do
 			if a.name == "update.json" then
 				manifest = a
-			elseif packageFor(a.name) and not package then
-				package = a
+			elseif packageFor(a.name) > fit then
+				package, fit = a, packageFor(a.name)
 			end
 		end
 		local function full()

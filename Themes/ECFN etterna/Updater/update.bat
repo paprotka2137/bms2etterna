@@ -48,6 +48,7 @@ exit /b 1
 if "%PKG%"=="-" goto run
 if exist "%ROOT%\.git" goto checkout
 if not exist "%PKG%" goto nopkg
+if /i "%PKG:~-4%"==".zip" goto unzip
 call :say Opening the installer: "%PKG%"
 call :say The folder is already filled in, click Install. Save and Songs stay.
 rem The installer needs admin rights: "start" can't ask for them (the
@@ -62,6 +63,38 @@ call :say Installer finished with code %RC%.
 if not "%RC%"=="0" goto failed
 del "%PKG%" >nul 2>&1
 call :say Updated.
+goto run
+
+:unzip
+rem the game zip (res-extensa-<ver>-win64.zip, one folder with the whole
+rem game): unpacked in TEMP, then copied over the game folder. Only the
+rem game's own files are replaced, no installer and no admin rights.
+set "UNZ=%TEMP%\res-extensa-unzip"
+call :say Unpacking "%PKG%"...
+if exist "%UNZ%" rmdir /s /q "%UNZ%"
+powershell -NoProfile -ExecutionPolicy Bypass -Command "try { Expand-Archive -LiteralPath $env:PKG -DestinationPath $env:UNZ -Force; exit 0 } catch { Write-Host $_.Exception.Message; exit 1 }"
+if errorlevel 1 goto unzipfailed
+set "SRC=%UNZ%"
+for /d %%D in ("%UNZ%\*") do if exist "%%D\Program\Etterna.exe" set "SRC=%%D"
+if not exist "%SRC%\Program\Etterna.exe" goto unzipfailed
+call :say Copying the new files into "%ROOT%"...
+robocopy "%SRC%" "%ROOT%" /E /IS /IT /R:3 /W:1 /NFL /NDL /NJH /NJS /NP >nul
+rem robocopy: 0-7 is success, 8 and up means files couldn't be copied
+if errorlevel 8 goto copyfailed
+rmdir /s /q "%UNZ%" >nul 2>&1
+del "%PKG%" >nul 2>&1
+call :say Updated.
+goto run
+
+:unzipfailed
+call :say The downloaded update couldn't be unpacked, starting the old version.
+pause
+goto run
+
+:copyfailed
+call :say Some files couldn't be replaced (is the game folder writable?), starting the old version.
+call :say Run the installer from the release page if the game doesn't start.
+pause
 goto run
 
 :checkout
