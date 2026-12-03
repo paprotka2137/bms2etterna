@@ -168,4 +168,19 @@ t[#t + 1] =
 
 t[#t+1] = laneHighlight()
 
+-- DP (14K, 10K): a line between the 1P and the 2P side
+if isBMSDoubleStyle and isBMSDoubleStyle(style) then
+	t[#t + 1] = Def.Quad {
+		Name = "DPDivider",
+		InitCommand = function(self)
+			self:zoomto(3, SCREEN_HEIGHT * 2)
+			self:addx(-(MovableValues.NotefieldSpacing or 0) / 2)
+			self:diffuse(color("0.85,0.88,0.95,0.55"))
+		end,
+		UpdateCommand = function(self)
+			self:x(-(MovableValues.NotefieldSpacing or 0) / 2)
+		end
+	}
+end
+
 return t

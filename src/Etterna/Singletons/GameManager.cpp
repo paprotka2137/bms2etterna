@@ -99,6 +99,9 @@ static const StepsTypeInfo g_StepsTypeInfos[] = {
 	  9,
 	  true,
 	  StepsTypeCategory_Single }, // called "pnm" for backward compat
+	// res extensa DP: BMS double play without the scratch lanes
+	{ "kb7-double14", 14, true, StepsTypeCategory_Double },
+	{ "kb7-double10", 10, true, StepsTypeCategory_Double },
 };
 
 // Important:  Every game must define the buttons: "Start", "Back", "MenuLeft",
@@ -552,6 +555,32 @@ static const AutoMappings g_AutoKeyMappings_KB7 =
 			   AutoMappingEntry(0, KEY_Cj, KB7_BUTTON_KEY5, false),
 			   AutoMappingEntry(0, KEY_Ck, KB7_BUTTON_KEY6, false),
 			   AutoMappingEntry(0, KEY_Cl, KB7_BUTTON_KEY7, false),
+			   // 14K: 1P side ZSXDCFV, 2P side M K , L . ; /
+			   AutoMappingEntry(0, KEY_Cz, KB7_BUTTON_DPKEY1, false),
+			   AutoMappingEntry(0, KEY_Cs, KB7_BUTTON_DPKEY2, false),
+			   AutoMappingEntry(0, KEY_Cx, KB7_BUTTON_DPKEY3, false),
+			   AutoMappingEntry(0, KEY_Cd, KB7_BUTTON_DPKEY4, false),
+			   AutoMappingEntry(0, KEY_Cc, KB7_BUTTON_DPKEY5, false),
+			   AutoMappingEntry(0, KEY_Cf, KB7_BUTTON_DPKEY6, false),
+			   AutoMappingEntry(0, KEY_Cv, KB7_BUTTON_DPKEY7, false),
+			   AutoMappingEntry(1, KEY_Cm, KB7_BUTTON_DPKEY1, false),
+			   AutoMappingEntry(1, KEY_Ck, KB7_BUTTON_DPKEY2, false),
+			   AutoMappingEntry(1, KEY_COMMA, KB7_BUTTON_DPKEY3, false),
+			   AutoMappingEntry(1, KEY_Cl, KB7_BUTTON_DPKEY4, false),
+			   AutoMappingEntry(1, KEY_PERIOD, KB7_BUTTON_DPKEY5, false),
+			   AutoMappingEntry(1, KEY_SEMICOLON, KB7_BUTTON_DPKEY6, false),
+			   AutoMappingEntry(1, KEY_SLASH, KB7_BUTTON_DPKEY7, false),
+			   // 10K: 1P side ZSXDC, 2P side , L . ; /
+			   AutoMappingEntry(0, KEY_Cz, KB7_BUTTON_TENKEY1, false),
+			   AutoMappingEntry(0, KEY_Cs, KB7_BUTTON_TENKEY2, false),
+			   AutoMappingEntry(0, KEY_Cx, KB7_BUTTON_TENKEY3, false),
+			   AutoMappingEntry(0, KEY_Cd, KB7_BUTTON_TENKEY4, false),
+			   AutoMappingEntry(0, KEY_Cc, KB7_BUTTON_TENKEY5, false),
+			   AutoMappingEntry(1, KEY_COMMA, KB7_BUTTON_TENKEY1, false),
+			   AutoMappingEntry(1, KEY_Cl, KB7_BUTTON_TENKEY2, false),
+			   AutoMappingEntry(1, KEY_PERIOD, KB7_BUTTON_TENKEY3, false),
+			   AutoMappingEntry(1, KEY_SEMICOLON, KB7_BUTTON_TENKEY4, false),
+			   AutoMappingEntry(1, KEY_SLASH, KB7_BUTTON_TENKEY5, false),
 			   AutoMappingEntry(0, KEY_EQUAL, GAME_BUTTON_EFFECT_UP, false),
 			   AutoMappingEntry(0, KEY_HYPHEN, GAME_BUTTON_EFFECT_DOWN, false));
 
@@ -597,7 +626,109 @@ static const Style g_Style_KB7_Single = {
 
 };
 
-static const Style* g_apGame_KB7_Styles[] = { &g_Style_KB7_Single, nullptr };
+// res extensa DP. Buttons 0-6 are the 7K keys, 7-13 the 14K keys and 14-18
+// the 10K keys (see GameInput.h), so in each style only its own buttons map
+// to columns. Controller 1 is the 1P side, controller 2 the 2P side; with a
+// OnePlayerTwoSides style both controllers feed player 1. The lanes sit side
+// by side like 7K (64px each), the theme draws the line between the sides.
+#define NM Style::NO_MAPPING
+static const Style g_Style_KB7_Double14 = {
+	// STYLE_KB7_DOUBLE14
+	true,						 // m_bUsedForGameplay
+	true,						 // m_bUsedForEdit
+	false,						 // m_bUsedForDemonstration
+	false,						 // m_bUsedForHowToPlay
+	"double14",					 // m_szName
+	StepsType_kb7_double14,		 // m_StepsType
+	StyleType_OnePlayerTwoSides, // m_StyleType
+	14,							 // m_iColsPerPlayer
+	{
+	  // m_ColumnInfo[MAX_COLS_PER_PLAYER];
+	  { TRACK_1, -KB7_COL_SPACING * 6.5f, "Key1" },
+	  { TRACK_2, -KB7_COL_SPACING * 5.5f, "Key2" },
+	  { TRACK_3, -KB7_COL_SPACING * 4.5f, "Key3" },
+	  { TRACK_4, -KB7_COL_SPACING * 3.5f, "Key4" },
+	  { TRACK_5, -KB7_COL_SPACING * 2.5f, "Key5" },
+	  { TRACK_6, -KB7_COL_SPACING * 1.5f, "Key6" },
+	  { TRACK_7, -KB7_COL_SPACING * 0.5f, "Key7" },
+	  { TRACK_8, +KB7_COL_SPACING * 0.5f, "Key1" },
+	  { TRACK_9, +KB7_COL_SPACING * 1.5f, "Key2" },
+	  { TRACK_10, +KB7_COL_SPACING * 2.5f, "Key3" },
+	  { TRACK_11, +KB7_COL_SPACING * 3.5f, "Key4" },
+	  { TRACK_12, +KB7_COL_SPACING * 4.5f, "Key5" },
+	  { TRACK_13, +KB7_COL_SPACING * 5.5f, "Key6" },
+	  { TRACK_14, +KB7_COL_SPACING * 6.5f, "Key7" },
+	},
+	{
+	  // m_iInputColumn[NUM_GameController][NUM_GameButton]
+	  { NM, NM, NM, NM, NM, NM, NM, 0, 1, 2, 3, 4, 5, 6, Style::END_MAPPING },
+	  { NM, NM, NM, NM, NM, NM, NM, 7, 8, 9, 10, 11, 12, 13, Style::END_MAPPING },
+	},
+	{ // m_iColumnDrawOrder[MAX_COLS_PER_PLAYER];
+	  0,
+	  1,
+	  2,
+	  3,
+	  4,
+	  5,
+	  6,
+	  7,
+	  8,
+	  9,
+	  10,
+	  11,
+	  12,
+	  13 },
+};
+
+static const Style g_Style_KB7_Double10 = {
+	// STYLE_KB7_DOUBLE10
+	true,						 // m_bUsedForGameplay
+	true,						 // m_bUsedForEdit
+	false,						 // m_bUsedForDemonstration
+	false,						 // m_bUsedForHowToPlay
+	"double10",					 // m_szName
+	StepsType_kb7_double10,		 // m_StepsType
+	StyleType_OnePlayerTwoSides, // m_StyleType
+	10,							 // m_iColsPerPlayer
+	{
+	  // m_ColumnInfo[MAX_COLS_PER_PLAYER];
+	  { TRACK_1, -KB7_COL_SPACING * 4.5f, "Key1" },
+	  { TRACK_2, -KB7_COL_SPACING * 3.5f, "Key2" },
+	  { TRACK_3, -KB7_COL_SPACING * 2.5f, "Key3" },
+	  { TRACK_4, -KB7_COL_SPACING * 1.5f, "Key4" },
+	  { TRACK_5, -KB7_COL_SPACING * 0.5f, "Key5" },
+	  { TRACK_6, +KB7_COL_SPACING * 0.5f, "Key1" },
+	  { TRACK_7, +KB7_COL_SPACING * 1.5f, "Key2" },
+	  { TRACK_8, +KB7_COL_SPACING * 2.5f, "Key3" },
+	  { TRACK_9, +KB7_COL_SPACING * 3.5f, "Key4" },
+	  { TRACK_10, +KB7_COL_SPACING * 4.5f, "Key5" },
+	},
+	{
+	  // m_iInputColumn[NUM_GameController][NUM_GameButton]
+	  { NM, NM, NM, NM, NM, NM, NM, NM, NM, NM, NM, NM, NM, NM,
+		0, 1, 2, 3, 4, Style::END_MAPPING },
+	  { NM, NM, NM, NM, NM, NM, NM, NM, NM, NM, NM, NM, NM, NM,
+		5, 6, 7, 8, 9, Style::END_MAPPING },
+	},
+	{ // m_iColumnDrawOrder[MAX_COLS_PER_PLAYER];
+	  0,
+	  1,
+	  2,
+	  3,
+	  4,
+	  5,
+	  6,
+	  7,
+	  8,
+	  9 },
+};
+#undef NM
+
+static const Style* g_apGame_KB7_Styles[] = { &g_Style_KB7_Single,
+											  &g_Style_KB7_Double14,
+											  &g_Style_KB7_Double10,
+											  nullptr };
 
 static const Game g_Game_KB7 = {
 	"kb7",				 // m_szName
@@ -617,9 +748,33 @@ static const Game g_Game_KB7 = {
 		{ "Key5", GAME_BUTTON_UP },
 		{ "Key6", GAME_BUTTON_RIGHT },
 		{ "Key7", GameButton_Invalid },
+		{ "DPKey1", GameButton_Invalid },
+		{ "DPKey2", GameButton_Invalid },
+		{ "DPKey3", GameButton_Invalid },
+		{ "DPKey4", GameButton_Invalid },
+		{ "DPKey5", GameButton_Invalid },
+		{ "DPKey6", GameButton_Invalid },
+		{ "DPKey7", GameButton_Invalid },
+		{ "TenKey1", GameButton_Invalid },
+		{ "TenKey2", GameButton_Invalid },
+		{ "TenKey3", GameButton_Invalid },
+		{ "TenKey4", GameButton_Invalid },
+		{ "TenKey5", GameButton_Invalid },
 	  },
 	  &g_AutoKeyMappings_KB7 },
 	{
+	  { GameButtonType_Step },
+	  { GameButtonType_Step },
+	  { GameButtonType_Step },
+	  { GameButtonType_Step },
+	  { GameButtonType_Step },
+	  { GameButtonType_Step },
+	  { GameButtonType_Step },
+	  { GameButtonType_Step },
+	  { GameButtonType_Step },
+	  { GameButtonType_Step },
+	  { GameButtonType_Step },
+	  { GameButtonType_Step },
 	  { GameButtonType_Step },
 	  { GameButtonType_Step },
 	  { GameButtonType_Step },

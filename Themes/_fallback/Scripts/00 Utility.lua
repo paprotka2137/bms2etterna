@@ -332,6 +332,9 @@ function getCurrentKeyMode()
 		StepsType_Pump_Double = "10K",
 		StepsType_Bm_Double5 = "12K",
 		StepsType_Bm_Double7 = "16K",
+		-- res extensa DP (BMS double play without the scratch lanes)
+		StepsType_Kb7_Double14 = "14K",
+		StepsType_Kb7_Double10 = "10K",
 	}
 	-- noteskins ask before a chart is picked (the song select's chart preview
 	-- loads them with the screen), the style tells the key mode then

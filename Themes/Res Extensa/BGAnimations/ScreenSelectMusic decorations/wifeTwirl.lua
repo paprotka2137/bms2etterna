@@ -543,7 +543,7 @@ t[#t + 1] = Def.ActorFrame {
 			self:xy(frameX + 120, frameY - 60):halign(0):zoom(0.6, maxwidth, 125)
 		end,
 		MintyFreshCommand = function(self)
-			if song and steps and steps:GetStepsType() == "StepsType_Kb7_Single" then
+			if song and steps and isBMSStepsType(steps:GetStepsType()) then
 				local total, source = steps:GetBMSTotal()
 				self:settextf("TOTAL %g", math.floor(total * 10 + 0.5) / 10)
 				if source == "default" then

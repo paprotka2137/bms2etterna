@@ -6,7 +6,7 @@
 -- by one, so they just show their name. Customize Gameplay moves it (key .)
 -- and sizes it (key ;).
 
-if not hideMSD() or GAMESTATE:GetCurrentStyle():ColumnsPerPlayer() ~= 7 then
+if not hideMSD() or not isBMSStyle(GAMESTATE:GetCurrentStyle()) then
 	return Def.ActorFrame {}
 end
 
@@ -43,7 +43,7 @@ end
 
 -- right edge and bottom of the notefield, the same sums as lanecover.lua
 local function place(self)
-	local cols = 7
+	local cols = GAMESTATE:GetCurrentStyle():ColumnsPerPlayer()
 	local mv = MovableValues or {}
 	local scale = getNoteFieldScale and getNoteFieldScale(PLAYER_1) or 1
 	local width = 64 * cols * (mv.NotefieldWidth or 1) + (mv.NotefieldSpacing or 0) * (cols - 1)

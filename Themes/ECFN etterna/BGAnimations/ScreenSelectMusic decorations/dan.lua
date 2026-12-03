@@ -261,7 +261,7 @@ for k = 1, 4 do
 			local r = found[sel].res[k]
 			local name = ch.table_title or ch.title
 			if r then
-				self:settext(k .. ". " .. name .. "   (" .. r.song:GetGroupName() .. ")"):diffuse(white)
+				self:settext(k .. ". " .. name .. "   (" .. (D.tablesText and D.tablesText(r.chartkey) or r.song:GetGroupName()) .. ")"):diffuse(white)
 			else
 				self:settext(k .. ". " .. name .. "   MISSING"):diffuse(red)
 			end

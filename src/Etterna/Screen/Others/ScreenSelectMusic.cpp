@@ -552,7 +552,7 @@ ScreenSelectMusic::Input(const InputEventPlus& input)
 			const auto* style = GAMESTATE->GetCurrentStyle(PLAYER_1);
 			const bool bms7k =
 			  style != nullptr
-				? style->m_iColsPerPlayer == 7
+				? style->IsBMS()
 				: GAMESTATE->GetCurrentGame() != nullptr &&
 					std::string(GAMESTATE->GetCurrentGame()->m_szName) == "kb7";
 			if (bms7k) {

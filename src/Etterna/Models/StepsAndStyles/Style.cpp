@@ -162,6 +162,8 @@ class LunaStyle : public Luna<Style>
 	DEFINE_METHOD(GetStyleType, m_StyleType)
 	DEFINE_METHOD(GetStepsType, m_StepsType)
 	DEFINE_METHOD(ColumnsPerPlayer, m_iColsPerPlayer)
+	DEFINE_METHOD(IsBMS, IsBMS())
+	DEFINE_METHOD(IsBMSDouble, IsBMSDouble())
 	static int NeedsZoomOutWith2Players(T* p, lua_State* L)
 	{
 		// m_bNeedsZoomOutWith2Players was removed in favor of having
@@ -220,6 +222,8 @@ class LunaStyle : public Luna<Style>
 		ADD_METHOD(GetColumnInfo);
 		ADD_METHOD(GetColumnDrawOrder);
 		ADD_METHOD(ColumnsPerPlayer);
+		ADD_METHOD(IsBMS);
+		ADD_METHOD(IsBMSDouble);
 		ADD_METHOD(NeedsZoomOutWith2Players);
 		ADD_METHOD(GetWidth);
 	}

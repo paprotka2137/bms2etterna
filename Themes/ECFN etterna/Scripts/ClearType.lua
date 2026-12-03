@@ -274,11 +274,15 @@ function getBestBMSExScore(chartKey)
 	return best, bestEx
 end
 
--- best lamp over all 7k charts of a song
+-- best lamp over all 7k charts of a song (over its DP charts, 14K and 10K,
+-- while a DP chart is picked)
+local dpStepsTypes = {StepsType_Kb7_Double14 = true, StepsType_Kb7_Double10 = true}
 function getBestBMSLampForSong(song)
 	local best
+	local dp = isBMSDoubleStyle(GAMESTATE:GetCurrentStyle())
 	for _, st in ipairs(song:GetAllSteps()) do
-		if st:GetStepsType() == "StepsType_Kb7_Single" then
+		local stt = st:GetStepsType()
+		if (dp and dpStepsTypes[stt]) or (not dp and stt == "StepsType_Kb7_Single") then
 			local lamp = getBestBMSLamp(st:GetChartKey())
 			if lamp and (best == nil or lamp < best) then
 				best = lamp
@@ -292,6 +296,15 @@ end
 -- "SP?" and unknown packs sort below every level
 function getBMSLevel(song, steps)
 	local group = song and song:GetGroupName() or ""
+	-- DP charts (14K, 10K): a "DP12" pack name, else the chart's own level
+	if steps and dpStepsTypes[steps:GetStepsType()] then
+		local dlvl = group:match("[Dd][Pp]%s*(%d+)%s*$")
+		if dlvl then
+			return tonumber(dlvl), "DP" .. dlvl
+		end
+		local prefix = steps:GetStepsType() == "StepsType_Kb7_Double10" and "10K " or "DP"
+		return -2, prefix .. tostring(steps:GetMeter())
+	end
 	local lvl = group:match("[Ss][Pp]%s*(%d+)%s*$")
 	if lvl then
 		return tonumber(lvl), "SP" .. lvl
@@ -307,7 +320,7 @@ end
 
 local function isBMSMode()
 	local style = GAMESTATE:GetCurrentStyle()
-	return style ~= nil and style:ColumnsPerPlayer() == 7
+	return isBMSStyle(style)
 end
 
 -- Returns the cleartype given the score

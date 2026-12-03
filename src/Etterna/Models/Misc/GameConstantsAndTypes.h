@@ -149,6 +149,9 @@ enum StepsType
 	StepsType_maniax_double,
 	StepsType_popn_five,
 	StepsType_popn_nine,
+	// res extensa DP, kept at the end so saved values don't shift
+	StepsType_kb7_double14,
+	StepsType_kb7_double10,
 	NUM_StepsType, // leave this at the end
 	StepsType_Invalid,
 };

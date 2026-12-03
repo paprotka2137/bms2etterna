@@ -3203,18 +3203,17 @@ NoteDataUtil::BMSLaneOrderFromMods(const std::string& mods, int seed)
 	return BMSLaneOrder(arrange, custom, seed, 7);
 }
 
-// LR2 style lane arrangement, only applied to 7k charts. The seeded modes use
-// the stage seed so replays and rescoring rebuild the same lanes.
+// LR2 style lane arrangement of one side (7 lanes, or 5 on 10K). The seeded
+// modes use the stage seed so replays and rescoring rebuild the same lanes.
 static void
-ApplyBMSArrange(NoteData& nd,
-				StepsType st,
-				const PlayerOptions& po,
-				int iStartIndex,
-				int iEndIndex)
+ApplyBMSArrangeSide(NoteData& nd,
+					StepsType st,
+					const PlayerOptions& po,
+					int iStartIndex,
+					int iEndIndex,
+					int seed)
 {
 	const auto n = nd.GetNumTracks();
-	if (po.m_BMSArrange == BMSArrange_Off || n != 7)
-		return;
 
 	switch (po.m_BMSArrange) {
 		case BMSArrange_Mirror:
@@ -3235,16 +3234,57 @@ ApplyBMSArrange(NoteData& nd,
 
 	// new lane t takes the notes of chart lane iTakeFromTrack[t]
 	int iTakeFromTrack[MAX_NOTE_TRACKS];
-	if (!BMSArrangeMapping(po.m_BMSArrange,
-						   po.m_sBMSLanes,
-						   GAMESTATE->m_iStageSeed,
-						   n,
-						   iTakeFromTrack))
+	if (!BMSArrangeMapping(
+		  po.m_BMSArrange, po.m_sBMSLanes, seed, n, iTakeFromTrack))
 		return;
 
 	NoteData tempNoteData;
 	tempNoteData.LoadTransformed(nd, n, iTakeFromTrack);
 	nd.CopyAll(tempNoteData);
+}
+
+// 7k: the whole chart is one side. 14K and 10K (res extensa DP): the option
+// is applied to each side on its own, as in IIDX DP, the 2P side with its own
+// seed so a random doesn't come out the same on both sides.
+static void
+ApplyBMSArrange(NoteData& nd,
+				StepsType st,
+				const PlayerOptions& po,
+				int iStartIndex,
+				int iEndIndex)
+{
+	const auto n = nd.GetNumTracks();
+	if (po.m_BMSArrange == BMSArrange_Off)
+		return;
+	if (n == 7) {
+		ApplyBMSArrangeSide(
+		  nd, st, po, iStartIndex, iEndIndex, GAMESTATE->m_iStageSeed);
+		return;
+	}
+	if (n != 14 && n != 10)
+		return;
+
+	const auto k = n / 2;
+	NoteData out;
+	out.SetNumTracks(n);
+	for (auto side = 0; side < 2; ++side) {
+		int iTakeFromTrack[MAX_NOTE_TRACKS];
+		for (auto t = 0; t < MAX_NOTE_TRACKS; ++t)
+			iTakeFromTrack[t] = t < k ? side * k + t : 0;
+		NoteData half;
+		half.LoadTransformed(nd, k, iTakeFromTrack);
+		ApplyBMSArrangeSide(half,
+							StepsType_kb7_single,
+							po,
+							iStartIndex,
+							iEndIndex,
+							GAMESTATE->m_iStageSeed + side * 7919);
+		for (auto t = 0; t < k; ++t)
+			for (auto it = half.begin(t); it != half.end(t); ++it)
+				out.SetTapNote(side * k + t, it->first, it->second);
+	}
+	nd.swap(out);
+	nd.RevalidateATIs(std::vector<int>(), false);
 }
 
 // O2Jam long note modifiers (O2Jam mode, 7k only), after the lanes are
@@ -3261,7 +3301,9 @@ static constexpr int LN_MIN_LENGTH = ROWS_PER_BEAT / 16;
 static void
 ApplyBMSLNMod(NoteData& nd, const PlayerOptions& po, int iStartIndex, int iEndIndex)
 {
-	if (po.m_BMSLNMod == BMSLNMod_Off || nd.GetNumTracks() != 7)
+	if (po.m_BMSLNMod == BMSLNMod_Off ||
+		(nd.GetNumTracks() != 7 && nd.GetNumTracks() != 14 &&
+		 nd.GetNumTracks() != 10))
 		return;
 	const auto gap = std::clamp(po.m_iBMSFLNGap, 1, 192);
 	const auto slnLength = std::clamp(po.m_iBMSSLNLength, 1, 192);

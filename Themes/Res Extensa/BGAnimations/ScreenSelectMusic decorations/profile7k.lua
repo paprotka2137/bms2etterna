@@ -1,8 +1,10 @@
 -- 7k: the "Profile" window (key 2) in the Dan window's look (Scripts/
 -- ECFNWindow.lua). BEST lists the best play of every 7k chart sorted by its
 -- Good enough rating (like the site's profile; O2Jam charts by level and
--- lamp), RECENT the latest plays, TOP the best EX rates, SKILLS the
--- rating per skillset (clicking a skillset lists its BEST plays). Clicking a row
+-- lamp), RECENT the latest plays, TOP EX the best EX rates, SKILLS the
+-- rating per skillset (clicking a skillset, or one of the skillset buttons
+-- under the name, lists its top plays like Etterna's per-skillset top
+-- scores). Clicking a row
 -- moves the wheel to its song. The lists are worked out from this computer's
 -- scores; the SITE button (when logged in to the ranking site) switches to the
 -- site's lists instead (every computer's plays).
@@ -10,7 +12,7 @@
 -- (.ojn: DMJam score in percent with its grade, O2Jam lamps).
 local W = ECFNWindow
 local tab = 4
-local listY = W.top + 62
+local listY = W.top + 80
 local rows = 17
 local mode = "best"
 -- mode "skill": the BEST plays on charts of this skillset (picked in SKILLS)
@@ -399,6 +401,9 @@ local function skillName(key)
 	return key or ""
 end
 
+-- the SKILLS ratings (worked out further down)
+local skillData
+
 local function current()
 	if mode == "skills" then
 		return {}
@@ -422,8 +427,49 @@ local t = W.frame(tab, "BMSProfile", function()
 	page = 0
 end)
 
--- LOCAL / SITE: where the lists come from (local by default)
-t[#t + 1] = W.button("SITE", 195, W.top + 12, 50, function()
+-- the header, in three rows:
+--   1. the player's name (and the picked skillset's rating) on the left,
+--      which game (BMS / O2JAM) and where the lists come from (SITE) on the right
+--   2. the views: BEST, RECENT, TOP EX, SKILLS
+--   3. BEST / RECENT / TOP EX: the lamp counts; SKILLS: OVERVIEW (the rating
+--      per skillset) and a tab per skillset listing its top plays (its BEST
+--      clears by rating, like Etterna's per-skillset top scores)
+local hY1, hY2, hY3 = W.top + 10, W.top + 30, W.top + 50
+
+local function refresh()
+	MESSAGEMAN:Broadcast("BMSProfileRefresh")
+end
+
+-- row 1: name
+t[#t + 1] = W.text(8, hY1, 0.42, 0) .. {
+	ShowCommand = function(self)
+		local profile = PROFILEMAN:GetProfile(PLAYER_1)
+		local sk = ""
+		if mode == "skill" then
+			local v = not isO2() and skillData().r[skillKey]
+			sk = "  ·  " .. skillName(skillKey) .. (v and v.rating and string.format("  ★%.2f", v.rating) or "")
+		end
+		self:settext(profile:GetDisplayName() .. (siteLists and "  (site)" or "") .. sk)
+		self:maxwidth((W.width - 8 - 176) / 0.42)
+	end,
+}
+
+-- row 1, right: BMS / O2JAM, then SITE (local scores by default)
+local games = {{"bms", "BMS"}, {"o2jam", "O2JAM"}}
+for k, g in ipairs(games) do
+	t[#t + 1] = W.button(g[2], W.width - 8 - 50 - 10 - (3 - k) * 54 + 27, hY1, 50, function()
+		BMSProfileGame = g[1]
+		-- O2Jam charts have no skillsets
+		if g[1] == "o2jam" and (mode == "skills" or mode == "skill") then
+			mode = "best"
+		end
+		page = 0
+		refresh()
+	end, nil, function()
+		return BMSProfileGame == g[1]
+	end)
+end
+t[#t + 1] = W.button("SITE", W.width - 8 - 25, hY1, 50, function()
 	if BMSProfileSite then
 		BMSProfileSite = false
 		siteLists = nil
@@ -436,7 +482,7 @@ t[#t + 1] = W.button("SITE", 195, W.top + 12, 50, function()
 		return
 	end
 	page = 0
-	MESSAGEMAN:Broadcast("BMSProfileRefresh")
+	refresh()
 	-- the footer RATING follows the switch
 	if BMSSiteRating and BMSSiteRating.refresh then
 		BMSSiteRating.refresh()
@@ -445,15 +491,27 @@ end, nil, function()
 	return BMSProfileSite
 end)
 
--- header: name, rating and play count, the modes on the right
-t[#t + 1] = W.text(8, W.top + 12, 0.42, 0) .. {
-	ShowCommand = function(self)
-		local profile = PROFILEMAN:GetProfile(PLAYER_1)
-		self:settext(profile:GetDisplayName() .. (siteLists and "  (site)" or "")
-			.. (mode == "skill" and "  ·  " .. skillName(skillKey) or "")):maxwidth(155 / 0.42)
-	end,
-}
-t[#t + 1] = W.text(8, W.top + 30, 0.34, 0) .. {
+-- row 2: the views, across the window
+do
+	local views = {{"best", "BEST"}, {"recent", "RECENT"}, {"top", "TOP EX"}, {"skills", "SKILLS"}}
+	local gap = 4
+	local bw = math.floor((W.width - 16 - gap * (#views - 1)) / #views)
+	for k, v in ipairs(views) do
+		t[#t + 1] = W.button(v[2], 8 + (k - 1) * (bw + gap) + bw / 2, hY2, bw, function()
+			mode = v[1]
+			page = 0
+			refresh()
+		end, function()
+			-- skillsets are for BMS charts
+			return v[1] ~= "skills" or not isO2()
+		end, function()
+			return mode == v[1] or (v[1] == "skills" and mode == "skill")
+		end)
+	end
+end
+
+-- row 3 (BEST / RECENT / TOP EX): the lamp counts of the BEST plays
+t[#t + 1] = W.text(10, hY3, 0.34, 0) .. {
 	ShowCommand = function(self)
 		local counts = {0, 0, 0, 0, 0}
 		local best = currentGame().best or {}
@@ -471,40 +529,57 @@ t[#t + 1] = W.text(8, W.top + 30, 0.34, 0) .. {
 			self:settextf("%d charts   FC %d   EXH %d   HARD %d   CLEAR %d   EASY %d", #best,
 				counts[1], counts[2], counts[3], counts[4], counts[5])
 		end
-		self:diffuse(W.gray)
-		-- the BMS / O2JAM switch sits on the right of this line
-		self:maxwidth((W.width - 16 - 166) / 0.34)
+		self:diffuse(W.gray):maxwidth((W.width - 20) / 0.34)
+		-- the skillset tabs take this row in SKILLS
+		self:visible(isO2() or (mode ~= "skills" and mode ~= "skill"))
 	end,
 }
-local modes = {{"best", "BEST"}, {"recent", "RECENT"}, {"top", "TOP"}}
-for k, m in ipairs(modes) do
-	t[#t + 1] = W.button(m[2], W.width - 8 - (4 - k) * 54 + 27, W.top + 12, 50, function()
-		mode = m[1]
-		page = 0
-		MESSAGEMAN:Broadcast("BMSProfileRefresh")
-	end, nil, function()
-		return mode == m[1]
-	end)
+
+-- row 3 (SKILLS): OVERVIEW and a tab per skillset
+local function skillButtonsShown()
+	return not isO2() and (mode == "skills" or mode == "skill")
 end
--- SKILLS (rating per skillset), under BEST
-t[#t + 1] = W.button("SKILLS", W.width - 8 - 3 * 54 + 27, W.top + 30, 50, function()
-	mode = "skills"
-	page = 0
-	MESSAGEMAN:Broadcast("BMSProfileRefresh")
-end, nil, function()
-	return mode == "skills" or mode == "skill"
-end)
--- BMS / O2JAM, under RECENT and TOP
-local games = {{"bms", "BMS"}, {"o2jam", "O2JAM"}}
-for k, g in ipairs(games) do
-	t[#t + 1] = W.button(g[2], W.width - 8 - (3 - k) * 54 + 27, W.top + 30, 50, function()
-		BMSProfileGame = g[1]
-		page = 0
-		MESSAGEMAN:Broadcast("BMSProfileRefresh")
-	end, nil, function()
-		return BMSProfileGame == g[1]
-	end)
+do
+	local tabs = {{key = nil, name = "Overview"}}
+	for _, s in ipairs(BMSSkillsets or {}) do
+		tabs[#tabs + 1] = s
+	end
+	local short = {delay = "DELAY", chordstream = "CHSTREAM", chordjack = "CHJACK", technical = "TECH"}
+	local gap = 4
+	local bw = math.floor((W.width - 16 - gap * (#tabs - 1)) / #tabs)
+	for k, s in ipairs(tabs) do
+		local label = bw >= 84 and s.name:upper() or short[s.key] or s.name:upper()
+		t[#t + 1] = Def.ActorFrame {
+			ShowCommand = function(self)
+				self:visible(skillButtonsShown())
+			end,
+			W.button(label, 8 + (k - 1) * (bw + gap) + bw / 2, hY3, bw, function()
+				if not skillButtonsShown() then
+					return
+				end
+				if s.key then
+					mode, skillKey = "skill", s.key
+				else
+					mode = "skills"
+				end
+				page = 0
+				refresh()
+			end, nil, function()
+				if s.key then
+					return mode == "skill" and skillKey == s.key
+				end
+				return mode == "skills"
+			end),
+		}
+	end
 end
+
+-- a line between the header and the list
+t[#t + 1] = Def.Quad {
+	InitCommand = function(self)
+		self:xy(W.x + 8, hY3 + 12):halign(0):zoomto(W.width - 16, 1):diffuse(W.gray):diffusealpha(0.25)
+	end,
+}
 t.BMSProfileRefreshMessageCommand = function(self)
 	if self.open then
 		self:playcommand("Show")
@@ -634,7 +709,7 @@ end
 -- Etterna style like the overall rating
 ---------------------------------------------------------------------------
 local skills
-local function skillData()
+skillData = function()
 	local best = currentGame().best or {}
 	if not skills or skills.list ~= best then
 		local entries = {}
@@ -760,7 +835,7 @@ end) .. {
 			local u = skillsShown() and skillData().unknown or 0
 			self:settext("Every BEST clear counts for its chart's main skillset (and the second one when it is close)"
 				.. " from the clear calc. Each skillset's rating is worked out like the overall one, Etterna style"
-				.. " from those clears at their best lamp, on the linear scale and shown in ★. Click a skillset to see its plays."
+				.. " from those clears at their best lamp, on the linear scale and shown in ★. Click a skillset (or its tab above) to see its top plays."
 				.. (u > 0 and string.format(" %d rated clear%s on charts not on this computer have no skillset.", u, u == 1 and "" or "s") or ""))
 		end
 		self:diffuse(W.gray)

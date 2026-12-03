@@ -149,4 +149,37 @@ t[#t + 1] =
 	}
 }
 
+-- the game calc's cache (Scripts/BMSCalcCache.lua in _fallback): charts the
+-- site's files don't cover are worked out in the background, about 4 ms a
+-- frame and never in gameplay, so windows like Recommend read the numbers
+-- instead of running the calc. A small line in the corner shows the work.
+t[#t + 1] = Def.ActorFrame {
+	InitCommand = function(self)
+		local label = self:GetChild("CalcCache")
+		self:SetUpdateFunction(function()
+			if not BMSGameCalcStep then
+				return
+			end
+			local top = SCREENMAN:GetTopScreen()
+			local name = top and top:GetName() or ""
+			if name ~= "" and not name:find("Gameplay") then
+				BMSGameCalcStep(0.004)
+			end
+			local st = BMSGameCalcState
+			if st and st.running and not name:find("Gameplay") then
+				label:settextf("Calc cache %d / %d", st.done, st.total)
+			else
+				label:settext("")
+			end
+		end)
+	end,
+	Def.BitmapText {
+		Font = "Common Normal",
+		Name = "CalcCache",
+		InitCommand = function(self)
+			self:xy(SCREEN_RIGHT - 6, SCREEN_BOTTOM - 4):halign(1):valign(1):zoom(0.35):diffusealpha(0.7):settext("")
+		end,
+	},
+}
+
 return t

@@ -57,15 +57,12 @@ end
 ---------------------------------------------------------------------------
 
 local GR_FILE = "/leaderboard/site/public/calcrating.json"
--- chart key -> {easy, hard} from the site's file on this computer (shared
--- with the Profile window: the same global)
-local function loadGR()
-	if BMSGoodRatingFile then
-		return BMSGoodRatingFile
-	end
+-- the copy the Recommend window downloads (a plain install has no site folder)
+local GR_CACHE = "/Save/BMSCache/calcrating.json"
+local function readGR(path)
 	local out = {}
 	local f = RageFileUtil.CreateRageFile()
-	if f:Open(GR_FILE, 1) then
+	if f:Open(path, 1) then
 		local str = f:Read() or ""
 		f:Close()
 		if BMSCalcFileCurrent and not BMSCalcFileCurrent(str) then
@@ -76,32 +73,44 @@ local function loadGR()
 		end
 	end
 	f:destroy()
+	return out
+end
+-- chart key -> {easy, hard} from the site's file on this computer, else the
+-- downloaded copy (shared with the Profile window: the same global)
+local function loadGR()
+	if BMSGoodRatingFile then
+		return BMSGoodRatingFile
+	end
+	local out = readGR(GR_FILE)
+	if not next(out) then
+		out = readGR(GR_CACHE)
+	end
 	BMSGoodRatingFile = out
 	return out
 end
 
--- the game's clear calc on the insane scale, kept for the whole game
-BMSLocalGRCalc = BMSLocalGRCalc or {}
-local function chartGR(ck, steps)
+-- a chart calcrating.json has no rating for (an unranked chart): the game
+-- calc's numbers from Save/BMSCache/gamecalc.txt (Scripts/BMSCalcCache.lua in
+-- _fallback). The calc itself never runs here: it ran for every such chart
+-- on the first song select of a game and stalled the screen. A chart not
+-- worked out yet is handed to the background job and counts once it is done
+-- (BMSGameCalcDone refreshes the rating).
+local function chartGR(ck)
 	local v = loadGR()[ck]
 	if v then
 		return v
 	end
-	local c = BMSLocalGRCalc[ck]
-	if c ~= nil then
-		return c or nil
-	end
-	BMSLocalGRCalc[ck] = false
-	if steps and getBMSClearDifficulty then
-		local was = BMSClearScale
-		BMSClearScale = "insane"
-		local ok, e, _, h = pcall(getBMSClearDifficulty, steps, 1)
-		BMSClearScale = was
-		if ok and e and h then
-			BMSLocalGRCalc[ck] = {e, h}
+	local g = BMSGameCalcGet and BMSGameCalcGet(ck)
+	if g then
+		if g[1] and g[2] then
+			return {g[1], g[2]}
 		end
+		return nil
 	end
-	return BMSLocalGRCalc[ck] or nil
+	if BMSGameCalcQueue then
+		BMSGameCalcQueue(ck)
+	end
+	return nil
 end
 
 function S.computeLocal()
@@ -120,7 +129,7 @@ function S.computeLocal()
 			if steps and steps:GetStepsType() == "StepsType_Kb7_Single" then
 				local lamp = getBestBMSLamp(ck)
 				if lamp and lamp >= 1 and lamp <= 5 then
-					local g = chartGR(ck, steps)
+					local g = chartGR(ck)
 					local v = g and (lamp <= 3 and g[2] or g[1])
 					if v then
 						vals[#vals + 1] = v
@@ -222,15 +231,22 @@ local function askPlayers(name)
 	end)
 end
 
--- work out the local rating, and ask the site again when SITE is on (the
--- cached value stays shown until it answers)
-function S.refresh()
+-- work out the local rating again (no site request)
+function S.refreshLocal()
+	local t0 = GetTimeSinceStart()
 	local ok, v, n = pcall(S.computeLocal)
+	Trace(string.format("BMSSiteRating: local rating worked out in %.1f ms", (GetTimeSinceStart() - t0) * 1000))
 	S.localRating = ok and v or nil
 	if ok then
 		pcall(storeProfile, v, n)
 	end
 	done()
+end
+
+-- work out the local rating, and ask the site again when SITE is on (the
+-- cached value stays shown until it answers)
+function S.refresh()
+	S.refreshLocal()
 	if not (BMSRanking and BMSRanking.loggedIn and BMSRanking.loggedIn()) then
 		return
 	end

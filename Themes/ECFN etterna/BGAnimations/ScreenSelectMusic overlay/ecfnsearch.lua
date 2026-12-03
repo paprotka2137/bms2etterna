@@ -135,6 +135,37 @@ local t = Def.ActorFrame {
 			self:halign(0):valign(0):xy(1364, 76):zoomto(158, 40)
 		end,
 	},
+	-- DP (14K, 10K): the key mode box says so over the 7KEYS picture
+	Def.ActorFrame {
+		BeginCommand = function(self)
+			self:queuecommand("Mode")
+		end,
+		CurrentStepsChangedMessageCommand = function(self)
+			self:queuecommand("Mode")
+		end,
+		CurrentStepsP1ChangedMessageCommand = function(self)
+			self:queuecommand("Mode")
+		end,
+		ModeCommand = function(self)
+			local steps = GAMESTATE:GetCurrentSteps()
+			local st = steps and steps:GetStepsType()
+			local label = st == "StepsType_Kb7_Double14" and "14 KEYS"
+				or st == "StepsType_Kb7_Double10" and "10 KEYS" or nil
+			self:visible(label ~= nil)
+			self:GetChild("Label"):settext(label or "")
+		end,
+		Def.Quad {
+			InitCommand = function(self)
+				self:halign(0):valign(0):xy(1364, 76):zoomto(158, 40):diffuse(color("0.05,0.07,0.1,1"))
+			end,
+		},
+		LoadFont("Common Normal") .. {
+			Name = "Label",
+			InitCommand = function(self)
+				self:xy(1364 + 79, 96):zoom(0.9):maxwidth(140 / 0.9)
+			end,
+		},
+	},
 	Def.Quad {
 		Name = "SortBack",
 		InitCommand = function(self)

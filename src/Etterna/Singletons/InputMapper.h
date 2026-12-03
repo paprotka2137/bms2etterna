@@ -7,6 +7,7 @@
 
 #include "Etterna/Models/Misc/GameInput.h"
 #include "Etterna/Models/Misc/PlayerNumber.h"
+#include "Etterna/Models/Misc/GameConstantsAndTypes.h"
 #include "RageUtil/Misc/RageInputDevice.h"
 struct Game;
 
@@ -208,6 +209,7 @@ class InputMappings
 					 int iSlotIndex);
 
 	void ClearFromInputMap(const DeviceInput& DeviceI);
+	void ClearFromInputMap(const DeviceInput& DeviceI, int iKeyGroup);
 	auto ClearFromInputMap(const GameInput& GameI, int iSlotIndex) -> bool;
 };
 /** @brief Holds user-chosen input preferences and saves it between sessions. */
@@ -243,6 +245,10 @@ class InputMapper
 	auto CheckForChangedInputDevicesAndRemap(std::string& sMessageOut) -> bool;
 
 	[[nodiscard]] auto IsMapped(const DeviceInput& DeviceI) const -> bool;
+	[[nodiscard]] auto IsMapped(const DeviceInput& DeviceI, int iKeyGroup) const
+	  -> bool;
+	// res extensa DP: which key group (7K, 14K or 10K) DeviceToGame prefers
+	void SetActiveKeyGroupForStepsType(StepsType st);
 
 	auto DeviceToGame(const DeviceInput& DeviceI, GameInput& GameI) const
 	  -> bool; // return true if there is a mapping from device to pad

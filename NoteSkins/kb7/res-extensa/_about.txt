@@ -1,0 +1,12 @@
+res-extensa (kb7)
+
+The gameplay noteskin of the Res Extensa theme, original art by Paprotka's build.
+- plain solid notes, full column width: keys 1 3 5 7 white (#ededed), keys 2 4 6 blue (#4aa8ff)
+- square LN bars with a square end cap, brighter while held
+- hollow frame receptor on the judgment line, key beam while pressed
+- hit flashes tinted with the theme's judgment colours (PG, GR, GD, BD)
+- mines: dark red hatched bar
+- notes are timed on their centre
+
+Textures are drawn at 2x by tools/res-extensa-noteskin/make_skin.py;
+edit the colours or sizes there and run it again.

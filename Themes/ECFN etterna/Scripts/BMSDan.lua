@@ -188,23 +188,100 @@ local function norm(s)
 	return s
 end
 
-local songIndex
+-- pack names ("BMS2SM - OVERJOY5") to tables and the short names the site
+-- uses (★12, ★★5, sl8, st3, dl4...)
+local packTables = {
+	sp = "insane", overjoy = "overjoy", oj = "overjoy", sl = "satellite", st = "stella",
+	dl = "delayjoy", ["3slash"] = "delay", dy = "dystopia", ude = "ude", gachi = "gachimijoy",
+}
+local tablePrefix = {
+	insane = "\226\152\133", overjoy = "\226\152\133\226\152\133", satellite = "sl", stella = "st",
+	delayjoy = "dl", delay = "///", dystopia = "dy", ude = "Ude", gachimijoy = "\229\143\140",
+}
+local tableOrder = {insane = 1, overjoy = 2, satellite = 3, stella = 4, delayjoy = 5, delay = 6, dystopia = 7, ude = 8, gachimijoy = 9}
+local oddLevels = {delayjoy = {BEGINNER = "BEG", DELAYMASTER = "MASTER"}}
+
+-- "BMS2SM - OVERJOY5" -> "overjoy", 5, "★★5"; nil for other packs
+local function packTable(group)
+	local name = (group or ""):match("^BMS2SM %- (.+)$")
+	if not name then
+		return nil
+	end
+	local tbl, rest
+	for prefix, t in pairs(packTables) do
+		if name:lower():sub(1, #prefix) == prefix and not tbl then
+			tbl, rest = t, name:sub(#prefix + 1)
+		end
+	end
+	if not tbl then
+		return nil
+	end
+	local lvl = tonumber(rest)
+	local shown = (oddLevels[tbl] and oddLevels[tbl][rest]) or (lvl and tostring(lvl)) or "?"
+	return tbl, lvl, tablePrefix[tbl] .. shown
+end
+
+-- a course chart's "level" ("★★5", "★12", "sl3", "st0") -> table, level
+local function levelTable(level)
+	level = level or ""
+	local n = level:match("^\226\152\133\226\152\133(%-?%d+)$")
+	if n then
+		return "overjoy", tonumber(n)
+	end
+	n = level:match("^\226\152\133(%-?%d+)$")
+	if n then
+		return "insane", tonumber(n)
+	end
+	for tbl, pre in pairs({satellite = "sl", stella = "st", delayjoy = "dl", dystopia = "dy", ude = "Ude"}) do
+		n = level:match("^" .. pre .. "(%-?%d+)$")
+		if n then
+			return tbl, tonumber(n)
+		end
+	end
+end
+
+-- norm(title) -> {{song, steps, chartkey}, ...} (one per chart: the same
+-- chart sits in several packs with one chart key), and chart key -> every
+-- pack (group name) it is in
+local songIndex, packsOf
 local function index()
 	if songIndex then
 		return songIndex
 	end
-	songIndex = {}
+	songIndex, packsOf = {}, {}
 	for _, song in ipairs(SONGMAN:GetAllSongs()) do
 		local st = getBMSSongSteps(song)
 		if st then
+			local ck = st:GetChartKey()
+			local groups = packsOf[ck]
+			if not groups then
+				groups = {}
+				packsOf[ck] = groups
+			end
+			groups[#groups + 1] = song:GetGroupName()
 			local keys = {
 				norm(song:GetDisplayMainTitle() .. song:GetDisplaySubTitle()),
 				norm(song:GetTranslitMainTitle() .. song:GetTranslitSubTitle()),
 				norm(song:GetDisplayMainTitle()),
 			}
+			local done = {}
 			for _, k in ipairs(keys) do
-				if k ~= "" and songIndex[k] == nil then
-					songIndex[k] = {song = song, steps = st}
+				if k ~= "" and not done[k] then
+					done[k] = true
+					local list = songIndex[k]
+					if not list then
+						list = {}
+						songIndex[k] = list
+					end
+					local dup = false
+					for _, e in ipairs(list) do
+						if e.chartkey == ck then
+							dup = true
+						end
+					end
+					if not dup then
+						list[#list + 1] = {song = song, steps = st, chartkey = ck}
+					end
 				end
 			end
 		end
@@ -214,7 +291,63 @@ end
 
 -- songs added or reloaded: look again
 function D.reindex()
-	songIndex = nil
+	songIndex, packsOf = nil, nil
+end
+
+-- every table pack a chart is in, as short text ("★★5  ·  dl9"); packs that
+-- are not a table go by their folder name
+function D.tablesText(chartkey)
+	index()
+	local seen, list = {}, {}
+	for _, g in ipairs(packsOf[chartkey] or {}) do
+		local tbl, lvl, label = packTable(g)
+		label = label or g
+		if not seen[label] then
+			seen[label] = true
+			list[#list + 1] = {o = tbl and tableOrder[tbl] or 99, l = lvl or 0, text = label}
+		end
+	end
+	table.sort(list, function(a, b)
+		if a.o ~= b.o then
+			return a.o < b.o
+		end
+		if a.l ~= b.l then
+			return a.l < b.l
+		end
+		return a.text < b.text
+	end)
+	local parts = {}
+	for _, e in ipairs(list) do
+		parts[#parts + 1] = e.text
+	end
+	return table.concat(parts, "  \194\183  ")
+end
+
+-- of the charts that go by a course chart's title, the one in the pack of
+-- the course chart's level (several charts share a title: 運命論 is a dozen),
+-- else one in a pack of that table, else the first
+local function pick(cands, ch)
+	if #cands == 1 then
+		return cands[1]
+	end
+	local want, wantLvl = levelTable(ch.level)
+	if want then
+		local sameTable
+		for _, c in ipairs(cands) do
+			for _, g in ipairs(packsOf[c.chartkey] or {}) do
+				local tbl, lvl = packTable(g)
+				if tbl == want and lvl == wantLvl then
+					return c
+				elseif tbl == want and not sameTable then
+					sameTable = c
+				end
+			end
+		end
+		if sameTable then
+			return sameTable
+		end
+	end
+	return cands[1]
 end
 
 -- {song, steps, chartkey} per course chart, nil where it is missing;
@@ -225,13 +358,14 @@ function D.resolve(course)
 	for i, ch in ipairs(course.charts or {}) do
 		local hit
 		for _, t in ipairs({ch.local_title, ch.table_title, ch.title}) do
-			if t and idx[norm(t)] then
-				hit = idx[norm(t)]
+			local cands = t and idx[norm(t)]
+			if cands and #cands > 0 then
+				hit = pick(cands, ch)
 				break
 			end
 		end
 		if hit then
-			out[i] = {song = hit.song, steps = hit.steps, chartkey = hit.steps:GetChartKey()}
+			out[i] = {song = hit.song, steps = hit.steps, chartkey = hit.chartkey}
 			found = found + 1
 		end
 	end

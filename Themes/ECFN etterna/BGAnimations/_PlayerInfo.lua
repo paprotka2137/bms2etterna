@@ -864,6 +864,12 @@ if ecfn then
 		BMSSiteRatingLoadedMessageCommand = function(self)
 			self:queuecommand("Set")
 		end,
+		-- unranked charts the background calc just worked out count now
+		BMSGameCalcDoneMessageCommand = function(self)
+			if BMSSiteRating.refreshLocal then
+				BMSSiteRating.refreshLocal()
+			end
+		end,
 		PlayerRatingUpdatedMessageCommand = function(self)
 			self:queuecommand("Set")
 		end,

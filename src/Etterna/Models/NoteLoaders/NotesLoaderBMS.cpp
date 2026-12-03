@@ -814,6 +814,7 @@ class BMSChartReader
 	bool ReadNoteData();
 
 	StepsType DetermineStepsType();
+	StepsType DetermineDoubleStepsType();
 
 	int lntype;
 	std::string lnobj;
@@ -948,6 +949,20 @@ enum BmsRawChannel
 	BMS_RAW_P2_KEY7 = 29
 };
 
+// res extensa DP: double charts go to the kb7 game as 14K (7+7) or 10K (5+5).
+// The scratch lanes (16, 26) are left out, as in the 7K converts.
+StepsType
+BMSChartReader::DetermineDoubleStepsType()
+{
+	const auto has = [this](int ch) {
+		return nonEmptyTracks.find(ch) != nonEmptyTracks.end();
+	};
+	if (has(BMS_RAW_P1_KEY6) || has(BMS_RAW_P1_KEY7) || has(BMS_RAW_P2_KEY6) ||
+		has(BMS_RAW_P2_KEY7))
+		return StepsType_kb7_double14;
+	return StepsType_kb7_double10;
+}
+
 StepsType
 BMSChartReader::DetermineStepsType()
 {
@@ -1012,30 +1027,23 @@ BMSChartReader::DetermineStepsType()
 					return StepsType_popn_nine;
 				// XXX: Some double files doesn't have #player.
 				case 12:
-					return StepsType_beat_double5;
 				case 16:
-					return StepsType_beat_double7;
+					return DetermineDoubleStepsType();
 				default:
 					if (nonEmptyTracksCount > 8)
-						return StepsType_beat_double7;
+						return DetermineDoubleStepsType();
 					else
 						return StepsType_beat_single7;
 			}
 		case 2:
 		case 3: // double
 			switch (nonEmptyTracksCount) {
-				case 8:
-					return StepsType_dance_double;
-				case 12:
-					return StepsType_beat_double5;
-				case 16:
-					return StepsType_beat_double7;
 				case 5:
 					return StepsType_popn_five;
 				case 9:
 					return StepsType_popn_nine;
 				default:
-					return StepsType_beat_double7;
+					return DetermineDoubleStepsType();
 			}
 		default:
 //			LOG->UserLog("Song file",
@@ -1239,6 +1247,34 @@ BMSChartReader::ReadNoteData()
 				if (tracks != 7)
 					transform[7] = BMS_RAW_P1_TURN;
 			}
+			break;
+		case StepsType_kb7_double14:
+			transform[0] = BMS_RAW_P1_KEY1;
+			transform[1] = BMS_RAW_P1_KEY2;
+			transform[2] = BMS_RAW_P1_KEY3;
+			transform[3] = BMS_RAW_P1_KEY4;
+			transform[4] = BMS_RAW_P1_KEY5;
+			transform[5] = BMS_RAW_P1_KEY6;
+			transform[6] = BMS_RAW_P1_KEY7;
+			transform[7] = BMS_RAW_P2_KEY1;
+			transform[8] = BMS_RAW_P2_KEY2;
+			transform[9] = BMS_RAW_P2_KEY3;
+			transform[10] = BMS_RAW_P2_KEY4;
+			transform[11] = BMS_RAW_P2_KEY5;
+			transform[12] = BMS_RAW_P2_KEY6;
+			transform[13] = BMS_RAW_P2_KEY7;
+			break;
+		case StepsType_kb7_double10:
+			transform[0] = BMS_RAW_P1_KEY1;
+			transform[1] = BMS_RAW_P1_KEY2;
+			transform[2] = BMS_RAW_P1_KEY3;
+			transform[3] = BMS_RAW_P1_KEY4;
+			transform[4] = BMS_RAW_P1_KEY5;
+			transform[5] = BMS_RAW_P2_KEY1;
+			transform[6] = BMS_RAW_P2_KEY2;
+			transform[7] = BMS_RAW_P2_KEY3;
+			transform[8] = BMS_RAW_P2_KEY4;
+			transform[9] = BMS_RAW_P2_KEY5;
 			break;
 		case StepsType_beat_double7:
 			transform[0] = BMS_RAW_P1_KEY1;

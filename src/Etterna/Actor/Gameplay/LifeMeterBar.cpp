@@ -178,7 +178,7 @@ LifeMeterBar::Load(const PlayerState* pPlayerState,
 	LifeMeter::Load(pPlayerState, pPlayerStageStats);
 
 	const auto* style = GAMESTATE->GetCurrentStyle(pPlayerState->m_PlayerNumber);
-	m_bBMS = style != nullptr && style->m_iColsPerPlayer == 7;
+	m_bBMS = style != nullptr && style->IsBMS();
 	if (m_bBMS) {
 		LoadBMSGauge();
 		AfterLifeChanged();

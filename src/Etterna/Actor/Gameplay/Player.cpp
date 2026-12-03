@@ -212,7 +212,7 @@ static auto
 IsLR2Judging() -> bool
 {
 	const auto* style = GAMESTATE->GetCurrentStyle(PLAYER_1);
-	return style != nullptr && style->m_iColsPerPlayer == 7;
+	return style != nullptr && style->IsBMS();
 }
 
 // O2Jam charts play by O2Jam rules. O2Jam judges in 1/192 of a measure,

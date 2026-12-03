@@ -15,10 +15,20 @@
 -- the wheel to its song. Only SHOWN charts of each list are shown (3 pages):
 -- the closest ones first, and REFRESH draws another set from all of them,
 -- still mostly the close ones (a weighted pick, see sample()).
+-- The skillset chips (Scripts/BMSSkillsetRating.lua in _fallback, the
+-- Profile window's SKILLS) narrow the lists to one skillset's charts: then
+-- the rating and the gains are that skillset's rating (the clears of its
+-- charts in the picked tables), so the list raises that skillset. WEAKEST
+-- picks the skillset with the lowest rating. On ALL the SHOWN charts are
+-- split evenly between the skillsets (balanced()). The SKILL column shows each
+-- chart's main skillset(s) from calcskills.json, else from the game calc's
+-- cache (Scripts/BMSCalcCache.lua in _fallback: charts the site's files
+-- don't cover are worked out in the background after the game starts, so
+-- this window never runs the calc; while it runs the bottom line says so).
 local W = ECFNWindow
 local tab = 12
-local listY = W.top + 62
-local rows = 17
+local listY = W.top + 80
+local rows = 16
 local page = 0
 -- kept in globals so the choices stay when the screen is reloaded
 BMSRecommendMode = BMSRecommendMode or "hard"
@@ -37,6 +47,42 @@ BMSRecommendSeed = BMSRecommendSeed or 0
 local nowRating
 local counts = {clear = 0, hard = 0}
 local sample
+
+-- the skillset the lists are narrowed to: "all", "weak" (the lowest rated)
+-- or a skillset key (kept in a global like the table chips)
+BMSRecommendSkill = BMSRecommendSkill or "all"
+local SKILLS = BMSSkillsets or {
+	{key = "delay", name = "Delay"},
+	{key = "chordstream", name = "Chordstream"},
+	{key = "chordjack", name = "Chordjack"},
+	{key = "technical", name = "Technical"},
+}
+local SKILL_SHORT = {delay = "DELAY", chordstream = "CSTREAM", chordjack = "CJACK", technical = "TECH"}
+local function skillColor(key)
+	return color(getBMSPatternColor and getBMSPatternColor(key) or "#ededed")
+end
+-- the rating of each skillset in the picked tables (nil: no clears), the
+-- overall one, the weakest skillset and the skillset the lists show now
+local skillRating = {}
+local overallRating
+local weakKey
+local shownSkill
+-- whether any chart of the tables has a skillset (calcskills.json read)
+local skillsKnown = false
+
+-- a chart's main skillsets: from calcskills.json, else from the game calc's
+-- cache (Scripts/BMSCalcCache.lua), never running the calc here
+local function skillsOf(ck)
+	return BMSChartSkillsetsKnown and BMSChartSkillsetsKnown(ck) or nil
+end
+local function hasSkill(sk, key)
+	for _, k in ipairs(sk or {}) do
+		if k == key then
+			return true
+		end
+	end
+	return false
+end
 
 ---------------------------------------------------------------------------
 -- Good enough rating of a chart: {Easy, Hard} on the insane ★ scale, from
@@ -101,27 +147,20 @@ local function loadGR()
 	return BMSGoodRatingFile or {}
 end
 
-local grCalc = {}
+-- a chart the site's file has no (current) rating for: the game calc's
+-- numbers from Save/BMSCache/gamecalc.txt (Scripts/BMSCalcCache.lua, worked
+-- out in the background after the game starts), never the calc itself, so
+-- the window opens without lag
 local function chartGR(ck)
 	local v = loadGR()[ck]
 	if v then
 		return v
 	end
-	if grCalc[ck] ~= nil then
-		return grCalc[ck] or nil
+	local g = BMSGameCalcGet and BMSGameCalcGet(ck)
+	if g and g[1] and g[2] then
+		return {g[1], g[2]}
 	end
-	grCalc[ck] = false
-	local steps = SONGMAN:GetStepsByChartKey(ck)
-	if steps and getBMSClearDifficulty then
-		local was = BMSClearScale
-		BMSClearScale = "insane"
-		local ok, e, _, h = pcall(getBMSClearDifficulty, steps, 1)
-		BMSClearScale = was
-		if ok and e and h then
-			grCalc[ck] = {e, h}
-		end
-	end
-	return grCalc[ck] or nil
+	return nil
 end
 
 ---------------------------------------------------------------------------
@@ -232,13 +271,13 @@ end
 -- weight 1 / (1 + place / SHOWN), so close charts still come up more often),
 -- shown in the list's order. A small random of its own (Park-Miller), so the
 -- same seed picks the same charts when the list is built again.
-sample = function(list, seed)
-	if #list <= SHOWN then
+local function sampleN(list, n, seed)
+	if #list <= n then
 		return list
 	end
 	if seed < 2 then
 		local out = {}
-		for i = 1, SHOWN do out[i] = list[i] end
+		for i = 1, n do out[i] = list[i] end
 		return out
 	end
 	local x = (seed * 7919 + 12345) % 2147483646 + 1
@@ -249,29 +288,112 @@ sample = function(list, seed)
 	for _ = 1, 4 do rnd() end
 	local keyed = {}
 	for i = 1, #list do
-		local w = 1 / (1 + (i - 1) / SHOWN)
+		local w = 1 / (1 + (i - 1) / n)
 		keyed[i] = {i = i, k = math.log(rnd()) / w}
 	end
 	table.sort(keyed, function(a, b) return a.k > b.k end)
 	local pick = {}
-	for i = 1, SHOWN do pick[i] = keyed[i].i end
+	for i = 1, n do pick[i] = keyed[i].i end
 	table.sort(pick)
 	local out = {}
-	for i, n in ipairs(pick) do out[i] = list[n] end
+	for i, p in ipairs(pick) do out[i] = list[p] end
+	return out
+end
+sample = function(list, seed)
+	return sampleN(list, SHOWN, seed)
+end
+
+-- the ALL lists: the same number of charts from each skillset (SHOWN / 4, each
+-- chart counted for its main skillset), each skillset's share picked like
+-- sample(); a skillset with too few charts leaves its places to the closest
+-- (or a pick) of the rest. Kept in the list's order. The same as the site's
+-- balancedList() (leaderboard/site/public/app.js).
+local function balanced(list, seed)
+	if #list <= SHOWN then
+		return list
+	end
+	local quota = math.floor(SHOWN / #SKILLS)
+	local taken, n = {}, 0
+	for j, s in ipairs(SKILLS) do
+		local bucket = {}
+		for _, e in ipairs(list) do
+			if e.sk and e.sk[1] == s.key then bucket[#bucket + 1] = e end
+		end
+		for _, e in ipairs(sampleN(bucket, quota, seed < 2 and seed or seed + 1000 * j)) do
+			if not taken[e] then taken[e] = true; n = n + 1 end
+		end
+	end
+	if n < SHOWN then
+		local rest = {}
+		for _, e in ipairs(list) do
+			if not taken[e] then rest[#rest + 1] = e end
+		end
+		for _, e in ipairs(sampleN(rest, SHOWN - n, seed)) do
+			taken[e] = true
+		end
+	end
+	local out = {}
+	for _, e in ipairs(list) do
+		if taken[e] then out[#out + 1] = e end
+	end
 	return out
 end
 
 -- the site's nextClears: charts whose rating would raise the player's one
 local function build()
 	local charts = loadTableCharts()
-	local best, vals = {}, {}
+	local bestAll, vals = {}, {}
+	local skillVals = {}
+	for _, s in ipairs(SKILLS) do
+		skillVals[s.key] = {}
+	end
 	for _, c in ipairs(charts) do
 		local l = lampOf(c.ck)
 		if l and l >= 1 and l <= 5 and inTables(c) then
 			local g = chartGR(c.ck)
 			if g then
-				best[c.ck] = l <= 3 and g[2] or g[1]
-				vals[#vals + 1] = best[c.ck]
+				local x = l <= 3 and g[2] or g[1]
+				bestAll[c.ck] = x
+				vals[#vals + 1] = x
+				for _, k in ipairs(skillsOf(c.ck) or {}) do
+					if skillVals[k] then
+						local sv = skillVals[k]
+						sv[#sv + 1] = x
+					end
+				end
+			end
+		end
+	end
+	overallRating = topRating(vals)
+	-- each skillset's rating; the weakest is the lowest one, a skillset with
+	-- no clears at all counting as the lowest (only once some have clears)
+	skillRating, weakKey = {}, nil
+	local anyRated, weakV = false, math.huge
+	for _, s in ipairs(SKILLS) do
+		skillRating[s.key] = topRating(skillVals[s.key])
+		anyRated = anyRated or skillRating[s.key] ~= nil
+	end
+	if anyRated then
+		for _, s in ipairs(SKILLS) do
+			local v = skillRating[s.key] or -math.huge
+			if v < weakV then
+				weakKey, weakV = s.key, v
+			end
+		end
+	end
+	shownSkill = nil
+	if BMSRecommendSkill == "weak" then
+		shownSkill = weakKey
+	elseif BMSRecommendSkill ~= "all" then
+		shownSkill = BMSRecommendSkill
+	end
+	-- narrowed to a skillset: only its charts count, for the rating too
+	local best = bestAll
+	if shownSkill then
+		best, vals = {}, skillVals[shownSkill] or {}
+		for k, x in pairs(bestAll) do
+			if hasSkill(skillsOf(k), shownSkill) then
+				best[k] = x
 			end
 		end
 	end
@@ -296,8 +418,14 @@ local function build()
 		return topRating(copy) - (now or 0)
 	end
 	local out = {clear = {}, hard = {}}
+	skillsKnown = false
 	for _, c in ipairs(charts) do
 		local x = inTables(c)
+		local sk = x and skillsOf(c.ck)
+		skillsKnown = skillsKnown or sk ~= nil
+		if shownSkill and not hasSkill(sk, shownSkill) then
+			x = nil
+		end
 		local g = x and chartGR(c.ck)
 		if g then
 			local l = lampOf(c.ck)
@@ -315,7 +443,7 @@ local function build()
 					if up and up > 0.0005 then
 						local list = out[tg[1]]
 						list[#list + 1] = {
-							ck = c.ck, v = v, gain = up, lamp = l, title = c.song, lv = c.lv,
+							ck = c.ck, v = v, gain = up, lamp = l, title = c.song, lv = c.lv, sk = sk,
 							levelName = (prefix[x.t] or "★") .. (x.l or "?"),
 						}
 					end
@@ -335,7 +463,7 @@ local function build()
 	end
 	counts = {clear = #out.clear, hard = #out.hard}
 	for m, list in pairs(out) do
-		out[m] = sample(list, BMSRecommendSeed * 2 + (m == "hard" and 1 or 0))
+		out[m] = (shownSkill and sample or balanced)(list, BMSRecommendSeed * 2 + (m == "hard" and 1 or 0))
 	end
 	lists = out
 end
@@ -406,13 +534,16 @@ local function fetchData()
 		BMSTableCharts = tc
 		return true
 	end)
+	-- the charts' skillsets (the SKILL column and the skillset chips)
+	get("calcskills.json", function(body)
+		return BMSSkillsetFileSet ~= nil and BMSSkillsetFileSet(body)
+	end)
 	get("calcrating.json", function(body)
 		local gr = parseGR(body)
 		if not next(gr) then
 			return false
 		end
 		BMSGoodRatingFile = gr
-		grCalc = {}
 		return true
 	end)
 end
@@ -442,12 +573,27 @@ t.BMSRecommendRefreshMessageCommand = function(self)
 		self:playcommand("Show")
 	end
 end
+-- the game calc's cache got its last charts: the lists take them in
+t.BMSGameCalcDoneMessageCommand = function(self)
+	if self.open then
+		build()
+		self:playcommand("Show")
+	end
+end
 
 -- header: the rating now, HARD / CLEAR on the right
 t[#t + 1] = W.text(8, W.top + 12, 0.42, 0) .. {
 	ShowCommand = function(self)
-		self:settext("RATING " .. (nowRating and string.format("★%.2f", nowRating) or "–") ..
-			(siteLamps and "  (site)" or "")):maxwidth((W.width - 130) / 0.42)
+		local function fmt(v)
+			return v and string.format("★%.2f", v) or "–"
+		end
+		if shownSkill then
+			self:settext((SKILL_SHORT[shownSkill] or shownSkill) .. " RATING " .. fmt(nowRating) ..
+				"  (overall " .. fmt(overallRating) .. ")" .. (siteLamps and "  (site)" or ""))
+		else
+			self:settext("RATING " .. fmt(nowRating) .. (siteLamps and "  (site)" or ""))
+		end
+		self:maxwidth((W.width - 130) / 0.42)
 	end,
 }
 local modes = {{"hard", "HARD"}, {"clear", "CLEAR"}}
@@ -482,8 +628,48 @@ end, function()
 	return (counts[BMSRecommendMode] or 0) > SHOWN
 end)
 
+-- the skillset chips: ALL, WEAKEST and one per skillset with its rating
+local chipY = W.top + 52
+local chips = {{"all", 36}, {"weak", 92}}
+do
+	local left = W.width - 16 - 36 - 92 - #SKILLS * 4
+	for _, s in ipairs(SKILLS) do
+		chips[#chips + 1] = {s.key, math.floor(left / #SKILLS)}
+	end
+end
+local chipX = 8
+for _, ch in ipairs(chips) do
+	local key, w = ch[1], ch[2]
+	local x = chipX + w / 2
+	chipX = chipX + w + 4
+	t[#t + 1] = W.button("", x, chipY, w, function()
+		BMSRecommendSkill = key
+		build()
+		page = 0
+		refresh()
+	end, nil, function()
+		return BMSRecommendSkill == key
+	end)
+	t[#t + 1] = W.text(x, chipY, 0.3, 0.5, function(self)
+		self:maxwidth((w - 6) / 0.3)
+	end) .. {
+		ShowCommand = function(self)
+			if key == "all" then
+				self:settext("ALL"):diffuse(W.white)
+			elseif key == "weak" then
+				self:settext("WEAKEST" .. (weakKey and (": " .. (SKILL_SHORT[weakKey] or weakKey)) or ""))
+				self:diffuse(weakKey and W.white or W.gray)
+			else
+				local r = skillRating[key]
+				self:settext((SKILL_SHORT[key] or key) .. " " .. (r and string.format("★%.1f", r) or "–"))
+				self:diffuse(skillColor(key))
+			end
+		end,
+	}
+end
+
 -- column names
-local col = {num = 18, lv = 24, title = 96, v = W.width - 112, now = W.width - 62, gain = W.width - 10}
+local col = {num = 18, lv = 24, title = 96, sk = W.width - 222, v = W.width - 112, now = W.width - 62, gain = W.width - 10}
 local function head(x, align, label)
 	t[#t + 1] = W.text(x, listY - 14, 0.3, align, function(self)
 		self:settext(label):diffuse(W.gray)
@@ -491,6 +677,7 @@ local function head(x, align, label)
 end
 head(col.lv, 0, "LV")
 head(col.title, 0, "TITLE")
+head(col.sk, 0, "SKILL")
 head(col.v, 1, "RATING")
 head(col.now, 0.5, "NOW")
 head(col.gain, 1, "GAIN")
@@ -528,7 +715,7 @@ for i = 1, rows do
 			end,
 		},
 		W.text(col.title, y, 0.32, 0, function(self)
-			self:maxwidth((col.v - 44 - col.title) / 0.32)
+			self:maxwidth((col.sk - 4 - col.title) / 0.32)
 		end) .. {
 			ShowCommand = function(self)
 				local e = entry(i)
@@ -536,6 +723,29 @@ for i = 1, rows do
 				self:settext(e and (song and song:GetDisplayMainTitle() or e.title) or "")
 				-- charts not on this computer in gray
 				self:diffuse(song and W.white or W.gray)
+			end,
+		},
+		-- the chart's main skillsets, each in its color (none: "?")
+		W.text(col.sk, y, 0.26, 0, function(self)
+			self:maxwidth(34 / 0.26)
+		end) .. {
+			ShowCommand = function(self)
+				local e = entry(i)
+				local k = e and e.sk and e.sk[1]
+				if k then
+					self:settext(SKILL_SHORT[k] or k):diffuse(skillColor(k))
+				else
+					self:settext(e and "?" or ""):diffuse(W.gray)
+				end
+			end,
+		},
+		W.text(col.sk + 36, y, 0.26, 0, function(self)
+			self:maxwidth(34 / 0.26)
+		end) .. {
+			ShowCommand = function(self)
+				local e = entry(i)
+				local k = e and e.sk and e.sk[2]
+				self:settext(k and (SKILL_SHORT[k] or k) or ""):diffuse(k and skillColor(k) or W.gray)
 			end,
 		},
 		-- the Good enough rating of the lamp to get
@@ -579,8 +789,11 @@ t[#t + 1] = W.text(W.width / 2, pageY, 0.3, 0.5) .. {
 		local n = #current()
 		if #loadTableCharts() == 0 then
 			self:settext(BMSRecommendFetched and "Getting the table chart list from the ranking site..." or "No table chart list"):diffuse(W.gray)
+		elseif n == 0 and BMSRecommendSkill ~= "all" and not skillsKnown then
+			self:settext(BMSRecommendFetched and "No chart skillsets yet (calcskills.json)" or "No chart skillsets"):diffuse(W.gray)
 		elseif n == 0 then
-			self:settext("Nothing in these tables would raise the rating"):diffuse(W.gray)
+			self:settext(shownSkill and "Nothing of this skillset in these tables would raise its rating"
+				or "Nothing in these tables would raise the rating"):diffuse(W.gray)
 		else
 			local all = counts[BMSRecommendMode] or n
 			self:settextf("%d-%d of %d%s", page * rows + 1, math.min(n, (page + 1) * rows), n,
@@ -591,9 +804,17 @@ t[#t + 1] = W.text(W.width / 2, pageY, 0.3, 0.5) .. {
 }
 t[#t + 1] = W.text(W.width / 2, pageY + 16, 0.26, 0.5) .. {
 	ShowCommand = function(self)
-		self:settext(BMSRecommendMode == "hard"
+		local s = BMSRecommendMode == "hard"
 			and "HARD or better: EASY / CLEAR lamps and charts not played or not cleared yet"
-			or "EASY or CLEAR: charts not played or not cleared yet"):diffuse(W.gray)
+			or "EASY or CLEAR: charts not played or not cleared yet"
+		if shownSkill then
+			s = s .. "; " .. (SKILL_SHORT[shownSkill] or shownSkill) .. " charts only, gains to that skillset's rating"
+		end
+		local st = BMSGameCalcState
+		if st and st.running then
+			s = string.format("Working out new charts with the calc: %d / %d (the lists fill in when done)", st.done, st.total)
+		end
+		self:settext(s):diffuse(W.gray):maxwidth((W.width - 16) / 0.26)
 	end,
 }
 

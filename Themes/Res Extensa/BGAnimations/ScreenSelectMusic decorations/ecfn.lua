@@ -18,10 +18,28 @@ local scale = ecfnScale()
 -- Death top bar so the bottom windows end above the tabs
 local shiftY = -123
 
--- lamps of the wheel bars, filled by the wheel items
-ecfnLampCache = {}
--- level and LN label of the wheel bars, filled by the wheel items
-ecfnBarCache = {}
+-- lamps of the wheel bars and level / LN label of the wheel bars, filled by
+-- the wheel items. Kept between visits: emptying them on every load made the
+-- wheel read every song of each folder on screen again (a folder's lamp is
+-- its songs' lowest), a stall when the screen opened. The lamps are read
+-- again only when a play was added (or the profile or song list changed),
+-- the bar info only when the song list changed.
+do
+	local prof = PROFILEMAN and PROFILEMAN:GetProfile(PLAYER_1)
+	-- the number of saved scores of the profile: a new play adds one
+	local plays = SCOREMAN and SCOREMAN:GetTotalNumberOfScores() or 0
+	local guid = prof and prof:GetGUID() or ""
+	local songs = SONGMAN and SONGMAN:GetNumSongs() or 0
+	local lampKey = guid .. ":" .. plays .. ":" .. songs
+	if not ecfnLampCache or ecfnLampCacheKey ~= lampKey then
+		ecfnLampCache = {}
+		ecfnLampCacheKey = lampKey
+	end
+	if not ecfnBarCache or ecfnBarCacheKey ~= songs then
+		ecfnBarCache = {}
+		ecfnBarCacheKey = songs
+	end
+end
 
 -- the heavy reads (densities, FAST/SLOW from the replay) kept while the
 -- screen is up, so going back to a chart does not read it again
@@ -802,6 +820,26 @@ p[#p + 1] = Click(30, 279, 384, 288, function(event)
 	end
 end)
 p[#p + 1] = Img("7keys_info.png", 30, 222, 384, 57)
+-- DP (14K, 10K): the header says the key mode instead of 7KEY
+local function dpHeader()
+	local st = data.steps and data.steps:GetStepsType()
+	if st == "StepsType_Kb7_Double14" then
+		return "14KEYS  DOUBLE PLAY"
+	elseif st == "StepsType_Kb7_Double10" then
+		return "10KEYS  DOUBLE PLAY"
+	end
+	return nil
+end
+p[#p + 1] = Def.Quad {
+	InitCommand = function(self)
+		self:halign(0):valign(0):xy(30, 222):zoomto(384, 57)
+		self:diffuse(color("0.04,0.06,0.12,0.92")):visible(false)
+	end,
+	RefreshCommand = function(self)
+		self:visible(dpHeader() ~= nil)
+	end,
+}
+p[#p + 1] = Text(44, 250, 22, 0, 356, dpHeader, color("#9fd0ff"))
 
 -- judge rank, picked here or in the bottom bar
 for i = 1, 4 do

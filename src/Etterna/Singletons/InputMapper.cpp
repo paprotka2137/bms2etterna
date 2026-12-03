@@ -26,7 +26,27 @@ namespace {
 // lookup for efficiency from a DeviceInput to a GameInput
 // This is repopulated every time m_PItoDI changes by calling
 // UpdateTempDItoPI().
-std::map<DeviceInput, GameInput> g_tempDItoGI;
+//
+// res extensa DP: in the kb7 scheme the 14K buttons (DPKey1-7) and the 10K
+// buttons (TenKey1-5) are separate key groups. A key can be bound once in each
+// group, so S can be 7K Key1 and also 14K DPKey2. Lookups try the group of the
+// current style first and then group 0 (the 7K keys and the menu buttons).
+constexpr int NUM_KEY_GROUPS = 3;
+std::map<DeviceInput, GameInput> g_tempDItoGI[NUM_KEY_GROUPS];
+bool g_bKB7KeyGroups = false;
+int g_iActiveKeyGroup = 0;
+
+int
+KeyGroupOf(GameButton gb)
+{
+	if (!g_bKB7KeyGroups)
+		return 0;
+	if (gb >= KB7_BUTTON_DPKEY1 && gb <= KB7_BUTTON_DPKEY7)
+		return 1;
+	if (gb >= KB7_BUTTON_TENKEY1 && gb <= KB7_BUTTON_TENKEY5)
+		return 2;
+	return 0;
+}
 
 PlayerNumber g_JoinControllers;
 } // namespace;
@@ -55,7 +75,8 @@ InputMapper::~InputMapper()
 	LUA->UnsetGlobal("INPUTMAPPER");
 
 	SaveMappingsToDisk();
-	g_tempDItoGI.clear();
+	for (auto& m : g_tempDItoGI)
+		m.clear();
 }
 
 void
@@ -112,8 +133,8 @@ InputMapper::AddDefaultMappingsForCurrentGameIfUnmapped()
 		GameInput GameI(m->m_bSecondController ? GameController_2
 											   : GameController_1,
 						m->m_gb);
-		// dont remap a button that is already being used
-		if (!IsMapped(DeviceI))
+		// dont remap a button that is already being used (in its key group)
+		if (!IsMapped(DeviceI, KeyGroupOf(m->m_gb)))
 		{
 			if (!GameI.IsValid())
 				ClearFromInputMap(DeviceI);
@@ -729,6 +750,8 @@ void
 InputMapper::SetInputScheme(const InputScheme* pInputScheme)
 {
 	m_pInputScheme = pInputScheme;
+	g_bKB7KeyGroups = pInputScheme != nullptr &&
+					  std::string(pInputScheme->m_szName) == "kb7";
 
 	ReadMappingsFromDisk();
 }
@@ -927,14 +950,36 @@ InputMapper::ClearFromInputMap(const GameInput& GameI, int iSlotIndex)
 bool
 InputMapper::IsMapped(const DeviceInput& DeviceI) const
 {
-	return g_tempDItoGI.find(DeviceI) != g_tempDItoGI.end();
+	for (const auto& m : g_tempDItoGI)
+		if (m.find(DeviceI) != m.end())
+			return true;
+	return false;
+}
+
+bool
+InputMapper::IsMapped(const DeviceInput& DeviceI, int iKeyGroup) const
+{
+	const auto& m = g_tempDItoGI[iKeyGroup];
+	return m.find(DeviceI) != m.end();
+}
+
+void
+InputMapper::SetActiveKeyGroupForStepsType(StepsType st)
+{
+	if (st == StepsType_kb7_double14)
+		g_iActiveKeyGroup = 1;
+	else if (st == StepsType_kb7_double10)
+		g_iActiveKeyGroup = 2;
+	else
+		g_iActiveKeyGroup = 0;
 }
 
 void
 InputMapper::UpdateTempDItoGI()
 {
 	// repopulate g_tempDItoGI
-	g_tempDItoGI.clear();
+	for (auto& m : g_tempDItoGI)
+		m.clear();
 	FOREACH_ENUM(GameController, n)
 	{
 		FOREACH_ENUM(GameButton, b)
@@ -944,7 +989,7 @@ InputMapper::UpdateTempDItoGI()
 				if (!DeviceI.IsValid())
 					continue;
 
-				g_tempDItoGI[DeviceI] = GameInput(n, b);
+				g_tempDItoGI[KeyGroupOf(b)][DeviceI] = GameInput(n, b);
 			}
 		}
 	}
@@ -954,7 +999,17 @@ InputMapper::UpdateTempDItoGI()
 bool
 InputMapper::DeviceToGame(const DeviceInput& DeviceI, GameInput& GameI) const
 {
-	GameI = g_tempDItoGI[DeviceI];
+	if (g_iActiveKeyGroup != 0) {
+		const auto& active = g_tempDItoGI[g_iActiveKeyGroup];
+		const auto it = active.find(DeviceI);
+		if (it != active.end()) {
+			GameI = it->second;
+			return GameI.controller != GameController_Invalid;
+		}
+	}
+	const auto& base = g_tempDItoGI[0];
+	const auto it = base.find(DeviceI);
+	GameI = it != base.end() ? it->second : GameInput();
 	return GameI.controller != GameController_Invalid;
 }
 
@@ -1415,8 +1470,8 @@ InputMappings::SetInputMap(const DeviceInput& DeviceI,
 						   const GameInput& GameI,
 						   int iSlotIndex)
 {
-	// remove the old input
-	ClearFromInputMap(DeviceI);
+	// remove the old input (a key stays bound in the other key groups)
+	ClearFromInputMap(DeviceI, KeyGroupOf(GameI.button));
 	ClearFromInputMap(GameI, iSlotIndex);
 
 	ASSERT_M(
@@ -1438,6 +1493,23 @@ InputMappings::ClearFromInputMap(const DeviceInput& DeviceI)
 	{
 		FOREACH_ENUM(GameButton, b)
 		{
+			for (int s = 0; s < NUM_GAME_TO_DEVICE_SLOTS; s++) {
+				if (m_GItoDI[p][b][s] == DeviceI)
+					m_GItoDI[p][b][s].MakeInvalid();
+			}
+		}
+	}
+}
+
+void
+InputMappings::ClearFromInputMap(const DeviceInput& DeviceI, int iKeyGroup)
+{
+	FOREACH_ENUM(GameController, p)
+	{
+		FOREACH_ENUM(GameButton, b)
+		{
+			if (KeyGroupOf(b) != iKeyGroup)
+				continue;
 			for (int s = 0; s < NUM_GAME_TO_DEVICE_SLOTS; s++) {
 				if (m_GItoDI[p][b][s] == DeviceI)
 					m_GItoDI[p][b][s].MakeInvalid();

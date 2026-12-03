@@ -20,28 +20,92 @@ BMSSkillsets = {
 }
 
 local SK_FILE = "/leaderboard/site/public/calcskills.json"
+-- the copy the Recommend window downloads from the ranking site (a plain
+-- install has no site folder)
+local SK_CACHE = "/Save/BMSCache/calcskills.json"
 
--- chart key -> "delay" / "delay,technical", read once per game start
+local function parseFile(str)
+	local out = {}
+	-- made by another calc version: the game's own calc labels the charts
+	if BMSCalcFileCurrent and not BMSCalcFileCurrent(str) then
+		return out
+	end
+	for k, v in (str or ""):gmatch('"([^"]+)":"([%a,]*)"') do
+		out[k] = v
+	end
+	return out
+end
+
+local function readPath(path)
+	local str
+	local f = RageFileUtil.CreateRageFile()
+	if f:Open(path, 1) then
+		str = f:Read()
+		f:Close()
+	end
+	f:destroy()
+	return str
+end
+
+-- chart key -> "delay" / "delay,technical", read once per game start: the
+-- site's folder first, else the downloaded copy
 local function loadFile()
 	if BMSSkillsetFile then
 		return BMSSkillsetFile
 	end
-	local out = {}
-	local f = RageFileUtil.CreateRageFile()
-	if f:Open(SK_FILE, 1) then
-		local str = f:Read() or ""
-		f:Close()
-		-- made by another calc version: the game's own calc labels the charts
-		if BMSCalcFileCurrent and not BMSCalcFileCurrent(str) then
-			str = ""
-		end
-		for k, v in str:gmatch('"([^"]+)":"([%a,]*)"') do
-			out[k] = v
-		end
+	local out = parseFile(readPath(SK_FILE))
+	if not next(out) then
+		out = parseFile(readPath(SK_CACHE))
 	end
-	f:destroy()
 	BMSSkillsetFile = out
 	return out
+end
+
+-- a calcskills.json downloaded from the ranking site (the Recommend window):
+-- used when the site's own folder gave none. Returns whether it was taken.
+function BMSSkillsetFileSet(str)
+	local cur = loadFile()
+	if next(cur) and readPath(SK_FILE) then
+		return false
+	end
+	local out = parseFile(str)
+	if not next(out) then
+		return false
+	end
+	BMSSkillsetFile = out
+	-- charts looked up before (some by the game's calc) are looked up again
+	BMSSkillsetChart = {}
+	return true
+end
+
+-- the game calc's skillsets of a chart from Save/BMSCache/gamecalc.txt
+-- (Scripts/BMSCalcCache.lua), nil when not worked out (yet)
+local function cachedSkills(ck)
+	local g = BMSGameCalcGet and BMSGameCalcGet(ck)
+	if g and g[3] and g[3] ~= "" then
+		return g[3]
+	end
+	return nil
+end
+
+-- the main skillsets of a chart from calcskills.json, the game's calc cache
+-- or an earlier lookup only, never running the calc: quick enough for every
+-- chart of the tables (the Recommend window). nil when unknown.
+function BMSChartSkillsetsKnown(ck)
+	local c = BMSSkillsetChart[ck]
+	if c then
+		return c
+	end
+	local v = loadFile()[ck] or cachedSkills(ck)
+	if not v then
+		return nil
+	end
+	local list = {}
+	for k in v:gmatch("[^,]+") do
+		list[#list + 1] = k
+	end
+	BMSSkillsetChart[ck] = #list > 0 and list or false
+	return BMSSkillsetChart[ck] or nil
 end
 
 -- chart key -> {"delay", "technical"} (false: the calc has no skillset for it),
@@ -55,7 +119,7 @@ function BMSChartSkillsets(ck, steps)
 		return c or nil
 	end
 	local list = {}
-	local v = loadFile()[ck]
+	local v = loadFile()[ck] or cachedSkills(ck)
 	if v then
 		for k in v:gmatch("[^,]+") do
 			list[#list + 1] = k

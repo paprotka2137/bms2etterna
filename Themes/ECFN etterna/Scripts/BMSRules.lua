@@ -1,4 +1,29 @@
--- 7k plays by BMS rules (gauge and clear lamps) and has no MSD for now
+-- 7k (and DP: 14K, 10K) plays by BMS rules (gauge and clear lamps) and has
+-- no MSD for now
+function isBMSStyle(style)
+	if style == nil then
+		return false
+	end
+	if style.IsBMS then
+		return style:IsBMS()
+	end
+	return style:ColumnsPerPlayer() == 7
+end
+
+-- charts played by BMS rules: 7k and DP (14K, 10K)
+local bmsStepsTypes = {
+	StepsType_Kb7_Single = true,
+	StepsType_Kb7_Double14 = true,
+	StepsType_Kb7_Double10 = true,
+}
+function isBMSStepsType(stt)
+	return bmsStepsTypes[stt] == true
+end
+
+function isBMSDoubleStyle(style)
+	return style ~= nil and style.IsBMSDouble ~= nil and style:IsBMSDouble()
+end
+
 function hideMSD()
 	local style = GAMESTATE:GetCurrentStyle()
 	if style == nil then
@@ -6,7 +31,7 @@ function hideMSD()
 		local game = GAMESTATE:GetCurrentGame()
 		return game ~= nil and game:GetName() == "kb7"
 	end
-	return style:ColumnsPerPlayer() == 7
+	return isBMSStyle(style)
 end
 
 -- judge rank and gauge, in the order they are picked from song select
@@ -743,7 +768,7 @@ function isBMSScore(score)
 	local ck = score:GetChartKey()
 	if bmsChartCache[ck] == nil then
 		local steps = SONGMAN:GetStepsByChartKey(ck)
-		bmsChartCache[ck] = steps ~= nil and steps:GetStepsType() == "StepsType_Kb7_Single"
+		bmsChartCache[ck] = steps ~= nil and isBMSStepsType(steps:GetStepsType())
 	end
 	return bmsChartCache[ck]
 end

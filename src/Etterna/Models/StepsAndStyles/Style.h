@@ -96,6 +96,19 @@ class Style
 						  float& fMixXOut,
 						  float& fMaxXOut) const;
 	[[nodiscard]] auto GetWidth(PlayerNumber pn) const -> float;
+	// res extensa: the BMS rules (LR2 judging, gauges, lane options) apply
+	// to 7K and to the DP styles, 14K and 10K
+	[[nodiscard]] auto IsBMS() const -> bool
+	{
+		return m_StepsType == StepsType_kb7_single ||
+			   m_StepsType == StepsType_kb7_double14 ||
+			   m_StepsType == StepsType_kb7_double10;
+	}
+	[[nodiscard]] auto IsBMSDouble() const -> bool
+	{
+		return m_StepsType == StepsType_kb7_double14 ||
+			   m_StepsType == StepsType_kb7_double10;
+	}
 
 	// Lua
 	void PushSelf(lua_State* L);

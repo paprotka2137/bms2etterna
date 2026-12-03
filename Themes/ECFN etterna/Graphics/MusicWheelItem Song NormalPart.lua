@@ -189,9 +189,19 @@ if hideMSD() then
         local frame = ecfnLampCache and ecfnLampCache[key]
         if frame == nil then
             frame = 0
+            -- 7k charts; a song with only DP charts (14K, 10K) shows those
+            local sp = false
             for _, st in ipairs(song:GetAllSteps()) do
                 if st:GetStepsType() == "StepsType_Kb7_Single" then
+                    sp = true
                     frame = math.max(frame, getBestBMSLampFrame(st:GetChartKey()))
+                end
+            end
+            if not sp then
+                for _, st in ipairs(song:GetAllSteps()) do
+                    if isBMSStepsType(st:GetStepsType()) then
+                        frame = math.max(frame, getBestBMSLampFrame(st:GetChartKey()))
+                    end
                 end
             end
             if ecfnLampCache then

@@ -933,6 +933,9 @@ GameState::SetCurrentStyle(const Style* style, PlayerNumber pn)
 		}
 	}
 	if (INPUTMAPPER) {
+		INPUTMAPPER->SetActiveKeyGroupForStepsType(
+		  GetCurrentStyle(pn) != nullptr ? GetCurrentStyle(pn)->m_StepsType
+								 : StepsType_Invalid);
 		if (GetCurrentStyle(pn) &&
 			GetCurrentStyle(pn)->m_StyleType == StyleType_OnePlayerTwoSides) {
 			// If the other player is joined, unjoin them because this style

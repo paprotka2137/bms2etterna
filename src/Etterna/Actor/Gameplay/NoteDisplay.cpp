@@ -1571,8 +1571,14 @@ NoteDisplay::DrawHold(const TapNote& tn,
 	const auto bReverse =
 	  m_pPlayerState->m_PlayerOptions.GetCurrent().GetReversePercentForColumn(
 		column_args.column) > 0.5f;
+	// An LN that is no longer held (let go, missed, or never hit) is drawn
+	// from its real head row, so letting go can't cut it short: the whole
+	// body stays where the chart puts it and scrolls away in one piece.
+	// Only an LN that is being held starts at the last held row.
 	const auto fStartBeat =
-	  NoteRowToBeat(std::max(tn.HoldResult.iLastHeldRow, iRow));
+	  tn.HoldResult.bActive
+		? NoteRowToBeat(std::max(tn.HoldResult.iLastHeldRow, iRow))
+		: NoteRowToBeat(iRow);
 	float fThrowAway = 0;
 
 	// HACK: If life > 0, don't set YOffset to 0 so that it doesn't jiggle

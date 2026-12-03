@@ -130,6 +130,7 @@ local defaultConfig = {
 		["9K"] = DeepCopy(defaultGameplayCoordinates),
 		["10K"] = DeepCopy(defaultGameplayCoordinates),
 		["12K"] = DeepCopy(defaultGameplayCoordinates),
+		["14K"] = DeepCopy(defaultGameplayCoordinates),
 		["16K"] = DeepCopy(defaultGameplayCoordinates)
 	},
 	GameplaySizes = {
@@ -142,9 +143,13 @@ local defaultConfig = {
 		["9K"] = DeepCopy(defaultGameplaySizes),
 		["10K"] = DeepCopy(defaultGameplaySizes),
 		["12K"] = DeepCopy(defaultGameplaySizes),
+		["14K"] = DeepCopy(defaultGameplaySizes),
 		["16K"] = DeepCopy(defaultGameplaySizes)
 	}
 }
+
+-- 14K is 14 lanes of 64px, wider than the screen at full size
+defaultConfig.GameplaySizes["14K"].NotefieldWidth = 0.85
 
 function getDefaultGameplaySize(obj)
 	return defaultGameplaySizes[obj]
@@ -184,6 +189,7 @@ playerConfig.load = function(self, slot)
 		defaultConfig.GameplaySizes["9K"] = sizes
 		defaultConfig.GameplaySizes["10K"] = sizes
 		defaultConfig.GameplaySizes["12K"] = sizes
+		defaultConfig.GameplaySizes["14K"] = sizes
 		defaultConfig.GameplaySizes["16K"] = sizes
 
 	end
@@ -197,6 +203,7 @@ playerConfig.load = function(self, slot)
 		defaultConfig.GameplayXYCoordinates["9K"] = coords
 		defaultConfig.GameplayXYCoordinates["10K"] = coords
 		defaultConfig.GameplayXYCoordinates["12K"] = coords
+		defaultConfig.GameplayXYCoordinates["14K"] = coords
 		defaultConfig.GameplayXYCoordinates["16K"] = coords
 	end
 	force_table_elements_to_match_type = tmp

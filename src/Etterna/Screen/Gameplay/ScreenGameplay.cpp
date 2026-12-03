@@ -610,7 +610,7 @@ ApplyBMSChartRank(const Steps* pSteps)
 {
 	Player::SetBMSGaugeRank(BMSJudgeRank_Invalid);
 	const auto* style = GAMESTATE->GetCurrentStyle(PLAYER_1);
-	if (style == nullptr || style->m_iColsPerPlayer != 7)
+	if (style == nullptr || !style->IsBMS())
 		return;
 
 	std::string source;
@@ -649,7 +649,7 @@ static void
 FoldBMSMirrorTurn()
 {
 	const auto* style = GAMESTATE->GetCurrentStyle(PLAYER_1);
-	if (style == nullptr || style->m_iColsPerPlayer != 7 ||
+	if (style == nullptr || !style->IsBMS() ||
 		GamePreferences::m_AutoPlay == PC_REPLAY ||
 		GAMESTATE->m_pPlayerState->m_PlayerController == PC_REPLAY ||
 		GAMESTATE->m_pPlayerState->m_PlayerController == PC_SPECTATE ||
@@ -696,7 +696,7 @@ ScreenGameplay::LoadNextSong()
 
 	// apply permamirror (not on 7k, mirror there is the BMS lane option)
 	const auto* curStyle = GAMESTATE->GetCurrentStyle(PLAYER_1);
-	const bool bms7k = curStyle != nullptr && curStyle->m_iColsPerPlayer == 7;
+	const bool bms7k = curStyle != nullptr && curStyle->IsBMS();
 	if (!bms7k && GamePreferences::m_AutoPlay != PC_REPLAY &&
 		GAMESTATE->m_pPlayerState->m_PlayerController != PC_REPLAY &&
 		GAMESTATE->m_pPlayerState->m_PlayerController != PC_SPECTATE &&

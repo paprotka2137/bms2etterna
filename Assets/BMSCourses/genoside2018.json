@@ -660,22 +660,34 @@
    "charts": [
     {
      "md5": "cfad3baadce9e02c45021963453d7c94",
-     "title": "Legend of Seeker"
+     "title": "Legend of Seeker",
+     "table_title": "Legend of Seeker [FULL]",
+     "artist": "remixed celas / obj: cieu",
+     "level": "★★5",
+     "local_title": "Legend of Seeker [FULL]"
     },
     {
      "md5": "77d23be22b2370925c573d922276bce0",
-     "title": "リジットXXパラダイス"
+     "title": "リジットXXパラダイス",
+     "table_title": "リジットXXパラダイス",
+     "artist": "o.s.gate / Ds",
+     "level": "★★5",
+     "local_title": "リジットXXパラダイス"
     },
     {
      "md5": "188a99f74ab71804f2e360dcf484545c",
-     "title": "運命論"
+     "title": "運命論",
+     "table_title": "運命論",
+     "artist": "ルゼ ☆ えみゅう。 ☆ 石王マサト ★ UnK-now/37X",
+     "level": "★★5",
+     "local_title": "運命論"
     },
     {
      "md5": "c46a81cb184f5a804c119930d6eba748",
      "title": "FREEDOM DiVE",
      "table_title": "FREEDOM DiVE [FOUR DIMENSIONS]",
      "artist": "xi / air",
-     "level": "★25",
+     "level": "★★5",
      "local_title": "FREEDOM DiVE [FOUR DIMENSIONS]"
     }
    ]

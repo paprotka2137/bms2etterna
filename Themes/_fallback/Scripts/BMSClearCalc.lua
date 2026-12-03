@@ -30,13 +30,13 @@
 -- and after an update the unranked charts' ratings on the site are sent again
 -- (BMSRanking.lua R.resendCalc)
 -- BEGIN PARAMS (written by tools/gen_calc.py from calcmodel.json, do not edit by hand)
-BMSClearCalcVersion = 51
+BMSClearCalcVersion = 53
 local C = {
 	TS = 1.5910817223687745,  -- short density memory (s)
 	TL = 3.377846606479094,  -- long density memory (s)
 	LONG_SHARE = 0.5735772497299896,  -- share of the long density in a note
 	HAND_W = 0.69560855,  -- weight of the note's hand density
-	JACK_W = 4.76,  -- weight of the jack part
+	JACK_W = 5.347860000000001,  -- weight of the jack part
 	MISS_K = 10.164575688073395,  -- miss curve steepness k
 	EPOOR_SHARE = 0.36621532594834144,  -- empty POOR share of a miss
 	JACK_GAP = 0.06279,  -- jack gap (s) at and under which a jack counts fully
@@ -51,18 +51,18 @@ local C = {
 	SHORT_LEN = 60,  -- a chart under this many s of notes counts (length / SHORT_LEN)^SHORT_EXP
 	SHORT_EXP = 0.25,
 	CHORD_GAP = 0.01635,  -- notes closer than this (s) after a row's first note are part of its chord
-	RAMP = 0,  -- every gap cutoff is a ramp over cutoff x (1 - RAMP) .. (1 + RAMP); 0: hard cutoffs
-	SWEEP_GAP = 0.026267697559995987,  -- a row closer than this to the row before is a roll / sweep row
-	SWEEP_W = 1.2519441393945308,  -- its density weight
+	RAMP = 0.1615,  -- every gap cutoff is a ramp over cutoff x (1 - RAMP) .. (1 + RAMP); 0: hard cutoffs
+	SWEEP_GAP = 0.020094788633396928,  -- a row closer than this to the row before is a roll / sweep row
+	SWEEP_W = 1.3145413463642575,  -- its density weight
 	ROLL_JACK = 0.4562624999999999,  -- its jack weight
-	DELAY_GAP = 0.04905,  -- a row closer than this after a row that came after a longer gap is a delay
-	DELAY_W = 0.64855,  -- its density weight
-	GRACE_W = 5.337149999999999,  -- a delay of up to GRACE_MAX notes after a chord, in a chordjack section
+	DELAY_GAP = 0.043777125,  -- a row closer than this after a row that came after a longer gap is a delay
+	DELAY_W = 0.7458324999999999,  -- its density weight
+	GRACE_W = 4.715372024999999,  -- a delay of up to GRACE_MAX notes after a chord, in a chordjack section
 	GRACE_MAX = 2,
 	GRACE_CJ = 0.3,  -- chordjack share for the full GRACE_W
-	BURST_W = 0.6744920000000001,  -- a row closer than DELAY_GAP while the recent average chord is BURST_AVG+
+	BURST_W = 0.7790382600000002,  -- a row closer than DELAY_GAP while the recent average chord is BURST_AVG+
 	BURST_AVG = 2.3,
-	FAST_GAP = 0.04675,  -- a very fast run: rows SWEEP_GAP..FAST_GAP apart, twice in a row
+	FAST_GAP = 0.04371125000000001,  -- a very fast run: rows SWEEP_GAP..FAST_GAP apart, twice in a row
 	FAST_W = 0.9,
 	STEADY_GAP = 0.12,  -- a steady chordstream: rows under STEADY_GAP at an even pace
 	STEADY_TOL = 0.1,
@@ -70,42 +70,45 @@ local C = {
 	STEADY_CHORD = 2,
 	STEADY_W = 0.85,
 	STAIR_GAP = 0.07,  -- a staircase: single notes stepping one column the same way
-	STAIR_W = 0.6226674999999999,
+	STAIR_W = 0.653800875,
 	MASH_GAP = 0.2,  -- a full alternation X.X. / .X.X under MASH_GAP s, up to MASH_MAX notes
 	MASH_MAX = 2,
-	MASH_W = 0.654,
+	MASH_W = 0.6867000000000001,
 	JACK_CHORD = 6,  -- chords of JACK_CHORD+ notes: jack part x chord^(JACK_EXP - 1)
 	JACK_EXP = 0.7,
 	SAME_JACK = 0.5559000000000001,  -- the same chord as the row before: jack weight
-	SAME_DENS = 0.30706249999999996,  -- and density weight
+	SAME_DENS = 0.26253843749999994,  -- and density weight
 	CJ_GAP = 0.2,  -- a chordjack: a chord of 3+ repeating 2+ columns of the row before, under CJ_GAP s
 	CJ_JACK = 0.9,  -- its jack weight
-	CJ_DENS = 0.9,  -- its density weight
+	CJ_DENS = 0.9315,  -- its density weight
 	CS_MEM = 1,  -- memory (s) of the recent chordjack share and average chord
 	CJ_RUN = 0.02088025,  -- long chordjack runs: x max(CJ_RUN_MIN, 1 - CJ_RUN x share)
 	CJ_RUN_MIN = 0.8,
 	CJ_MIXED = 0.6,  -- chordjacks under this recent share are mixed into other patterns
-	CJ_MIXED_W = 1.15,  -- they need control: weight
+	CJ_MIXED_W = 0.9832499999999998,  -- they need control: weight
 	CJ_MIXED_MAX = 4,  -- only for chords of up to this many notes
 	CJ_SLOW = 0.11511500000000001,  -- chordjacks slower than this (s): x (CJ_SLOW / gap)^CJ_SLOW_EXP
 	CJ_SLOW_EXP = 0.5,
 	CS_GAP = 0.2,  -- a dense chordstream row: a moving chord of 3+ under CS_GAP s after the row before
 	CS_AVG = 1.5967249999999997,  -- with the recent average chord over CS_AVG
-	CS_SLOPE = 0.3498012499999999,  -- counts 1 - CS_SLOPE x (average - CS_AVG)
-	CS_MIN = 0.95,  -- never less than this
+	CS_SLOPE = 0.3148211249999999,  -- counts 1 - CS_SLOPE x (average - CS_AVG)
+	CS_MIN = 1.045,  -- never less than this
 	JACK_CURVE = 2,  -- jack part goes as (JACK_GAP / gap)^JACK_CURVE
 	MINI_RATIO = 2,  -- a minijack: the column's gap before was over MINI_RATIO times longer
-	MINI_W = 0.7,
-	JACK_CAP = 0.9774999999999999,  -- a jack part over JACK_CAP x the rest of the note keeps JACK_OVER of the excess
-	JACK_OVER = 0.36586549999999995,
+	MINI_W = 0.8085000000000001,
+	JACK_CAP = 1.1290125000000002,  -- a jack part over JACK_CAP x the rest of the note keeps JACK_OVER of the excess
+	JACK_OVER = 0.40245205,
 	OH_GAP = 0.266,  -- a one-hand jack under OH_GAP s: the hand hit at most OH_FILL other notes since
 	OH_FILL = 1,
 	OH_AVG = 2.3,  -- in a chordstream (recent average chord OH_AVG+) it counts OH_CS_W, in a stream OH_ST_W
-	OH_CS_W = 1,
+	OH_CS_W = 0.95,
 	OH_ST_W = 1,
-	LUCK_SPIKE = 1.8,  -- a note over LUCK_SPIKE x the median note keeps LUCK_KEEP of the excess
-	LUCK_KEEP = 0.4973386600000001,
+	LUCK_SPIKE = 1.539,  -- a note over LUCK_SPIKE x the median note keeps LUCK_KEEP of the excess
+	LUCK_KEEP = 0.5232388140661501,
 	LUCK_FLOW = 2.8440362499999994,  -- the limit for a non-jack note
+	CYC_GAP = 0.03162,  -- a cycle: rows under CYC_GAP s repeating the row 3..8 back, each column once per turn
+	CYC_W = 0.1615,  -- its density weight
+	CYC_REPS = 1,  -- turns of the cycle for the full weight (less counts in part)
 }
 local HARD_MAP = {lo = 1, hi = 1, knots = {
 	{3.5511100997643474, 3.4626338877542753},
@@ -151,30 +154,32 @@ local HARD_MAP = {lo = 1, hi = 1, knots = {
 }}
 local SCALES = {
 	insane = {prefix = "sp", lo = 22.69064428772745, hi = 3, knots = {
-		{3.4338, 1.5},
-		{3.4688, 2.5},
-		{3.5242, 3.5},
-		{3.5566, 4.5},
-		{3.5825, 5.5},
-		{3.5944, 6.5},
-		{3.6231, 7.5},
-		{3.649, 8.5},
-		{3.6638, 9.5},
-		{3.6902, 10.5},
-		{3.7198, 11.5},
-		{3.7429, 12.5},
-		{3.7676, 13.5},
-		{3.802, 15},
-		{3.8285, 16.5},
-		{3.8559, 17.5},
-		{3.8751, 18.5},
-		{3.8962, 19.5},
-		{3.937, 20.5},
-		{3.9717, 22},
-		{4.0666, 23.5},
-		{4.0868, 24.5},
-		{4.2421, 25.5},
-		{4.4413, 27.5},
+		{3.4941, 1.5},
+		{3.5287, 2.5},
+		{3.5729, 3.5},
+		{3.6172, 4.5},
+		{3.6524, 5.5},
+		{3.6574, 6.5},
+		{3.6775, 7.5},
+		{3.7101, 8.5},
+		{3.7275, 9.5},
+		{3.7485, 10.5},
+		{3.7738, 11.5},
+		{3.8025, 12.5},
+		{3.8237, 13.5},
+		{3.8653, 14.5},
+		{3.869, 15.5},
+		{3.8882, 16.5},
+		{3.9208, 17.5},
+		{3.9383, 18.5},
+		{3.9537, 19.5},
+		{4.0036, 20.5},
+		{4.0312, 21.5},
+		{4.0429, 22.5},
+		{4.1259, 23.5},
+		{4.1479, 24.5},
+		{4.3032, 25.5},
+		{4.5024, 27.5},
 	}},
 	satellite = {prefix = "sl", lo = 9.4109, hi = 28.4352, knots = {
 		{3.3019, 0.5},
@@ -268,10 +273,96 @@ local function apply(w, s) return 1 + (w - 1) * s end
 -- and awkward delays, see the labels in noteDifficulty)
 local LABELS = {"stream", "chordstream", "technical", "chordjack", "chord", "delay", "trill"}
 
+-- technical on top of the note labels (labels only, not the rating), the same
+-- as tech_labels in the site's tools/clearcalc.c:
+--  * a stream / delay note whose rhythm is complex: around its row (TECH_HALF
+--    gaps each way, a delay row counted with the row it is offset from)
+--    TECH_ODD+ of the neighbouring gap pairs are at an odd ratio (not 1, 2 or 4
+--    within 6%, e.g. 4:3 or 3:2: polyrhythms, mixed triplets) and the gaps come
+--    in TECH_LENS+ different lengths (8% apart);
+--  * a note in a spike second (1.4x the notes of a busy second, 8+ notes, the
+--    debug view's SPIKES), unless it is a chordjack or chord note
+local TECH_HALF, TECH_ODD, TECH_LENS, TECH_DELAY = 6, .35, 4, .045
+local TECH_SIMPLE = {log(1), log(2), log(4), log(.5), log(.25)}
+local function techLabels(t, lab)
+	local n = #t
+	if n < 2 then return end
+	local mid, mt, M, prevRow = {}, {}, 0, 0
+	for k = 1, n do
+		if k == 1 or t[k] ~= t[k - 1] then
+			if k == 1 or t[k] - prevRow >= TECH_DELAY then
+				M = M + 1
+				mt[M] = t[k]
+			end
+			prevRow = t[k]
+		end
+		mid[k] = M
+	end
+	if M > 4 then
+		local NG, NR = M - 1, M - 2
+		local lg, ok, odd, cx = {}, {}, {}, {}
+		for j = 1, NG do lg[j] = log(max(mt[j + 1] - mt[j], 1e-3)) end
+		for j = 1, NR do
+			local g0, g1 = mt[j + 1] - mt[j], mt[j + 2] - mt[j + 1]
+			ok[j] = g1 < .5 and g0 < .5
+			local r, best = log(g1 / g0), 1e9
+			for s = 1, 5 do best = min(best, math.abs(r - TECH_SIMPLE[s])) end
+			odd[j] = ok[j] and best > .06
+		end
+		for m = 1, M do
+			-- 0-based m0 = m - 1: pairs [a, b), gaps [a, gb)
+			local m0 = m - 1
+			local a, b = max(0, m0 - TECH_HALF), min(NR, m0 + TECH_HALF)
+			local nok, nodd = 0, 0
+			for j = a + 1, b do
+				if ok[j] then nok = nok + 1 end
+				if odd[j] then nodd = nodd + 1 end
+			end
+			if nok >= 4 then
+				local w = {}
+				for j = a + 1, min(NG, m0 + TECH_HALF) do w[#w + 1] = lg[j] end
+				table.sort(w)
+				local lens = 1
+				for j = 2, #w do if w[j] - w[j - 1] > .08 then lens = lens + 1 end end
+				cx[m] = nodd / nok >= TECH_ODD and lens >= TECH_LENS
+			end
+		end
+		for k = 1, n do
+			if (lab[k] == 1 or lab[k] == 6) and cx[mid[k]] then lab[k] = 3 end
+		end
+	end
+	-- spikes
+	local secs, S = {}, floor(t[n] - t[1]) + 1
+	for s = 1, S do secs[s] = 0 end
+	for k = 1, n do
+		local s = floor(t[k] - t[1]) + 1
+		secs[s] = secs[s] + 1
+	end
+	local srt = {}
+	for s = 1, S do if secs[s] > 0 then srt[#srt + 1] = secs[s] end end
+	table.sort(srt)
+	local med = srt[max(1, floor(#srt * .75))] or 0
+	for k = 1, n do
+		local v = secs[floor(t[k] - t[1]) + 1]
+		if med > 0 and v >= med * 1.4 and v >= 8 and lab[k] ~= 4 and lab[k] ~= 5 then lab[k] = 3 end
+	end
+end
+
 -- ln difficulty of every note, t (seconds) and col (0..6) sorted by time,
 -- and every note's pattern label (an index into LABELS). With parts, also
 -- each note's density, hand, jack and chord parts.
 -- The same steps as note_diff in the site's tools/clearcalc.c.
+-- longest cycle the cycle rule looks for (rows), and a & b of two column masks (0..127)
+local CYC_MAXP = 8
+local function band(a, b)
+	local r, bit = 0, 1
+	for _ = 0, 6 do
+		if a % 2 >= 1 and b % 2 >= 1 then r = r + bit end
+		a, b, bit = math.floor(a / 2), math.floor(b / 2), bit * 2
+	end
+	return r
+end
+
 local function noteDifficulty(t, col, parts)
 	local n = #t
 	local ts, tl = C.TS, C.TL
@@ -280,6 +371,10 @@ local function noteDifficulty(t, col, parts)
 	for c = 0, 6 do lastCol[c], lastGap[c], dirty[c] = -1e9, 1e9, 9 end
 	local prevMask, prevMask2, prevChord, prevI = -1, -2, 0, 1
 	local prevCols = {}
+	-- the last CYC_MAXP row masks (hist[1] the row before) and, per period p, how many rows in a
+	-- row have repeated the row p back
+	local hist, crun = {}, {}
+	for p = 0, CYC_MAXP do hist[p], crun[p] = -1, 0 end
 	local steady, stairCol, stairDir = 0, -9, 0
 	local prevDt, cavg, cjf = 1e9, 0, 0
 	local d, lab, rjNote = {}, {}, {}
@@ -313,6 +408,26 @@ local function noteDifficulty(t, col, parts)
 		local wBurst = under(dt, C.DELAY_GAP) * (1 - under(cavg, C.BURST_AVG))
 		local wFast = (1 - wSweep) * under(dt, C.FAST_GAP) * under(prevDt, C.FAST_GAP)
 		local wCj = (chord >= 3 and ov >= 2) and under(dt, C.CJ_GAP) or 0
+		-- a cycle: the rows repeat the row p back (p 3..CYC_MAXP) and the p rows of one turn are
+		-- all different columns (each column once per turn, 1:1), single notes or 2-chords; it is
+		-- rolled through like a trill, fully once the run is CYC_REPS turns long
+		local wCyc = 0
+		for p = CYC_MAXP, 1, -1 do hist[p] = p > 1 and hist[p - 1] or prevMask end
+		for p = 3, CYC_MAXP do
+			crun[p] = (hist[p] >= 0 and mask == hist[p]) and crun[p] + 1 or 0
+			if crun[p] > 0 and chord <= 2 then
+				local u, ok = mask, true
+				for q = 1, p - 1 do
+					if hist[q] < 0 or band(u, hist[q]) ~= 0 then ok = false break end
+					u = u + hist[q]
+				end
+				if ok then
+					local s = math.min(1, crun[p] / (p * C.CYC_REPS))
+					if s > wCyc then wCyc = s end
+				end
+			end
+		end
+		wCyc = wCyc * under(dt, C.CYC_GAP)
 		local wMash = (prevMask2 >= 0 and mask == prevMask2 and ov == 0 and chord <= C.MASH_MAX) and under(dt, C.MASH_GAP) or 0
 		if dt < C.STEADY_GAP * (1 + C.RAMP) and math.abs(dt - prevDt) <= C.STEADY_TOL * dt then steady = steady + 1 else steady = 0 end
 		local wSteady = (steady >= C.STEADY_RUN and chord >= C.STEADY_CHORD) and under(dt, C.STEADY_GAP) or 0
@@ -348,7 +463,7 @@ local function noteDifficulty(t, col, parts)
 		local sBurst, sDelay, sSweep = wBurst, wDelay * (1 - wBurst), wSweep * (1 - wDelay) * (1 - wBurst)
 		local rf = apply(C.SWEEP_W, sSweep) * apply(delayW, sDelay) * apply(C.BURST_W, sBurst)
 			* apply(C.FAST_W, wFast) * apply(C.STEADY_W, wSteady) * apply(C.STAIR_W, wStair)
-			* (same and C.SAME_DENS or 1) * apply(C.CJ_DENS * cjm, wCj) * csw * apply(C.MASH_W, wMash)
+			* (same and C.SAME_DENS or 1) * apply(C.CJ_DENS * cjm, wCj) * csw * apply(C.MASH_W, wMash) * apply(C.CYC_W, wCyc)
 		local a = C.CHORD_EXP
 		local rw = chord ^ a * rf
 		ds, dl = ds + rw, dl + rw
@@ -450,6 +565,7 @@ local function noteDifficulty(t, col, parts)
 		for k = 1, n do d[k] = d[k] * f end
 	end
 	for k = 1, n do d[k] = log(d[k]) end
+	techLabels(t, lab)
 	return d, lab
 end
 
