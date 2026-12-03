@@ -1,0 +1,5 @@
+-- Empty on purpose. The clear calc moved to Themes/_fallback/Scripts/BMSClearCalc.lua
+-- in 0.2.0, but installs from before that still had their own copy here. A theme
+-- script runs after _fallback's, so that old copy replaced the new calc in game
+-- (old ratings after updating). Updates and the installer write this empty file
+-- over it. Don't put the calc back here.
