@@ -173,6 +173,7 @@ function LoadNSkinPreview(Noteskin, Button, Element, UseInputCallback)
 		end
 		return t
 	else
-		return NOTESKIN:LoadActorForNoteSkin(Button, Element, NOTESKIN:DoesNoteSkinExist(Noteskin) and Noteskin or "default")
+		return NOTESKIN:LoadActorForNoteSkin(Button, Element, NOTESKIN:DoesNoteSkinExist(Noteskin) and Noteskin
+			or (NOTESKIN:DoesNoteSkinExist("default") and "default" or THEME:GetMetric("Common", "DefaultNoteSkinName")))
 	end
 end

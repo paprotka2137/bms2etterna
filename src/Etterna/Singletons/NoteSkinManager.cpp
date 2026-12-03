@@ -280,7 +280,9 @@ NoteSkinManager::GetDefaultNoteSkinName()
 	if (!NoteSkinNameInList(name, all_names)) {
 		name = "default";
 		if (!NoteSkinNameInList(name, all_names)) {
-			name = all_names[1];
+			// the first one: with a single noteskin (res extensa ships only its
+			// own for 7K) [1] was past the end
+			name = all_names[0];
 		}
 	}
 	return name;

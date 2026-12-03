@@ -116,7 +116,15 @@ install(DIRECTORY BackgroundEffects         COMPONENT Etterna DESTINATION "${ASS
 install(DIRECTORY BackgroundTransitions     COMPONENT Etterna DESTINATION "${ASSET_DIR}")
 install(DIRECTORY BGAnimations              COMPONENT Etterna DESTINATION "${ASSET_DIR}")
 install(DIRECTORY Data                      COMPONENT Etterna DESTINATION "${ASSET_DIR}")
-install(DIRECTORY NoteSkins                 COMPONENT Etterna DESTINATION "${ASSET_DIR}")
+# noteskins: only the Res Extensa one for 7K (the others are addons on the site), plus
+# common (the shared fallback every noteskin ends on) and each other game's base
+# "default" skin, so switching the game mode still finds a noteskin
+install(FILES NoteSkins/instructions.txt   COMPONENT Etterna DESTINATION "${ASSET_DIR}/NoteSkins")
+foreach(nskin common/common kb7/res-extensa dance/default pump/default beat/default popn/default)
+    get_filename_component(nskin_game "${nskin}" DIRECTORY)
+    install(DIRECTORY "NoteSkins/${nskin}"  COMPONENT Etterna DESTINATION "${ASSET_DIR}/NoteSkins/${nskin_game}"
+                                            PATTERN "*.przed-*" EXCLUDE PATTERN "*.bak*" EXCLUDE)
+endforeach()
 install(DIRECTORY Scripts                   COMPONENT Etterna DESTINATION "${ASSET_DIR}")
 # only the Res Extensa theme ships (plus _fallback, which it builds on); ECFN and
 # the other themes are addons on the site
