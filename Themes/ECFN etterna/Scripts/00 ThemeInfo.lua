@@ -2,7 +2,7 @@
 
 themeInfo = {
 	Name = "res extensa",
-	Version = "0.2.2",
+	Version = "0.2.3",
 	Date = "20260826"
 }
 

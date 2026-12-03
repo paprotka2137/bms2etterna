@@ -126,8 +126,8 @@ foreach(nskin common/common kb7/res-extensa dance/default pump/default beat/defa
                                             PATTERN "*.przed-*" EXCLUDE PATTERN "*.bak*" EXCLUDE)
 endforeach()
 install(DIRECTORY Scripts                   COMPONENT Etterna DESTINATION "${ASSET_DIR}")
-# only the Res Extensa theme ships (plus _fallback, which it builds on); ECFN and
-# the other themes are addons on the site
-install(DIRECTORY "Themes/_fallback" "Themes/Res Extensa"
+# the Res Extensa and ECFN etterna themes ship (plus _fallback, which both build
+# on); other themes are addons on the site
+install(DIRECTORY "Themes/_fallback" "Themes/Res Extensa" "Themes/ECFN etterna"
                                             COMPONENT Etterna DESTINATION "${ASSET_DIR}/Themes"
                                             PATTERN "*.przed-*" EXCLUDE PATTERN "*.bak*" EXCLUDE)

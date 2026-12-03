@@ -632,9 +632,12 @@ jobs:
       - name: Pack the files update
         run: |
           files="res-extensa-files-${{ steps.ver.outputs.version }}.zip"
-          # only Res Extensa (and _fallback): ECFN and other themes are addons on the site
+          # Themes/Res Extensa/addon.json and NoteSkins/kb7/res-extensa/addon.json: the version
+          # the Updates & Addons screen compares with the "addons" release
+          python3 tools/addons/addons.py stamp
+          # themes: Res Extensa and ECFN etterna (and _fallback); other themes are addons on the site
           # noteskins: Res Extensa's, common and the other games' base skins (as the installer)
-          zip -qr -X "$files" "Themes/_fallback" "Themes/Res Extensa" NoteSkins/instructions.txt \
+          zip -qr -X "$files" "Themes/_fallback" "Themes/Res Extensa" "Themes/ECFN etterna" NoteSkins/instructions.txt \
             NoteSkins/common/common NoteSkins/kb7/res-extensa NoteSkins/dance/default NoteSkins/pump/default \
             NoteSkins/beat/default NoteSkins/popn/default Data Assets Scripts \
             tools/update_bms_tables.py tools/update_bms_tables.bat \
