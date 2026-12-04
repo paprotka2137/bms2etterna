@@ -92,4 +92,23 @@ ret.Blank = {
 	["Roll Tail Inactive"] = true
 }
 
+-- res extensa DP: the scratch lanes (button "scratch") are drawn like Key2,
+-- in every table of this skin that has no entry of its own for them
+do
+	local seen = {}
+	local function addScratch(tbl)
+		if type(tbl) ~= "table" or seen[tbl] then
+			return
+		end
+		seen[tbl] = true
+		if tbl.Key2 ~= nil and tbl.scratch == nil then
+			tbl.scratch = tbl.Key2
+		end
+		for _, v in pairs(tbl) do
+			addScratch(v)
+		end
+	end
+	addScratch(ret)
+end
+
 return ret

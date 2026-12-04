@@ -16,6 +16,9 @@
 #include <SQLiteCpp/SQLiteCpp.h>
 #include <SQLiteCpp/Column.h>
 #include "sqlite3.h"
+#include "Etterna/Models/BMS/BMSClearCalc.h"
+#include "Etterna/Actor/Gameplay/LifeMeterBar.h"
+#include <mutex>
 
 #include <algorithm>
 #include <atomic>
@@ -44,6 +47,64 @@
  */
 const std::string CACHE_DB = SpecialFiles::CACHE_DIR + "cache.db";
 const unsigned int CACHE_DB_VERSION = 248;
+
+// The BMS clear calc's numbers (steps.BMSCLEAR, see BMSClearCalc.h). Charts
+// loaded from the cache with numbers of another calc version are worked out
+// again from their cached notes while the cache loads; the new numbers are
+// written back once loading is done (FlushBMSClear), not while the songs
+// table is being read.
+namespace {
+std::mutex bmsTotalMutex; // LifeMeterBar's TOTAL lookup keeps caches
+std::mutex bmsPendingMutex;
+std::vector<std::pair<int64_t, std::string>> bmsPending;
+
+auto
+BMSTotalOf(Steps* steps) -> float
+{
+	std::lock_guard<std::mutex> lk(bmsTotalMutex);
+	std::string source;
+	return LifeMeterBar::GetBMSTotal(steps->m_pSong, steps, source);
+}
+
+auto
+IsBMSClearSteps(const Steps* steps) -> bool
+{
+	return steps->m_StepsType == StepsType_kb7_single;
+}
+} // namespace
+
+void
+SongCacheIndex::FlushBMSClear() const
+{
+	std::vector<std::pair<int64_t, std::string>> todo;
+	{
+		std::lock_guard<std::mutex> lk(bmsPendingMutex);
+		todo.swap(bmsPending);
+	}
+	if (todo.empty() || db == nullptr)
+		return;
+	try {
+		db->exec("SAVEPOINT bmsclear");
+		SQLite::Statement up(*db, "UPDATE steps SET BMSCLEAR=? WHERE id=?");
+		for (const auto& t : todo) {
+			up.bind(1, t.second);
+			up.bind(2, t.first);
+			up.exec();
+			up.reset();
+		}
+		db->exec("RELEASE bmsclear");
+		Locator::getLogger()->info("BMS clear calc: saved {} charts to the cache",
+								   todo.size());
+	} catch (std::exception& e) {
+		Locator::getLogger()->warn("BMS clear calc: saving to the cache failed: {}",
+								   e.what());
+		try {
+			db->exec("ROLLBACK TO bmsclear");
+			db->exec("RELEASE bmsclear");
+		} catch (std::exception&) {
+		}
+	}
+}
 
 SongCacheIndex* SONGINDEX; // global and accessible from anywhere in our program
 
@@ -278,7 +339,7 @@ SongCacheIndex::InsertSteps(Steps* pSteps, int64_t songID) const
 								  "?, ?, ?, ?, ?, "
 								  "?, ?, ?, "
 								  "?, ?, ?, "
-								  "?, ?, ?, ?, ?, ?, ?, ?)");
+								  "?, ?, ?, ?, ?, ?, ?, ?, ?)");
 	std::vector<std::string> lines;
 	auto stepsIndex = 1;
 	insertSteps.bind(stepsIndex++, pSteps->GetChartName());
@@ -343,6 +404,12 @@ SongCacheIndex::InsertSteps(Steps* pSteps, int64_t songID) const
 					 serializednd.data(),
 					 static_cast<int>(serializednd.size() * sizeof(NoteInfo)));
 	insertSteps.bind(stepsIndex++, static_cast<int64_t>(songID));
+	// the BMS clear calc, from the same notes the cache keeps
+	if (IsBMSClearSteps(pSteps) &&
+		pSteps->bmsClear.version != BMSClearCalc::Version())
+		pSteps->bmsClear =
+		  BMSClearCalc::Compute(serializednd, BMSTotalOf(pSteps));
+	insertSteps.bind(stepsIndex++, BMSClearCalc::ToString(pSteps->bmsClear));
 	try {
 		insertSteps.exec();
 	} catch (std::exception& e) {
@@ -646,6 +713,7 @@ SongCacheIndex::CreateDBTables() const
 		  "TIMINGDATAID INTEGER, DISPLAYBPMMIN FLOAT, DISPLAYBPMMAX FLOAT, "
 		  "FIRSTSECOND FLOAT, LASTSECOND FLOAT, "
 		  "STEPFILENAME TEXT, SERIALIZEDNOTEDATA BLOB, SONGID INTEGER, "
+		  "BMSCLEAR TEXT, "
 		  "CONSTRAINT fk_songid FOREIGN KEY (SONGID) REFERENCES songs(ID), "
 		  "CONSTRAINT fk_timingdataid FOREIGN KEY (TIMINGDATAID) REFERENCES "
 		  "timingdatas(ID), "
@@ -691,6 +759,15 @@ SongCacheIndex::OpenDB()
 		}
 		const unsigned int cacheVersion = qDBInfo.getColumn(1);
 		if (cacheVersion == CACHE_DB_VERSION) {
+			// caches from before the BMS clear calc was built in: add its
+			// column (empty, so every 7k chart gets worked out once)
+			auto hasBMSClear = false;
+			SQLite::Statement cols(*db, "PRAGMA table_info(steps)");
+			while (cols.executeStep())
+				if (std::string(cols.getColumn(1).getText()) == "BMSCLEAR")
+					hasBMSClear = true;
+			if (!hasBMSClear)
+				db->exec("ALTER TABLE steps ADD COLUMN BMSCLEAR TEXT");
 			FinishTransaction();
 			return true;
 		}
@@ -754,6 +831,7 @@ SongCacheIndex::LoadHyperCache(LoadingWindow* ld,
 				ld->SetText("Loading Cache\n" + lastDir);
 			}
 		}
+		FlushBMSClear();
 
 	} catch (std::exception& e) {
 		Locator::getLogger()->warn("Error reading cache. last dir: {} . Error: {}",
@@ -885,6 +963,7 @@ SongCacheIndex::LoadCache(
 	for (auto& thread : threadpool)
 		thread.join();
 	cache = join(cacheParts);
+	FlushBMSClear();
 	Locator::getLogger()->info("Finished LoadCache");
 }
 void
@@ -1167,7 +1246,7 @@ SongCacheIndex::SongFromStatement(Song* song, SQLite::Statement& query) const
 			auto stepsIndex = 0;
 
 			pNewNotes = song->CreateSteps();
-			qSteps.getColumn(stepsIndex++);// stepsID
+			const int64_t stepsID = qSteps.getColumn(stepsIndex++).getInt64();
 			std::string chartName =
 			  static_cast<const char*>(qSteps.getColumn(stepsIndex++));
 			pNewNotes->SetChartName(chartName);
@@ -1330,6 +1409,21 @@ SongCacheIndex::SongFromStatement(Song* song, SQLite::Statement& query) const
 				  serialized_notedata_data,
 				  static_cast<const NoteInfo*>(serialized_notedata_data +
 											   serialized_notedata_size));
+			if (IsBMSClearSteps(pNewNotes)) {
+				const auto bc = qSteps.getColumn("BMSCLEAR");
+				if (!bc.isNull())
+					pNewNotes->bmsClear =
+					  BMSClearCalc::FromString(bc.getString());
+				if (pNewNotes->bmsClear.version != BMSClearCalc::Version()) {
+					pNewNotes->bmsClear = BMSClearCalc::Compute(
+					  pNewNotes->serializenotedatacache, BMSTotalOf(pNewNotes));
+					if (pNewNotes->bmsClear.version != 0) {
+						std::lock_guard<std::mutex> lk(bmsPendingMutex);
+						bmsPending.emplace_back(
+						  stepsID, BMSClearCalc::ToString(pNewNotes->bmsClear));
+					}
+				}
+			}
 			song->AddSteps(pNewNotes);
 		}
 

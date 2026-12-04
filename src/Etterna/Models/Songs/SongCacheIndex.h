@@ -36,6 +36,8 @@ class SongCacheIndex
 	  LoadingWindow* ld,
 	  std::vector<std::pair<std::pair<std::string, unsigned int>, Song*>*>&
 		cache) const;
+	// writes the BMS clear calc numbers worked out while the cache loaded
+	void FlushBMSClear() const;
 	void DeleteSongFromDBByCondition(const std::string& condition) const;
 	void DeleteSongFromDB(Song* songPtr) const;
 	void DeleteSongFromDBByDir(const std::string& dir) const;

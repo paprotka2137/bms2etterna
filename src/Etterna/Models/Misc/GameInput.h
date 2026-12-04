@@ -51,6 +51,8 @@ enum GameButton
 	GAME_BUTTON_CUSTOM_17,
 	GAME_BUTTON_CUSTOM_18,
 	GAME_BUTTON_CUSTOM_19,
+	GAME_BUTTON_CUSTOM_20,
+	GAME_BUTTON_CUSTOM_21,
 
 	NUM_GameButton,
 	GameButton_Invalid
@@ -101,8 +103,9 @@ StringToGameButton(const InputScheme* pInputs, const std::string& s)
 #define KB7_BUTTON_KEY5 GAME_BUTTON_CUSTOM_05
 #define KB7_BUTTON_KEY6 GAME_BUTTON_CUSTOM_06
 #define KB7_BUTTON_KEY7 GAME_BUTTON_CUSTOM_07
-// res extensa DP: 14K uses DPKey1-7 on both controllers (controller 1 is
-// the 1P side, controller 2 the 2P side), 10K uses TenKey1-5 the same way, so
+// res extensa DP (keys plus a scratch lane per side): 14K uses DPKey1-7 and
+// DPScratch on both controllers (controller 1 is the 1P side, controller 2
+// the 2P side), 10K uses TenKey1-5 and TenScratch the same way, so
 // each mode keeps its own bindings apart from the 7K Key1-7
 #define KB7_BUTTON_DPKEY1 GAME_BUTTON_CUSTOM_08
 #define KB7_BUTTON_DPKEY2 GAME_BUTTON_CUSTOM_09
@@ -116,6 +119,8 @@ StringToGameButton(const InputScheme* pInputs, const std::string& s)
 #define KB7_BUTTON_TENKEY3 GAME_BUTTON_CUSTOM_17
 #define KB7_BUTTON_TENKEY4 GAME_BUTTON_CUSTOM_18
 #define KB7_BUTTON_TENKEY5 GAME_BUTTON_CUSTOM_19
+#define KB7_BUTTON_DPSCRATCH GAME_BUTTON_CUSTOM_20
+#define KB7_BUTTON_TENSCRATCH GAME_BUTTON_CUSTOM_21
 #define NUM_KB7_BUTTONS NUM_GameButton
 // ez2(dancer)
 #define EZ2_BUTTON_FOOTUPLEFT GAME_BUTTON_CUSTOM_01

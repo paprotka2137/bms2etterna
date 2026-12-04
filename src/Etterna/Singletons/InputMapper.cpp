@@ -27,8 +27,8 @@ namespace {
 // This is repopulated every time m_PItoDI changes by calling
 // UpdateTempDItoPI().
 //
-// res extensa DP: in the kb7 scheme the 14K buttons (DPKey1-7) and the 10K
-// buttons (TenKey1-5) are separate key groups. A key can be bound once in each
+// res extensa DP: in the kb7 scheme the 14K buttons (DPKey1-7, DPScratch) and
+// the 10K buttons (TenKey1-5, TenScratch) are separate key groups. A key can be bound once in each
 // group, so S can be 7K Key1 and also 14K DPKey2. Lookups try the group of the
 // current style first and then group 0 (the 7K keys and the menu buttons).
 constexpr int NUM_KEY_GROUPS = 3;
@@ -41,9 +41,11 @@ KeyGroupOf(GameButton gb)
 {
 	if (!g_bKB7KeyGroups)
 		return 0;
-	if (gb >= KB7_BUTTON_DPKEY1 && gb <= KB7_BUTTON_DPKEY7)
+	if ((gb >= KB7_BUTTON_DPKEY1 && gb <= KB7_BUTTON_DPKEY7) ||
+		gb == KB7_BUTTON_DPSCRATCH)
 		return 1;
-	if (gb >= KB7_BUTTON_TENKEY1 && gb <= KB7_BUTTON_TENKEY5)
+	if ((gb >= KB7_BUTTON_TENKEY1 && gb <= KB7_BUTTON_TENKEY5) ||
+		gb == KB7_BUTTON_TENSCRATCH)
 		return 2;
 	return 0;
 }

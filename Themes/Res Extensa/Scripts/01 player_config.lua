@@ -148,8 +148,9 @@ local defaultConfig = {
 	}
 }
 
--- 14K is 14 lanes of 64px, wider than the screen at full size
-defaultConfig.GameplaySizes["14K"].NotefieldWidth = 0.85
+-- DP 14K is 16 lanes of 64px (scratch on each side), wider than the screen
+-- at full size
+defaultConfig.GameplaySizes["16K"].NotefieldWidth = 0.75
 
 function getDefaultGameplaySize(obj)
 	return defaultGameplaySizes[obj]

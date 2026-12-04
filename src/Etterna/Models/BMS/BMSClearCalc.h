@@ -1,0 +1,30 @@
+#pragma once
+// The BMS clear calc (Themes/_fallback/Scripts/BMSClearCalc.lua), in C, run on every 7k chart
+// while songs load, the way Etterna works out MSD. The numbers are kept in the song cache
+// (steps.BMSCLEAR) with the calc version that made them; a cache from another version is
+// worked out again from the cached notes the next time the game starts, without reloading
+// the song files. The themes read them with Steps:GetBMSClearCache().
+
+#include <string>
+#include <vector>
+
+struct NoteInfo;
+
+struct BMSClearResult
+{
+	int version = 0;	// calc version that made these numbers, 0: none
+	bool rated = false; // false: too few notes to rate
+	float skill[3] = { 0.F, 0.F, 0.F }; // (ln) skill EASY, GROOVE, HARD need
+	// per pattern label (the Lua's LABELS order): the sum of exp(2 * ln
+	// difficulty) of the notes with that label, for the main skillsets
+	float labelW[7] = { 0.F, 0.F, 0.F, 0.F, 0.F, 0.F, 0.F };
+};
+
+namespace BMSClearCalc {
+auto Version() -> int;
+// rows: serialized notes (bit c set: a tap or long note head in column c);
+// total: the chart's TOTAL (<= 0 for the LR2 default)
+auto Compute(const std::vector<NoteInfo>& rows, float total) -> BMSClearResult;
+auto ToString(const BMSClearResult& r) -> std::string;
+auto FromString(const std::string& s) -> BMSClearResult;
+} // namespace BMSClearCalc

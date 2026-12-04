@@ -9,7 +9,8 @@
 -- how big its chord is. A chord of n notes counts as n^CHORD_EXP notes in the
 -- densities, since it is hit at once. Pattern rules (rolls, delays, bursts,
 -- fast runs, steady chordstreams, staircases, chordjacks, mashable trills,
--- one-hand jacks) each multiply a row's weight; every gap cutoff is a ramp
+-- one-hand jacks, big chord / small row alternations, one-hand block jacks)
+-- each multiply a row's weight; every gap cutoff is a ramp
 -- (RAMP), so a chart a hair over a cutoff is rated like one a hair under it.
 -- A player of skill S misses a note of difficulty d with chance
 -- 1 / (1 + (S / d)^MISS_K). The expected gauge is run through the chart with
@@ -30,21 +31,21 @@
 -- and after an update the unranked charts' ratings on the site are sent again
 -- (BMSRanking.lua R.resendCalc)
 -- BEGIN PARAMS (written by tools/gen_calc.py from calcmodel.json, do not edit by hand)
-BMSClearCalcVersion = 53
+BMSClearCalcVersion = 55
 local C = {
-	TS = 1.5910817223687745,  -- short density memory (s)
-	TL = 3.377846606479094,  -- long density memory (s)
+	TS = 1.2143909607268248,  -- short density memory (s)
+	TL = 5.952919874053777,  -- long density memory (s)
 	LONG_SHARE = 0.5735772497299896,  -- share of the long density in a note
-	HAND_W = 0.69560855,  -- weight of the note's hand density
-	JACK_W = 5.347860000000001,  -- weight of the jack part
-	MISS_K = 10.164575688073395,  -- miss curve steepness k
+	HAND_W = 0.5776308273643254,  -- weight of the note's hand density
+	JACK_W = 5.989603200000001,  -- weight of the jack part
+	MISS_K = 8.944826605504588,  -- miss curve steepness k
 	EPOOR_SHARE = 0.36621532594834144,  -- empty POOR share of a miss
 	JACK_GAP = 0.06279,  -- jack gap (s) at and under which a jack counts fully
-	CHORD_W = 0.22335407337416258,  -- per extra note in a row
+	CHORD_W = 0.6104593867816617,  -- per extra note in a row
 	CHORD_EXP = 0.800108695652174,  -- a chord of n notes counts n^CHORD_EXP in the densities
 	HARD_Z = 0.5,  -- HARD stays this many standard deviations above dying
 	TARGET = 56.478260869565226,  -- where the EASY / GROOVE gauge has to end
-	SUM_W = 0.7,  -- share of the whole-chart (no cap) EASY / GROOVE skill
+	SUM_W = 0.8780800000000001,  -- share of the whole-chart (no cap) EASY / GROOVE skill
 	HARD_MISS_MAX = 0.2,  -- HARD: a note's miss chance is at most this
 	TOTAL_CAP = 0.26392499999999997,  -- TOTAL per note over this only counts TOTAL_KEEP of the excess
 	TOTAL_KEEP = 0.545,
@@ -52,63 +53,70 @@ local C = {
 	SHORT_EXP = 0.25,
 	CHORD_GAP = 0.01635,  -- notes closer than this (s) after a row's first note are part of its chord
 	RAMP = 0.1615,  -- every gap cutoff is a ramp over cutoff x (1 - RAMP) .. (1 + RAMP); 0: hard cutoffs
-	SWEEP_GAP = 0.020094788633396928,  -- a row closer than this to the row before is a roll / sweep row
-	SWEEP_W = 1.3145413463642575,  -- its density weight
+	SWEEP_GAP = 0.02250616326940456,  -- a row closer than this to the row before is a roll / sweep row
+	SWEEP_W = 0.9746342730931168,  -- its density weight
 	ROLL_JACK = 0.4562624999999999,  -- its jack weight
-	DELAY_GAP = 0.043777125,  -- a row closer than this after a row that came after a longer gap is a delay
-	DELAY_W = 0.7458324999999999,  -- its density weight
-	GRACE_W = 4.715372024999999,  -- a delay of up to GRACE_MAX notes after a chord, in a chordjack section
+	DELAY_GAP = 0.049030380000000005,  -- a row closer than this after a row that came after a longer gap is a delay
+	DELAY_W = 0.82330361344,  -- its density weight
+	GRACE_W = 4.580547090223104,  -- a delay of up to GRACE_MAX notes after a chord, in a chordjack section
 	GRACE_MAX = 2,
 	GRACE_CJ = 0.3,  -- chordjack share for the full GRACE_W
-	BURST_W = 0.7790382600000002,  -- a row closer than DELAY_GAP while the recent average chord is BURST_AVG+
+	BURST_W = 0.9772255933440004,  -- a row closer than DELAY_GAP while the recent average chord is BURST_AVG+
 	BURST_AVG = 2.3,
 	FAST_GAP = 0.04371125000000001,  -- a very fast run: rows SWEEP_GAP..FAST_GAP apart, twice in a row
 	FAST_W = 0.9,
 	STEADY_GAP = 0.12,  -- a steady chordstream: rows under STEADY_GAP at an even pace
 	STEADY_TOL = 0.1,
 	STEADY_RUN = 4,
-	STEADY_CHORD = 2,
+	STEADY_CHORD = 3,
 	STEADY_W = 0.85,
 	STAIR_GAP = 0.07,  -- a staircase: single notes stepping one column the same way
-	STAIR_W = 0.653800875,
-	MASH_GAP = 0.2,  -- a full alternation X.X. / .X.X under MASH_GAP s, up to MASH_MAX notes
+	STAIR_W = 0.6351069819494402,
+	MASH_GAP = 0.22400000000000003,  -- a full alternation X.X. / .X.X under MASH_GAP s, up to MASH_MAX notes
 	MASH_MAX = 2,
-	MASH_W = 0.6867000000000001,
-	JACK_CHORD = 6,  -- chords of JACK_CHORD+ notes: jack part x chord^(JACK_EXP - 1)
-	JACK_EXP = 0.7,
-	SAME_JACK = 0.5559000000000001,  -- the same chord as the row before: jack weight
-	SAME_DENS = 0.26253843749999994,  -- and density weight
+	MASH_W = 0.5955941376,
+	JACK_CHORD = 5,  -- chords of JACK_CHORD+ notes: jack part x chord^(JACK_EXP - 1)
+	JACK_EXP = 0.6799851520000001,
+	SAME_JACK = 0.46161735207514115,  -- the same chord as the row before: jack weight
+	SAME_DENS = 0.22579200000000002,  -- and density weight
 	CJ_GAP = 0.2,  -- a chordjack: a chord of 3+ repeating 2+ columns of the row before, under CJ_GAP s
-	CJ_JACK = 0.9,  -- its jack weight
+	CJ_JACK = 1.05,  -- its jack weight
 	CJ_DENS = 0.9315,  -- its density weight
 	CS_MEM = 1,  -- memory (s) of the recent chordjack share and average chord
-	CJ_RUN = 0.02088025,  -- long chordjack runs: x max(CJ_RUN_MIN, 1 - CJ_RUN x share)
+	CJ_RUN = 0.020283228528640004,  -- long chordjack runs: x max(CJ_RUN_MIN, 1 - CJ_RUN x share)
 	CJ_RUN_MIN = 0.8,
 	CJ_MIXED = 0.6,  -- chordjacks under this recent share are mixed into other patterns
-	CJ_MIXED_W = 0.9832499999999998,  -- they need control: weight
+	CJ_MIXED_W = 0.9688000000000001,  -- they need control: weight
 	CJ_MIXED_MAX = 4,  -- only for chords of up to this many notes
-	CJ_SLOW = 0.11511500000000001,  -- chordjacks slower than this (s): x (CJ_SLOW / gap)^CJ_SLOW_EXP
-	CJ_SLOW_EXP = 0.5,
+	CJ_SLOW = 0.16,  -- chordjacks slower than this (s): x (CJ_SLOW / gap)^CJ_SLOW_EXP
+	CJ_SLOW_EXP = 0,
 	CS_GAP = 0.2,  -- a dense chordstream row: a moving chord of 3+ under CS_GAP s after the row before
-	CS_AVG = 1.5967249999999997,  -- with the recent average chord over CS_AVG
-	CS_SLOPE = 0.3148211249999999,  -- counts 1 - CS_SLOPE x (average - CS_AVG)
-	CS_MIN = 1.045,  -- never less than this
+	CS_AVG = 1.4051179999999999,  -- with the recent average chord over CS_AVG
+	CS_SLOPE = 0.38362005344039735,  -- counts 1 - CS_SLOPE x (average - CS_AVG)
+	CS_MIN = 0.9196,  -- never less than this
 	JACK_CURVE = 2,  -- jack part goes as (JACK_GAP / gap)^JACK_CURVE
 	MINI_RATIO = 2,  -- a minijack: the column's gap before was over MINI_RATIO times longer
-	MINI_W = 0.8085000000000001,
-	JACK_CAP = 1.1290125000000002,  -- a jack part over JACK_CAP x the rest of the note keeps JACK_OVER of the excess
-	JACK_OVER = 0.40245205,
+	MINI_W = 0.6261024000000001,
+	JACK_CAP = 1.3757394316689415,  -- a jack part over JACK_CAP x the rest of the note keeps JACK_OVER of the excess
+	JACK_OVER = 0.4253387455583856,
 	OH_GAP = 0.266,  -- a one-hand jack under OH_GAP s: the hand hit at most OH_FILL other notes since
 	OH_FILL = 1,
 	OH_AVG = 2.3,  -- in a chordstream (recent average chord OH_AVG+) it counts OH_CS_W, in a stream OH_ST_W
-	OH_CS_W = 0.95,
-	OH_ST_W = 1,
-	LUCK_SPIKE = 1.539,  -- a note over LUCK_SPIKE x the median note keeps LUCK_KEEP of the excess
-	LUCK_KEEP = 0.5232388140661501,
-	LUCK_FLOW = 2.8440362499999994,  -- the limit for a non-jack note
+	OH_CS_W = 1.19168,
+	OH_ST_W = 0.9856000000000001,
+	LUCK_SPIKE = 2.423219814400001,  -- a note over LUCK_SPIKE x the median note keeps LUCK_KEEP of the excess
+	LUCK_KEEP = 0.5051318272,
+	LUCK_FLOW = 3.1394519833599994,  -- the limit for a non-jack note
 	CYC_GAP = 0.03162,  -- a cycle: rows under CYC_GAP s repeating the row 3..8 back, each column once per turn
 	CYC_W = 0.1615,  -- its density weight
 	CYC_REPS = 1,  -- turns of the cycle for the full weight (less counts in part)
+	ALT_GAP = 0.08177664,  -- an alternation: a row under ALT_GAP s whose chord size differs by ALT_DIFF+ from the row before (one of them 4+), in a chordstream
+	ALT_DIFF = 2,  -- the chord size difference
+	ALT_W = 0.8271999999999999,  -- its density weight
+	OHB_W = 0.5808,  -- a one-hand block jack: a hand plays the same 2+ notes as in the row before (the other hand moving), under OHB_GAP s: its jack part counts OHB_W (speed, not control)
+	OHB_GAP = 0.1300992,  -- its gap (s)
+	CS_EXPD = 0.015488000000000002,  -- a moving chord (not a chordjack) under CS_GAP s counts n^(CHORD_EXP - CS_EXPD): big chords in a chordstream are one hand shape
+	LUCK_JACK = 1.38,  -- the same for a jack note outside a chordjack (a minijack or a lone jack): easy to hit alone, so its spike over LUCK_JACK x the median note is cut harder
 }
 local HARD_MAP = {lo = 1, hi = 1, knots = {
 	{3.5511100997643474, 3.4626338877542753},
@@ -154,71 +162,70 @@ local HARD_MAP = {lo = 1, hi = 1, knots = {
 }}
 local SCALES = {
 	insane = {prefix = "sp", lo = 22.69064428772745, hi = 3, knots = {
-		{3.4941, 1.5},
-		{3.5287, 2.5},
-		{3.5729, 3.5},
-		{3.6172, 4.5},
-		{3.6524, 5.5},
-		{3.6574, 6.5},
-		{3.6775, 7.5},
-		{3.7101, 8.5},
-		{3.7275, 9.5},
-		{3.7485, 10.5},
-		{3.7738, 11.5},
-		{3.8025, 12.5},
-		{3.8237, 13.5},
-		{3.8653, 14.5},
-		{3.869, 15.5},
-		{3.8882, 16.5},
-		{3.9208, 17.5},
-		{3.9383, 18.5},
-		{3.9537, 19.5},
-		{4.0036, 20.5},
-		{4.0312, 21.5},
-		{4.0429, 22.5},
-		{4.1259, 23.5},
-		{4.1479, 24.5},
-		{4.3032, 25.5},
-		{4.5024, 27.5},
+		{3.5029, 1.5},
+		{3.5497, 2.5},
+		{3.593, 3.5},
+		{3.6169, 4.5},
+		{3.666, 5.5},
+		{3.6758, 6.5},
+		{3.6895, 7.5},
+		{3.7306, 8.5},
+		{3.7418, 9.5},
+		{3.7624, 10.5},
+		{3.7941, 11.5},
+		{3.8231, 12.5},
+		{3.8428, 13.5},
+		{3.8617, 14.5},
+		{3.8777, 15.5},
+		{3.9005, 16.5},
+		{3.924, 17.5},
+		{3.9473, 18.5},
+		{3.961, 19.5},
+		{4.0072, 20.5},
+		{4.0363, 22},
+		{4.1184, 23.5},
+		{4.1609, 24.5},
+		{4.3162, 25.5},
+		{4.5154, 27.5},
 	}},
-	satellite = {prefix = "sl", lo = 9.4109, hi = 28.4352, knots = {
-		{3.3019, 0.5},
-		{3.408, 1.5},
-		{3.4941, 2.5},
-		{3.5504, 3.5},
-		{3.6045, 4.5},
-		{3.6524, 5.5},
-		{3.6944, 6.5},
-		{3.7351, 7.5},
-		{3.764, 8.5},
-		{3.7961, 9.5},
-		{3.8165, 10.5},
-		{3.861, 11.5},
-		{3.8909, 12.5},
+	satellite = {prefix = "sl", lo = 9.2422, hi = 31.9364, knots = {
+		{3.3456, 0.5},
+		{3.4607, 1.5},
+		{3.5519, 2.5},
+		{3.6144, 3.5},
+		{3.6679, 4.5},
+		{3.7157, 5.5},
+		{3.756, 6.5},
+		{3.795, 7.5},
+		{3.8294, 8.5},
+		{3.8598, 9.5},
+		{3.8815, 10.5},
+		{3.9239, 11.5},
+		{3.9521, 12.5},
 	}},
-	stella = {prefix = "st", lo = 26.5218, hi = 15.8649, knots = {
-		{3.9365, 0.5},
-		{3.9664, 1.5},
-		{4.014, 2.5},
-		{4.0558, 3.5},
-		{4.1016, 4.5},
-		{4.1406, 5.5},
-		{4.1821, 6.5},
-		{4.2243, 7.5},
-		{4.2484, 8.5},
-		{4.295, 9.5},
-		{4.3365, 10.5},
-		{4.4375, 11.5},
-		{4.4908, 12.5},
+	stella = {prefix = "st", lo = 26.7701, hi = 10.5421, knots = {
+		{3.9859, 0.5},
+		{4.0171, 1.5},
+		{4.0625, 2.5},
+		{4.103, 3.5},
+		{4.1452, 4.5},
+		{4.1852, 5.5},
+		{4.2249, 6.5},
+		{4.2549, 7.5},
+		{4.286, 8.5},
+		{4.3166, 9.5},
+		{4.3797, 10.5},
+		{4.443, 11.5},
+		{4.5234, 12.5},
 	}},
-	overjoy = {prefix = "oj", lo = 23.9571, hi = 7.5667, knots = {
-		{3.9631, 1.5},
-		{3.9949, 2.5},
-		{4.0684, 3.5},
-		{4.1223, 4.5},
-		{4.1895, 5.5},
-		{4.3261, 6.5},
-		{4.4588, 7.5},
+	overjoy = {prefix = "oj", lo = 30.0495, hi = 6.3399, knots = {
+		{4.0109, 1.5},
+		{4.0412, 2.5},
+		{4.0801, 3.5},
+		{4.1556, 4.5},
+		{4.2344, 5.5},
+		{4.3513, 6.5},
+		{4.4874, 7.5},
 	}},
 }
 -- END PARAMS
@@ -377,7 +384,7 @@ local function noteDifficulty(t, col, parts)
 	for p = 0, CYC_MAXP do hist[p], crun[p] = -1, 0 end
 	local steady, stairCol, stairDir = 0, -9, 0
 	local prevDt, cavg, cjf = 1e9, 0, 0
-	local d, lab, rjNote = {}, {}, {}
+	local d, lab, rjNote, cjRow = {}, {}, {}, {}
 	local i = 1
 	while i <= n do
 		-- a row: the notes less than CHORD_GAP after its first note
@@ -398,6 +405,15 @@ local function noteDifficulty(t, col, parts)
 			else c0, c1 = c0 + .5, c1 + .5 end
 		end
 		local same = chord >= 2 and mask == prevMask
+		-- a one-hand block jack: a hand plays the same 2+ notes as in the row before while the
+		-- row as a whole changes (the other hand moves): the hand just pumps, OHB_W of the jack
+		local ohb = {}
+		for s = 0, 1 do
+			local hm = math.floor(mask / (s == 1 and 16 or 1)) % 8
+			local hp = prevMask > 0 and math.floor(prevMask / (s == 1 and 16 or 1)) % 8 or -1
+			local bits = hm % 2 + math.floor(hm / 2) % 2 + math.floor(hm / 4) % 2
+			ohb[s] = prevMask > 0 and mask ~= prevMask and bits >= 2 and hm == hp
+		end
 		local pc = prevCols
 		prevCols = {}
 		for k = i, j - 1 do prevCols[col[k]] = true end
@@ -435,6 +451,10 @@ local function noteDifficulty(t, col, parts)
 		local sdir = (sc >= 0 and stairCol >= 0 and math.abs(sc - stairCol) == 1) and (sc - stairCol) or 0
 		local wStair = (sdir ~= 0 and sdir == stairDir) and under(dt, C.STAIR_GAP) or 0
 		stairCol, stairDir = sc, sdir
+		-- an alternation: a big chord and a small row in turn (5-chord, single, 5-chord, ...) in a
+		-- chordstream: the hands take turns, so the row counts ALT_W in the densities
+		local big = chord > prevChord and chord or prevChord
+		local wAlt = (prevChord > 0 and math.abs(chord - prevChord) >= C.ALT_DIFF and big >= 4) and under(dt, C.ALT_GAP) or 0
 
 		-- recent chordjack share and average chord size (memory CS_MEM s)
 		local ec = exp(-dt / C.CS_MEM)
@@ -464,7 +484,8 @@ local function noteDifficulty(t, col, parts)
 		local rf = apply(C.SWEEP_W, sSweep) * apply(delayW, sDelay) * apply(C.BURST_W, sBurst)
 			* apply(C.FAST_W, wFast) * apply(C.STEADY_W, wSteady) * apply(C.STAIR_W, wStair)
 			* (same and C.SAME_DENS or 1) * apply(C.CJ_DENS * cjm, wCj) * csw * apply(C.MASH_W, wMash) * apply(C.CYC_W, wCyc)
-		local a = C.CHORD_EXP
+			* apply(C.ALT_W, wAlt * (1 - wCj))
+		local a = C.CHORD_EXP - C.CS_EXPD * (same and 0 or (1 - wCj) * under(dt, C.CS_GAP))
 		local rw = chord ^ a * rf
 		ds, dl = ds + rw, dl + rw
 		if c0 > 0 then h0 = h0 + rf * c0 ^ a end
@@ -492,6 +513,7 @@ local function noteDifficulty(t, col, parts)
 				wOh = under(gap, C.OH_GAP)
 				jack = jack * apply(C.OH_ST_W + (C.OH_CS_W - C.OH_ST_W) * inCs, wOh)
 			end
+			if c ~= 3 and ohb[c > 3 and 1 or 0] then jack = jack * apply(C.OHB_W, under(gap, C.OHB_GAP)) end
 			lastGap[c], lastCol[c] = gap, t[k]
 			local hand, ch = C.HAND_W * h / ts, C.CHORD_W * (chord - 1)
 			local rest = base + hand + ch
@@ -499,6 +521,7 @@ local function noteDifficulty(t, col, parts)
 			if jk > C.JACK_CAP * rest then jk = C.JACK_CAP * rest + C.JACK_OVER * (jk - C.JACK_CAP * rest) end
 			d[k] = rest + jk
 			rjNote[k] = pc[c] == true
+			cjRow[k] = wCj >= .5
 			-- labels only, not the rating:
 			-- chordjack (4): a chordjack row, or a column hit again in the very
 			-- next row when either row is a chord;
@@ -554,7 +577,10 @@ local function noteDifficulty(t, col, parts)
 		table.sort(sorted)
 		local med = sorted[floor(n / 2) + 1]
 		for k = 1, n do
-			local cp = ((C.LUCK_FLOW > 0 and not rjNote[k]) and C.LUCK_FLOW or C.LUCK_SPIKE) * med
+			local cp = C.LUCK_SPIKE
+			if C.LUCK_FLOW > 0 and not rjNote[k] then cp = C.LUCK_FLOW
+			elseif rjNote[k] and not cjRow[k] then cp = C.LUCK_JACK end
+			cp = cp * med
 			if d[k] > cp then d[k] = cp + C.LUCK_KEEP * (d[k] - cp) end
 		end
 	end
@@ -630,12 +656,12 @@ end
 local function toStar(lnS, g) return toLevel(lnS, g, SCALES.insane) end
 
 -- Satellite and Stella are one table: sl0..sl12, then st0 is the level after
--- sl12. On either scale a level under st0 (below st -0.5) is shown as sl and
--- one above sl12 as st. Returns the level and its prefix.
+-- sl12. On either scale a level under the Stella range (below st 0, so no
+-- negative st levels) is shown as sl and one from st 0 up as st. Returns the level and its prefix.
 local function shownLevel(lnS, g, sc)
 	if sc == SCALES.satellite or sc == SCALES.stella then
 		local st = toLevel(lnS, g, SCALES.stella)
-		if st >= -0.5 then return st, "st" end
+		if st >= 0 then return st, "st" end
 		return toLevel(lnS, g, SCALES.satellite), "sl"
 	end
 	return toLevel(lnS, g, sc), sc.prefix
@@ -753,6 +779,19 @@ end
 -- and GROOVE (sl / st can differ per gauge, see shownLevel).
 -- nil for charts that are not 7k BMS (O2Jam charts play on their own gauge)
 local cache = {}
+
+-- The game's own numbers for a chart at 1.0x: the same calc in C
+-- (src/Etterna/Models/BMS, the site's clearcalc.c) runs on every 7k chart
+-- while songs load, like Etterna's MSD, and the song cache keeps them. Only
+-- used when they come from this calc version (a game built before a calc
+-- update has older ones). Returns found, {EASY, GROOVE, HARD skill} and the
+-- label weights (both nil when the chart has too few notes), or nothing.
+local function gameNumbers(steps)
+	if not steps.GetBMSClearCache then return false end
+	local v, sk, w = steps:GetBMSClearCache()
+	if v ~= BMSClearCalcVersion then return false end
+	return true, sk, w
+end
 function getBMSClearDifficulty(steps, rate)
 	if not isCalcSteps(steps) then return nil end
 	rate = rate or 1
@@ -789,6 +828,12 @@ function getBMSSiteRating(steps)
 	local key = steps:GetChartKey() .. "@1.00"
 	local sk = cache[key]
 	if not sk then
+		local found, gsk = gameNumbers(steps)
+		if found then
+			if not gsk then return nil end
+			local hs = through(gsk[3], HARD_MAP)
+			return toStar(min(gsk[1], hs), 1), toStar(hs, 1)
+		end
 		local t, col = readNotes(steps, 1)
 		if not t then return nil end
 		sk = bmsClearSkills(t, col, steps:GetBMSTotal())
@@ -1025,17 +1070,30 @@ function getBMSMainSkillsets(steps, rate)
 	local hit = skillsetCache[key]
 	if hit ~= nil then return hit or nil end
 	skillsetCache[key] = false
-	local t, col = readNotes(steps, rate)
-	if not t or #t < 2 then return nil end
-	local ok, ld, labels = pcall(noteDifficulty, t, col)
-	if not ok or not ld then return nil end
 	local sums, all = {}, 0
-	for k = 1, #t do
-		-- the hard notes decide: each note weighs its difficulty squared
-		local w = exp(2 * ld[k])
-		local kind = SKILLSET_OF[LABELS[labels[k]]]
-		all = all + w
-		sums[kind] = (sums[kind] or 0) + w
+	local found, gsk, gw
+	if rate == 1 then found, gsk, gw = gameNumbers(steps) end
+	if found then
+		-- the game worked the weights out while songs loaded
+		if not gw then return nil end
+		for i = 1, #LABELS do
+			local w = gw[i] or 0
+			local kind = SKILLSET_OF[LABELS[i]]
+			all = all + w
+			if w > 0 then sums[kind] = (sums[kind] or 0) + w end
+		end
+	else
+		local t, col = readNotes(steps, rate)
+		if not t or #t < 2 then return nil end
+		local ok, ld, labels = pcall(noteDifficulty, t, col)
+		if not ok or not ld then return nil end
+		for k = 1, #t do
+			-- the hard notes decide: each note weighs its difficulty squared
+			local w = exp(2 * ld[k])
+			local kind = SKILLSET_OF[LABELS[labels[k]]]
+			all = all + w
+			sums[kind] = (sums[kind] or 0) + w
+		end
 	end
 	if all <= 0 then return nil end
 	-- chordstream and chordjack exclude each other: chordjack keeps the chart

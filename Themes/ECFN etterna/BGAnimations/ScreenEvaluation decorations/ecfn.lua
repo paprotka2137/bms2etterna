@@ -514,7 +514,8 @@ local function rankPictures(rank)
 	if not name then
 		return nil
 	end
-	for _, d in ipairs({dir .. "BG/" .. name .. "/", "/Themes/ECFN/RESULT/BG/" .. name .. "/"}) do
+	-- only this theme's own folder (ecfn/BG/<rank>), nothing outside it
+	for _, d in ipairs({dir .. "BG/" .. name .. "/"}) do
 		local files = {}
 		for _, f in ipairs(FILEMAN:GetDirListing(d) or {}) do
 			local ext = f:match("%.(%w+)$")
@@ -532,20 +533,20 @@ end
 
 t[#t + 1] = Box(0, 0, W, H, color("0,0,0,1"))
 
--- the picture is stretched to fill the whole screen (nothing is cut off)
+-- a random picture from this theme's ecfn/BG/<rank> folder for A and better
+-- clears, at full brightness and stretched over the whole screen; otherwise
+-- like Til Death: the song's background, faded to 40%, and nothing when
+-- Show Backgrounds is off
 local picture = cleared and rankPictures(curRank) or nil
 local songBG = song:GetBackgroundPath()
-local function centerPicture(self)
-	-- the layout is 1920x1080 zoomed to the screen height, so on wider
-	-- screens the frame does not reach the edges: cover those too
-	local side = math.max(0, (SCREEN_WIDTH / scale - W) / 2)
-	self:stretchto(-side, 0, W + side, H)
-end
 if picture then
 	t[#t + 1] = Def.Sprite {
 		InitCommand = function(self)
 			self:Load(picture)
-			centerPicture(self)
+			-- the layout is 1920x1080 zoomed to the screen height, so on wider
+			-- screens the frame does not reach the edges: cover those too
+			local side = math.max(0, (SCREEN_WIDTH / scale - W) / 2)
+			self:stretchto(-side, 0, W + side, H)
 		end,
 		OnCommand = function(self)
 			self:diffusealpha(0):linear(0.3):diffusealpha(1)
@@ -555,11 +556,11 @@ elseif songBG and PREFSMAN:GetPreference("ShowBackgrounds") then
 	t[#t + 1] = Def.Sprite {
 		InitCommand = function(self)
 			self:LoadBackground(songBG)
-			-- song backgrounds are often tiny, those get fitted to the area
-			self:scaletofit(600, 256, 1320, 823)
+			local side = math.max(0, (SCREEN_WIDTH / scale - W) / 2)
+			self:scaletocover(-side, 0, W + side, H)
 		end,
 		OnCommand = function(self)
-			self:diffusealpha(0):linear(0.3):diffusealpha(1)
+			self:finishtweening():sleep(0.5):decelerate(2):diffusealpha(0.4)
 		end,
 	}
 end

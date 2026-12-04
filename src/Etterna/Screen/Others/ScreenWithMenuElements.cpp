@@ -9,6 +9,7 @@
 #include "ScreenWithMenuElements.h"
 #include "Etterna/Singletons/ThemeManager.h"
 
+#include "Etterna/Models/Misc/KeysoundPreview.h"
 #include <algorithm>
 #include <utility>
 
@@ -156,6 +157,9 @@ ScreenWithMenuElements::SetHelpText(const std::string& s)
 std::string
 ScreenWithMenuElements::HandleLuaMusicFile(std::string const& path)
 {
+	// a keysounded chart's preview has no file of its own; RageSound mixes it
+	if (KeysoundPreview::IsPreviewPath(path))
+		return path;
 	FileType ft = ActorUtil::GetFileType(path);
 	std::string ret = path;
 	if (ft == FT_Lua) {

@@ -37,6 +37,28 @@ else
 	end
 end
 local ecfnKeys = {"1", "2", "3", "4", "5", "6", "7"}
+-- the last tab (key 8) opens the pack downloader. Not in multiplayer: leaving
+-- that screen would leave the room (missing charts download from the room).
+local DOWNLOAD_TAB = 99
+local function inMultiplayer()
+	local top = SCREENMAN:GetTopScreen()
+	return top ~= nil and top:GetName() == "ScreenNetSelectMusic"
+end
+local function openDownloader()
+	if not inMultiplayer() then
+		SCREENMAN:SetNewScreen("ScreenPackDownloader")
+	end
+end
+local function tabLabel(index)
+	if index == DOWNLOAD_TAB then
+		return THEME:GetString("ScreenTitleMenu", "PackDownloader")
+	end
+	return THEME:GetString("TabNames", tabNames[index])
+end
+if ecfn then
+	shownTabs[#shownTabs + 1] = DOWNLOAD_TAB
+	ecfnKeys[#ecfnKeys + 1] = "8"
+end
 
 local function switchTab(to)
 	local tind = getTabIndex()
@@ -57,6 +79,12 @@ local function ecfnInput(event)
 	end
 	for k, key in ipairs(ecfnKeys) do
 		if event.DeviceInput.button == "DeviceButton_" .. key then
+			if shownTabs[k] == DOWNLOAD_TAB then
+				if event.type == "InputEventType_FirstPress" then
+					openDownloader()
+				end
+				return false
+			end
 			local tab = shownTabs[k] - 1
 			if event.type == "InputEventType_FirstPress" then
 				switchTab(tab)
@@ -233,7 +261,7 @@ local tabsRight = SCREEN_WIDTH
 local function ecfnTab(index, pos)
 	local w = (tabsRight - 8) / #shownTabs
 	local open = function()
-		return getTabIndex() == index - 1
+		return index ~= DOWNLOAD_TAB and getTabIndex() == index - 1
 	end
 	return Def.ActorFrame {
 		Name = "Tab" .. index,
@@ -241,6 +269,9 @@ local function ecfnTab(index, pos)
 			self:xy(4 + (pos - 1) * w, frameY + 5)
 		end,
 		BeginCommand = function(self)
+			if index == DOWNLOAD_TAB then
+				self:visible(not inMultiplayer())
+			end
 			self:playcommand("Set")
 		end,
 		TabChangedMessageCommand = function(self)
@@ -250,7 +281,7 @@ local function ecfnTab(index, pos)
 			Name = "Label",
 			InitCommand = function(self)
 				self:x(w / 2):zoom(0.36):maxwidth((w - 12) / 0.36)
-				self:settext(ecfnKeys[pos] .. "  " .. THEME:GetString("TabNames", tabNames[index]))
+				self:settext(ecfnKeys[pos] .. "  " .. tabLabel(index))
 			end,
 			SetCommand = function(self)
 				self:diffuse(open() and rxColor("white") or rxColor("muted"))
@@ -278,7 +309,11 @@ local function ecfnTab(index, pos)
 			end,
 			MouseDownCommand = function(self, params)
 				if params.event == "DeviceButton_left mouse button" then
-					switchTab(open() and 0 or index - 1)
+					if index == DOWNLOAD_TAB then
+						openDownloader()
+					else
+						switchTab(open() and 0 or index - 1)
+					end
 				end
 			end,
 		},

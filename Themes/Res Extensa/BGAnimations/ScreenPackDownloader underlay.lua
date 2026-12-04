@@ -61,7 +61,7 @@ local o = Def.ActorFrame {
 			self:xy(margin, titley)
 			self:halign(0)
 			self:zoom(0.45)
-			self:settext("Pack Downloads")
+			self:settext(THEME:GetString("ScreenTitleMenu", "PackDownloader"))
 		end
 	},
 	LoadFont("Common Normal") .. {

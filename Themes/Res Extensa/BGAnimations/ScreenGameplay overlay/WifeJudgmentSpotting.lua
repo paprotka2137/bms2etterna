@@ -336,6 +336,7 @@ local t =
 			-- the ECFN score graph (pacemaker.lua) draws the same score
 			Broadcast(MESSAGEMAN, "BMSPace", {
 				ex = bmsEx,
+				good = o2jamGoods,
 				judged = bmsJudged,
 				rate = o2jamPlay and (wifey / 100) or (bmsJudged > 0 and bmsEx / (bmsJudged * 2) or 0),
 			})

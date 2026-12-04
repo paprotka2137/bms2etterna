@@ -3243,9 +3243,10 @@ ApplyBMSArrangeSide(NoteData& nd,
 	nd.CopyAll(tempNoteData);
 }
 
-// 7k: the whole chart is one side. 14K and 10K (res extensa DP): the option
-// is applied to each side on its own, as in IIDX DP, the 2P side with its own
-// seed so a random doesn't come out the same on both sides.
+// 7k: the whole chart is one side. 14K (res extensa DP, 16 lanes: 1P
+// scratch, 1P keys, 2P keys, 2P scratch) and 10K (5+5): the option moves the keys
+// of each side on its own, as in IIDX DP, the 2P side with its own seed so a
+// random doesn't come out the same on both sides. The scratch lanes stay.
 static void
 ApplyBMSArrange(NoteData& nd,
 				StepsType st,
@@ -3261,16 +3262,22 @@ ApplyBMSArrange(NoteData& nd,
 		  nd, st, po, iStartIndex, iEndIndex, GAMESTATE->m_iStageSeed);
 		return;
 	}
-	if (n != 14 && n != 10)
+	if (n != 16 && n != 10)
 		return;
 
-	const auto k = n / 2;
+	const auto scratch = n == 16;
+	const auto k = scratch ? 7 : 5;
 	NoteData out;
 	out.SetNumTracks(n);
+	if (scratch)
+		for (const auto t : { 0, n - 1 })
+			for (auto it = nd.begin(t); it != nd.end(t); ++it)
+				out.SetTapNote(t, it->first, it->second);
 	for (auto side = 0; side < 2; ++side) {
+		const auto first = (scratch ? 1 : 0) + side * k;
 		int iTakeFromTrack[MAX_NOTE_TRACKS];
 		for (auto t = 0; t < MAX_NOTE_TRACKS; ++t)
-			iTakeFromTrack[t] = t < k ? side * k + t : 0;
+			iTakeFromTrack[t] = t < k ? first + t : 0;
 		NoteData half;
 		half.LoadTransformed(nd, k, iTakeFromTrack);
 		ApplyBMSArrangeSide(half,
@@ -3281,7 +3288,7 @@ ApplyBMSArrange(NoteData& nd,
 							GAMESTATE->m_iStageSeed + side * 7919);
 		for (auto t = 0; t < k; ++t)
 			for (auto it = half.begin(t); it != half.end(t); ++it)
-				out.SetTapNote(side * k + t, it->first, it->second);
+				out.SetTapNote(first + t, it->first, it->second);
 	}
 	nd.swap(out);
 	nd.RevalidateATIs(std::vector<int>(), false);
@@ -3302,7 +3309,7 @@ static void
 ApplyBMSLNMod(NoteData& nd, const PlayerOptions& po, int iStartIndex, int iEndIndex)
 {
 	if (po.m_BMSLNMod == BMSLNMod_Off ||
-		(nd.GetNumTracks() != 7 && nd.GetNumTracks() != 14 &&
+		(nd.GetNumTracks() != 7 && nd.GetNumTracks() != 16 &&
 		 nd.GetNumTracks() != 10))
 		return;
 	const auto gap = std::clamp(po.m_iBMSFLNGap, 1, 192);

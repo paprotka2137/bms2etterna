@@ -905,6 +905,35 @@ class LunaSteps : public Luna<Steps>
 		LuaHelpers::Push(L, source);
 		return 2;
 	}
+	// the BMS clear calc's numbers from the song cache (BMSClearCalc.h):
+	// version, {EASY, GROOVE, HARD (ln) skill}, {label weights in the Lua's
+	// LABELS order}; the two tables are nil when the chart has too few notes
+	// to rate. Nothing (nil) when the chart was never worked out.
+	static int GetBMSClearCache(T* p, lua_State* L)
+	{
+		const auto& r = p->bmsClear;
+		if (r.version == 0) {
+			lua_pushnil(L);
+			return 1;
+		}
+		lua_pushnumber(L, r.version);
+		if (!r.rated) {
+			lua_pushnil(L);
+			lua_pushnil(L);
+			return 3;
+		}
+		lua_createtable(L, 3, 0);
+		for (auto i = 0; i < 3; i++) {
+			lua_pushnumber(L, r.skill[i]);
+			lua_rawseti(L, -2, i + 1);
+		}
+		lua_createtable(L, 7, 0);
+		for (auto i = 0; i < 7; i++) {
+			lua_pushnumber(L, r.labelW[i]);
+			lua_rawseti(L, -2, i + 1);
+		}
+		return 3;
+	}
 	// BMS #RANK (0 VERY HARD .. 3 EASY, 4 VERY EASY) and its source, nil
 	// when the chart has none
 	static int GetBMSRank(T* p, lua_State* L)
@@ -1443,6 +1472,7 @@ class LunaSteps : public Luna<Steps>
 		ADD_METHOD(GetRadarValues);
 		ADD_METHOD(GetRelevantRadars);
 		ADD_METHOD(GetBMSTotal);
+		ADD_METHOD(GetBMSClearCache);
 		ADD_METHOD(GetBMSRank);
 		ADD_METHOD(GetTimingData);
 		ADD_METHOD(GetChartName);

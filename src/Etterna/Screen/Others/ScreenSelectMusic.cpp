@@ -23,6 +23,7 @@
 #include "Etterna/Models/StepsAndStyles/Steps.h"
 #include "Etterna/Models/StepsAndStyles/Style.h"
 #include "Etterna/Models/Misc/ImageCache.h"
+#include "Etterna/Models/Misc/KeysoundPreview.h"
 #include "Etterna/Models/Songs/Song.h"
 #include "Etterna/Models/Misc/InputEventPlus.h"
 #include "Etterna/Actor/Menus/OptionsList.h"
@@ -362,6 +363,8 @@ ScreenSelectMusic::PlayCurrentSongSampleMusic(bool bForcePlay, bool bForceAccura
 				  m_sSampleMusicToPlay.c_str());
 				m_sSampleMusicToPlay = "";
 			}
+			if (KeysoundPreview::Wanted(pSong))
+				m_sSampleMusicToPlay = KeysoundPreview::PathFor(pSong);
 			m_pSampleMusicTimingData = &pSong->m_SongTiming;
 			m_fSampleStartSeconds = pSong->GetPreviewStartSeconds();
 			if (bExtended) {
@@ -374,6 +377,17 @@ ScreenSelectMusic::PlayCurrentSongSampleMusic(bool bForcePlay, bool bForceAccura
 			}
 			else
 				m_fSampleLengthSeconds = pSong->m_fMusicSampleLengthSeconds;
+		}
+
+		// keysounded chart without a preview file: mix its keysounds
+		if (pSong != nullptr &&
+			m_sSampleMusicToPlay == KeysoundPreview::PathFor(pSong)) {
+			const auto sPath = KeysoundPreview::Prepare(pSong,
+														pSteps,
+														m_fSampleStartSeconds,
+														m_fSampleLengthSeconds);
+			if (!sPath.empty())
+				m_sSampleMusicToPlay = sPath;
 		}
 
 		GameSoundManager::PlayMusicParams PlayParams;
@@ -1650,6 +1664,9 @@ ScreenSelectMusic::AfterMusicChange()
 							  m_sSampleMusicToPlay.c_str());
 							m_sSampleMusicToPlay = "";
 						}
+						if (KeysoundPreview::Wanted(pSong))
+							m_sSampleMusicToPlay =
+							  KeysoundPreview::PathFor(pSong);
 						m_bSampleMusicIsBGM = false;
 						m_pSampleMusicTimingData = &pSong->m_SongTiming;
 						m_fSampleStartSeconds = pSong->GetPreviewStartSeconds();

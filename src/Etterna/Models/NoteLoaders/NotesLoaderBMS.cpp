@@ -949,8 +949,9 @@ enum BmsRawChannel
 	BMS_RAW_P2_KEY7 = 29
 };
 
-// res extensa DP: double charts go to the kb7 game as 14K (7+7) or 10K (5+5).
-// The scratch lanes (16, 26) are left out, as in the 7K converts.
+// res extensa DP: double charts go to the kb7 game as 14K (7+7 with the
+// scratch lanes 16 and 26, as in IIDX DP) or 10K (5+5, the scratch notes are
+// left out and their keysounds play by themselves).
 StepsType
 BMSChartReader::DetermineDoubleStepsType()
 {
@@ -1248,34 +1249,28 @@ BMSChartReader::ReadNoteData()
 					transform[7] = BMS_RAW_P1_TURN;
 			}
 			break;
-		case StepsType_kb7_double14:
-			transform[0] = BMS_RAW_P1_KEY1;
-			transform[1] = BMS_RAW_P1_KEY2;
-			transform[2] = BMS_RAW_P1_KEY3;
-			transform[3] = BMS_RAW_P1_KEY4;
-			transform[4] = BMS_RAW_P1_KEY5;
-			transform[5] = BMS_RAW_P1_KEY6;
-			transform[6] = BMS_RAW_P1_KEY7;
-			transform[7] = BMS_RAW_P2_KEY1;
-			transform[8] = BMS_RAW_P2_KEY2;
-			transform[9] = BMS_RAW_P2_KEY3;
-			transform[10] = BMS_RAW_P2_KEY4;
-			transform[11] = BMS_RAW_P2_KEY5;
-			transform[12] = BMS_RAW_P2_KEY6;
-			transform[13] = BMS_RAW_P2_KEY7;
+		case StepsType_kb7_double14: {
+			// 1P scratch, 1P keys, 2P keys, 2P scratch
+			const int chans[] = { BMS_RAW_P1_TURN, BMS_RAW_P1_KEY1, BMS_RAW_P1_KEY2,
+								  BMS_RAW_P1_KEY3, BMS_RAW_P1_KEY4, BMS_RAW_P1_KEY5,
+								  BMS_RAW_P1_KEY6, BMS_RAW_P1_KEY7, BMS_RAW_P2_KEY1,
+								  BMS_RAW_P2_KEY2, BMS_RAW_P2_KEY3, BMS_RAW_P2_KEY4,
+								  BMS_RAW_P2_KEY5, BMS_RAW_P2_KEY6, BMS_RAW_P2_KEY7,
+								  BMS_RAW_P2_TURN };
+			for (int i = 0; i < 16; i++)
+				transform[i] = chans[i];
 			break;
-		case StepsType_kb7_double10:
-			transform[0] = BMS_RAW_P1_KEY1;
-			transform[1] = BMS_RAW_P1_KEY2;
-			transform[2] = BMS_RAW_P1_KEY3;
-			transform[3] = BMS_RAW_P1_KEY4;
-			transform[4] = BMS_RAW_P1_KEY5;
-			transform[5] = BMS_RAW_P2_KEY1;
-			transform[6] = BMS_RAW_P2_KEY2;
-			transform[7] = BMS_RAW_P2_KEY3;
-			transform[8] = BMS_RAW_P2_KEY4;
-			transform[9] = BMS_RAW_P2_KEY5;
+		}
+		case StepsType_kb7_double10: {
+			// 1P keys, 2P keys (10K has no scratch lanes)
+			const int chans[] = { BMS_RAW_P1_KEY1, BMS_RAW_P1_KEY2, BMS_RAW_P1_KEY3,
+								  BMS_RAW_P1_KEY4, BMS_RAW_P1_KEY5, BMS_RAW_P2_KEY1,
+								  BMS_RAW_P2_KEY2, BMS_RAW_P2_KEY3, BMS_RAW_P2_KEY4,
+								  BMS_RAW_P2_KEY5 };
+			for (int i = 0; i < 10; i++)
+				transform[i] = chans[i];
 			break;
+		}
 		case StepsType_beat_double7:
 			transform[0] = BMS_RAW_P1_KEY1;
 			transform[1] = BMS_RAW_P1_KEY2;

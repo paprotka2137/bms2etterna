@@ -6935,11 +6935,24 @@ DownloadManager::BMSUploadLocalScore(
 static std::atomic<long long> bmsUpdateNow{ 0 };
 static std::atomic<long long> bmsUpdateTotal{ 0 };
 
+// GitHub (game releases) and the site's addons (the Updates & Addons screen:
+// addons.json and the zips under /addons/, see tools/addons/addons.py)
 static bool
 BMSUpdateURLAllowed(const std::string& url)
 {
-	return url.rfind("https://api.github.com/repos/", 0) == 0 ||
-		   url.rfind("https://github.com/", 0) == 0;
+	static const char* allowed[] = {
+		"https://api.github.com/repos/",
+		"https://github.com/",
+		"https://res-extensa.party/addons",
+		"https://www.res-extensa.party/addons",
+		"https://bms7k-ranking.bms2etterna.workers.dev/addons",
+	};
+	if (url.find("..") != std::string::npos)
+		return false;
+	for (auto* a : allowed)
+		if (url.rfind(a, 0) == 0)
+			return true;
+	return false;
 }
 
 static int
@@ -7443,6 +7456,13 @@ class LunaDownloadManager : public Luna<DownloadManager>
 	static int BMSUpdateIsCheckout(T* p, lua_State* L)
 	{
 		lua_pushboolean(L, SongManager::BMSUpdateIsCheckout());
+		return 1;
+	}
+	// true when this program may download addons from the site (older ones
+	// only allow GitHub: the Updates & Addons screen asks for a game update)
+	static int BMSAddonsFromSite(T* p, lua_State* L)
+	{
+		lua_pushboolean(L, true);
 		return 1;
 	}
 	// which release package fits this build
@@ -7988,6 +8008,7 @@ class LunaDownloadManager : public Luna<DownloadManager>
 		ADD_METHOD(BMSUpdateInstallFiles);
 		ADD_METHOD(BMSUpdateLaunch);
 		ADD_METHOD(BMSUpdatePlatform);
+		ADD_METHOD(BMSAddonsFromSite);
 		ADD_METHOD(BMSUpdateOpenPage);
 		ADD_METHOD(BMSUpdateIsCheckout);
 	}

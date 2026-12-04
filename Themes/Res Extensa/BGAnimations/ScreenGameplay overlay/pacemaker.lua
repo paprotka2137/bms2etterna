@@ -19,17 +19,17 @@ local BAR_Y, BAR_H = 112, 600
 local total = 1
 local pbRate
 local targetRate, targetRow, targetText
-local cur = {ex = 0, judged = 0, rate = 0}
+-- O2Jam: ex counts COOLs, good GOODs
+local cur = {ex = 0, good = 0, judged = 0, rate = 0}
 
 local function loadChart()
 	local steps = GAMESTATE:GetCurrentSteps()
 	local n = 0
-	if steps then
-		local rv = steps:GetRadarValues()
-		n = rv:GetValue("RadarCategory_Notes") or 0
-		if o2jam then
-			n = n + (rv:GetValue("RadarCategory_Holds") or 0)
-		end
+	if steps and o2jam then
+		-- with the long notes FLN / SLN add
+		n = getO2JamPlayNoteCount(steps)
+	elseif steps then
+		n = steps:GetRadarValues():GetValue("RadarCategory_Notes") or 0
 	end
 	total = math.max(n, 1)
 	pbRate = getBMSPBRateForCurrentChart()
@@ -70,6 +70,25 @@ local function signed(v)
 		return "−" .. -v
 	end
 	return "±0"
+end
+-- ahead (>= 0) / behind of a pace: EX points, on O2Jam score percent points
+-- (the running score against the pace's score, as the goal tracker shows)
+local function paceDiff(rate)
+	if o2jam then
+		return math.floor((cur.rate - (rate or 0)) * 10000 + 0.5) / 100
+	end
+	return cur.ex - paceEx(rate)
+end
+local function paceDiffText(rate)
+	local v = paceDiff(rate)
+	if not o2jam then
+		return signed(v)
+	elseif v > 0 then
+		return string.format("+%.2f", v)
+	elseif v < 0 then
+		return string.format("−%.2f", -v)
+	end
+	return "±0.00"
 end
 
 -- text set by get() on refresh; c is a color or a function giving one
@@ -163,11 +182,21 @@ local panel = Def.ActorFrame {
 	-- graph ground
 	Box(16, BAR_Y, PW - 32, BAR_H, rxColor("panel")),
 }
--- AAA / AA / A lines, gold once the score is past them for the whole song
-for k, ninths in ipairs({8, 7, 6}) do
-	local y = BAR_Y + BAR_H * (1 - ninths / 9)
+-- AAA / AA / A lines (O2Jam: SS / S / A of the O2Jam score), gold once the
+-- score is past them for the whole song, even if every note left is missed
+local gradeLines = {{"AAA", 8 / 9}, {"AA", 7 / 9}, {"A", 6 / 9}}
+if o2jam then
+	gradeLines = {{"SS", 0.99}, {"S", 0.96}, {"A", 0.90}}
+end
+for _, line in ipairs(gradeLines) do
+	local name, cut = line[1], line[2]
+	local y = BAR_Y + BAR_H * (1 - cut)
 	local passed = function()
-		return cur.ex >= math.ceil(total * 2 * ninths / 9) and not o2jam
+		if o2jam then
+			-- O2Jam grades need more than the cutoff
+			return getO2JamScoreOf(cur.ex, cur.good, total, total) > cut * 100
+		end
+		return cur.ex >= math.ceil(total * 2 * cut)
 	end
 	panel[#panel + 1] = Def.Quad {
 		InitCommand = function(self)
@@ -178,7 +207,7 @@ for k, ninths in ipairs({8, 7, 6}) do
 		end,
 	}
 	panel[#panel + 1] = LiveText(rxFont.semibold, 22, y - 10, 13, 0, 60, function()
-		return djNames[k]
+		return name
 	end, function()
 		return passed() and rxColor("gr") or rxColor("dim")
 	end)
@@ -220,6 +249,9 @@ do
 		return rateText(cur.rate)
 	end, rxColor("text"))
 	panel[#panel + 1] = LiveText(rxFont.bold, PW - 16, y + 26, 20, 1, 80, function()
+		if o2jam then
+			return getO2JamGrade(cur.rate * 100)
+		end
 		return djNames[djLevel(cur.rate) + 1]
 	end, rxColor("white"))
 	panel[#panel + 1] = LiveText(rxFont.normal, 16, y + 50, 13, 0, 200, function()
@@ -237,9 +269,9 @@ do
 		return pbRate and rateText(pbRate) or "—"
 	end, rxColor("muted"))
 	panel[#panel + 1] = LiveText(rxFont.semibold, PW - 16, y + 26, 17, 1, 120, function()
-		return pbRate and signed(exOrNil(cur.ex - paceEx(pbRate))) or ""
+		return pbRate and paceDiffText(pbRate) or ""
 	end, function()
-		return (cur.ex - paceEx(pbRate)) >= 0 and rxColor("gd") or rxColor("pr")
+		return paceDiff(pbRate) >= 0 and rxColor("gd") or rxColor("pr")
 	end)
 
 	y = 896
@@ -251,14 +283,14 @@ do
 		return rateText(targetRate)
 	end, rxColor("muted"))
 	panel[#panel + 1] = LiveText(rxFont.semibold, PW - 16, y, 17, 1, 120, function()
-		return signed(exOrNil(cur.ex - paceEx(targetRate)))
+		return paceDiffText(targetRate)
 	end, function()
-		return (cur.ex - paceEx(targetRate)) >= 0 and rxColor("gd") or rxColor("pr")
+		return paceDiff(targetRate) >= 0 and rxColor("gd") or rxColor("pr")
 	end)
 end
 
 local function reset()
-	cur = {ex = 0, judged = 0, rate = 0}
+	cur = {ex = 0, good = 0, judged = 0, rate = 0}
 	loadChart()
 	refresh()
 end
@@ -318,6 +350,7 @@ return Def.ActorFrame {
 	end,
 	BMSPaceMessageCommand = function(self, msg)
 		cur.ex = msg.ex or 0
+		cur.good = msg.good or 0
 		cur.judged = msg.judged or 0
 		cur.rate = msg.rate or 0
 		refresh()

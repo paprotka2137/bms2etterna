@@ -301,8 +301,10 @@ end
 function PacemakerTarget()
 	local targets = getPacemakerTargets()
 	local choices = {}
+	-- O2Jam play shows the O2Jam grade names (Scripts/BMSPacemaker.lua)
+	local o2jam = isO2JamPlay and isO2JamPlay()
 	for i, v in ipairs(targets) do
-		choices[i] = v[2]
+		choices[i] = o2jam and v[5] or v[2]
 	end
 	local t = {
 		Name = "PacemakerTarget",

@@ -2464,11 +2464,10 @@ Player::PlayKeysound(const TapNote& tn, TapNoteScore score)
 				}
 			}
 		}
+		// no extra volume here: the master volume is already applied to
+		// every sound (as to the background keysounds), setting it again
+		// made pressed keysounds much quieter than the background
 		m_vKeysounds[tn.iKeysoundIndex].Play(false);
-		static auto* pVolume =
-		  Preference<float>::GetPreferenceByName("SoundVolumeMaster");
-		static auto fVol = pVolume->Get();
-		m_vKeysounds[tn.iKeysoundIndex].SetProperty("Volume", fVol);
 	}
 }
 

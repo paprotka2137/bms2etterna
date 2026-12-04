@@ -27,6 +27,7 @@
 #include "Etterna/Screen/Others/Screen.h"
 #include "RageSoundUtil.h"
 #include "Etterna/Models/Lua/LuaReference.h"
+#include "Etterna/Models/Misc/KeysoundPreview.h"
 #include "RageUtil/Utils/RageUtil.h"
 #include "RageUtil/Graphics/RageDisplay.h"
 #include "RageSoundReader_Extend.h"
@@ -203,6 +204,13 @@ RageSound::Load(const std::string& sSoundFilePath,
 	 * of that.  Since RageSoundReader_Preload is refcounted, this is cheap. */
 	RageSoundReader* pSound = SOUNDMAN->GetLoadedSound(sSoundFilePath);
 	auto bNeedBuffer = true;
+	if (pSound == nullptr && KeysoundPreview::IsPreviewPath(sSoundFilePath)) {
+		// song select preview of a keysounded chart: its keysounds, mixed
+		pSound = KeysoundPreview::MakeReader(sSoundFilePath);
+		if (pSound == nullptr)
+			pSound = new RageSoundReader_Silence;
+		bPrecache = false;
+	}
 	if (pSound == nullptr) {
 		std::string error;
 		bool bPrebuffer;

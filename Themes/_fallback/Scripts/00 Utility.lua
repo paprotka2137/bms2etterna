@@ -332,8 +332,8 @@ function getCurrentKeyMode()
 		StepsType_Pump_Double = "10K",
 		StepsType_Bm_Double5 = "12K",
 		StepsType_Bm_Double7 = "16K",
-		-- res extensa DP (BMS double play without the scratch lanes)
-		StepsType_Kb7_Double14 = "14K",
+		-- res extensa DP (14K with a scratch lane per side, 10K without)
+		StepsType_Kb7_Double14 = "16K",
 		StepsType_Kb7_Double10 = "10K",
 	}
 	-- noteskins ask before a chart is picked (the song select's chart preview

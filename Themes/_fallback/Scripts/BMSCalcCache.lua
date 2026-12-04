@@ -13,6 +13,13 @@
 -- (BMSGameCalcStep, called each frame from the ScreenSystemLayer overlay,
 -- never in gameplay), a few ms a frame, and the file is saved as it goes, so
 -- a game closed halfway keeps what was done.
+--
+-- A game built with the calc in C (src/Etterna/Models/BMS) already rated
+-- every 7k chart while songs loaded, like Etterna's MSD: getBMSSiteRating and
+-- getBMSMainSkillsets then just read those numbers, so the job takes no time
+-- and BMSGameCalcGet answers for any chart at once. Only a game built for an
+-- older calc version (or a chart the C calc could not rate) runs the Lua
+-- calc here.
 
 local FILE = "/Save/BMSCache/gamecalc.txt"
 local SITE_DIR = "/leaderboard/site/public/"
@@ -66,10 +73,6 @@ local function save()
 	f:destroy()
 end
 
--- a chart's cached numbers: {e, h, skills}, nil when not worked out (yet)
-function BMSGameCalcGet(ck)
-	return load()[ck]
-end
 
 ---------------------------------------------------------------------------
 -- the background job
@@ -134,6 +137,31 @@ local function workOut(ck)
 	end
 	data[ck] = {e, h, table.concat(list, ",")}
 	return true
+end
+
+-- the game's own numbers for a chart (rated while songs loaded), when they
+-- are from this calc version
+local function fromGame(ck)
+	local steps = SONGMAN and SONGMAN:GetStepsByChartKey(ck)
+	if not (steps and steps.GetBMSClearCache) then
+		return false
+	end
+	if steps:GetBMSClearCache() ~= BMSClearCalcVersion then
+		return false
+	end
+	return workOut(ck)
+end
+
+-- a chart's cached numbers: {e, h, skills}, nil when not worked out (yet)
+function BMSGameCalcGet(ck)
+	local v = load()[ck]
+	if v then
+		return v
+	end
+	if fromGame(ck) then
+		return data[ck]
+	end
+	return nil
 end
 
 -- adds a chart outside the tables (an unranked chart the player cleared, for

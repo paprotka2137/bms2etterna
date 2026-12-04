@@ -94,11 +94,15 @@ list(APPEND SONG_HPP
 	"Songs/SongUtil.h")
 
 list(APPEND STEPS_SRC
+	"BMS/BMSClearCalc.cpp"
+	"BMS/bmsclearcalc_c.c"
 	"StepsAndStyles/Steps.cpp"
 	"StepsAndStyles/StepsUtil.cpp"
 	"StepsAndStyles/Style.cpp"
 	"StepsAndStyles/StyleUtil.cpp")
 list(APPEND STEPS_HPP
+	"BMS/BMSClearCalc.h"
+	"BMS/BMSCalcModel.h"
 	"StepsAndStyles/Steps.h"
 	"StepsAndStyles/StepsUtil.h"
 	"StepsAndStyles/Style.h"
@@ -107,6 +111,7 @@ list(APPEND STEPS_HPP
 list(APPEND REST_SRC
 	"Misc/AdjustSync.cpp"
 	"Misc/AutoKeysounds.cpp"
+	"Misc/KeysoundPreview.cpp"
 	"Misc/BackgroundUtil.cpp"
 	"Misc/ImageCache.cpp"
 	"Misc/CodeDetector.cpp"
@@ -154,6 +159,7 @@ list(APPEND REST_SRC
 list(APPEND REST_HPP
 	"Misc/AdjustSync.h"
 	"Misc/AutoKeysounds.h"
+	"Misc/KeysoundPreview.h"
 	"Misc/BackgroundUtil.h"
 	"Misc/ImageCache.h"
 	"Misc/CodeDetector.h"

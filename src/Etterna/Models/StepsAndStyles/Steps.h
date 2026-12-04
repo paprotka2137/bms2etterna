@@ -8,6 +8,7 @@
 #include "RageUtil/Utils/RageUtil_CachedObject.h"
 #include "Etterna/Models/Misc/TimingData.h"
 #include "Etterna/Models/NoteData/NoteData.h"
+#include "Etterna/Models/BMS/BMSClearCalc.h"
 
 class Profile;
 struct lua_State;
@@ -209,6 +210,10 @@ class Steps
 
 	float firstsecond = 0.F;
 	float lastsecond = 0.F;
+
+	// the BMS clear calc's numbers for this chart at 1.0x (7k only), worked
+	// out while songs load and kept in the song cache, like the MSD
+	BMSClearResult bmsClear;
 
 	// this is bugged and returns true for files with negative bpms when it
 	// shouldn't - mina

@@ -1,0 +1,432 @@
+// The clear calc: how hard a 7k chart is to EASY, GROOVE and HARD clear.
+// The theme's Scripts/BMSClearCalc.lua (Themes/_fallback) is the same calc in Lua, line for line.
+// The settings come from tools/calcmodel.json: tools/gen_calc.py writes the list below and the
+// Lua settings block from it, so both always use the same names and numbers.
+//
+// Build: gcc -O2 -shared -fPIC -o clearcalc.so clearcalc.c -lm
+#include <math.h>
+#include <stdlib.h>
+#include <string.h>
+#define CYC_MAXP 8
+
+// BEGIN PARAMS (written by gen_calc.py from calcmodel.json, do not edit by hand)
+enum {
+	TS, TL, LONG_SHARE, HAND_W, JACK_W, MISS_K, EPOOR_SHARE, JACK_GAP,
+	CHORD_W, CHORD_EXP, HARD_Z, TARGET, SUM_W, HARD_MISS_MAX, TOTAL_CAP, TOTAL_KEEP,
+	SHORT_LEN, SHORT_EXP, CHORD_GAP, RAMP, SWEEP_GAP, SWEEP_W, ROLL_JACK, DELAY_GAP,
+	DELAY_W, GRACE_W, GRACE_MAX, GRACE_CJ, BURST_W, BURST_AVG, FAST_GAP, FAST_W,
+	STEADY_GAP, STEADY_TOL, STEADY_RUN, STEADY_CHORD, STEADY_W, STAIR_GAP, STAIR_W, MASH_GAP,
+	MASH_MAX, MASH_W, JACK_CHORD, JACK_EXP, SAME_JACK, SAME_DENS, CJ_GAP, CJ_JACK,
+	CJ_DENS, CS_MEM, CJ_RUN, CJ_RUN_MIN, CJ_MIXED, CJ_MIXED_W, CJ_MIXED_MAX, CJ_SLOW,
+	CJ_SLOW_EXP, CS_GAP, CS_AVG, CS_SLOPE, CS_MIN, JACK_CURVE, MINI_RATIO, MINI_W,
+	JACK_CAP, JACK_OVER, OH_GAP, OH_FILL, OH_AVG, OH_CS_W, OH_ST_W, LUCK_SPIKE,
+	LUCK_KEEP, LUCK_FLOW, CYC_GAP, CYC_W, CYC_REPS, ALT_GAP, ALT_DIFF, ALT_W,
+	OHB_W, OHB_GAP, CS_EXPD, LUCK_JACK,
+	NPARAM
+};
+static const char* PARAM_NAMES[NPARAM] = {
+	"TS", "TL", "LONG_SHARE", "HAND_W", "JACK_W", "MISS_K", "EPOOR_SHARE", "JACK_GAP",
+	"CHORD_W", "CHORD_EXP", "HARD_Z", "TARGET", "SUM_W", "HARD_MISS_MAX", "TOTAL_CAP", "TOTAL_KEEP",
+	"SHORT_LEN", "SHORT_EXP", "CHORD_GAP", "RAMP", "SWEEP_GAP", "SWEEP_W", "ROLL_JACK", "DELAY_GAP",
+	"DELAY_W", "GRACE_W", "GRACE_MAX", "GRACE_CJ", "BURST_W", "BURST_AVG", "FAST_GAP", "FAST_W",
+	"STEADY_GAP", "STEADY_TOL", "STEADY_RUN", "STEADY_CHORD", "STEADY_W", "STAIR_GAP", "STAIR_W", "MASH_GAP",
+	"MASH_MAX", "MASH_W", "JACK_CHORD", "JACK_EXP", "SAME_JACK", "SAME_DENS", "CJ_GAP", "CJ_JACK",
+	"CJ_DENS", "CS_MEM", "CJ_RUN", "CJ_RUN_MIN", "CJ_MIXED", "CJ_MIXED_W", "CJ_MIXED_MAX", "CJ_SLOW",
+	"CJ_SLOW_EXP", "CS_GAP", "CS_AVG", "CS_SLOPE", "CS_MIN", "JACK_CURVE", "MINI_RATIO", "MINI_W",
+	"JACK_CAP", "JACK_OVER", "OH_GAP", "OH_FILL", "OH_AVG", "OH_CS_W", "OH_ST_W", "LUCK_SPIKE",
+	"LUCK_KEEP", "LUCK_FLOW", "CYC_GAP", "CYC_W", "CYC_REPS", "ALT_GAP", "ALT_DIFF", "ALT_W",
+	"OHB_W", "OHB_GAP", "CS_EXPD", "LUCK_JACK",
+};
+// END PARAMS
+
+static double P[NPARAM];
+int param_count(void) { return NPARAM; }
+const char* param_name(int i) { return i >= 0 && i < NPARAM ? PARAM_NAMES[i] : ""; }
+void set_params(const double* p, int n) { memcpy(P, p, sizeof(double) * (n < NPARAM ? n : NPARAM)); }
+
+// gauges 0 EASY, 1 GROOVE, 2 HARD (this fork's LR2 values)
+static const double GAIN[3] = { 1.2, 1.0, 0.1 };
+static const double POOR[3] = { -4.8, -6.0, -10.0 };
+static const double EPOOR[3] = { -1.6, -2.0, -2.0 };
+
+// pattern labels of the notes (the skillsets): the same order as LABELS in the Lua
+// (index 2 is "technical": odd jacks and awkward delays, see the labels in note_diff)
+enum { L_STREAM, L_CHORDSTREAM, L_TECH, L_CHORDJACK, L_CHORD, L_DELAY, L_TRILL };
+
+// how much "x is under the cutoff g": 1 well under, 0 well over, a straight ramp over
+// g * (1 - RAMP) .. g * (1 + RAMP) in between (RAMP 0: a hard cutoff, x < g)
+static double under(double x, double g)
+{
+	double r = P[RAMP];
+	if (r <= 0) return x < g ? 1.0 : 0.0;
+	double v = (g * (1 + r) - x) / (2 * g * r);
+	return v < 0 ? 0 : v > 1 ? 1 : v;
+}
+// how much "x is over the cutoff g" (RAMP 0: x > g)
+static double over(double x, double g) { return P[RAMP] <= 0 ? (x > g ? 1.0 : 0.0) : 1 - under(x, g); }
+// a rule's weight w applied with strength s (0..1): 1 + (w - 1) * s
+static double apply(double w, double s) { return 1 + (w - 1) * s; }
+
+static double lr2_damage_scale(double total, double notes)
+{
+	double fix1 = 10.0 / fmin(10.0, fmax(1.0, floor(total / 16.0) - 5.0));
+	double fix2;
+	if (notes <= 20) fix2 = 10;
+	else if (notes < 30) fix2 = 8 + .2 * (30 - notes);
+	else if (notes < 60) fix2 = 5 + .2 * (60 - notes) / 3;
+	else if (notes < 125) fix2 = 4 + (125 - notes) / 65;
+	else if (notes < 250) fix2 = 3 + .008 * (250 - notes);
+	else if (notes < 500) fix2 = 2 + .004 * (500 - notes);
+	else if (notes < 1000) fix2 = 1 + .002 * (1000 - notes);
+	else fix2 = 1;
+	return fmax(fix1, fix2);
+}
+
+static int cmpd(const void* a, const void* b) { double x = *(const double*)a, y = *(const double*)b; return x < y ? -1 : x > y; }
+
+// Every note's difficulty d (not ln) and, with lab, its pattern label.
+// Notes sorted by time, col 0..6.
+static void note_diff(int n, const double* t, const int* col, double* d, int* lab)
+{
+	char* rjn = calloc(n, 1);
+	char* cjr = calloc(n, 1);
+	double ts = P[TS], tl = P[TL];
+	double ds = 0, dl = 0, hs[2] = { 0, 0 }, last = t[0];
+	double lastCol[7], lastGap[7];
+	int dirty[7];
+	for (int c = 0; c < 7; c++) { lastCol[c] = -1e9; lastGap[c] = 1e9; dirty[c] = 9; }
+	int prevMask = -1, prevMask2 = -2, prevChord = 0, steady = 0, stairCol = -9, stairDir = 0, prevI = 0;
+	// the last CYC_MAXP row masks (hist[1] the row before) and, per period p, how many rows in a
+	// row have repeated the row p back
+	int hist[CYC_MAXP + 1], crun[CYC_MAXP + 1];
+	for (int p = 0; p <= CYC_MAXP; p++) { hist[p] = -1; crun[p] = 0; }
+	double prevDt = 1e9, cavg = 0, cjf = 0;
+	int i = 0;
+	while (i < n) {
+		// a row: the notes less than CHORD_GAP after its first note
+		int j = i;
+		while (j < n && t[j] - t[i] < fmax(P[CHORD_GAP], 1e-4)) j++;
+		double dt = t[i] - last;
+		last = t[i];
+		double es = exp(-dt / ts), el = exp(-dt / tl);
+		ds *= es; dl *= el; hs[0] *= es; hs[1] *= es;
+		int chord = j - i, mask = 0, rowL = 0, rowR = 0;
+		double hc[2] = { 0, 0 };
+		for (int k = i; k < j; k++) {
+			int c = col[k];
+			mask |= 1 << c;
+			if (c < 3) { hc[0] += 1; rowL++; }
+			else if (c > 3) { hc[1] += 1; rowR++; }
+			else { hc[0] += .5; hc[1] += .5; }
+		}
+		int ov = __builtin_popcount(prevMask > 0 ? (mask & prevMask) : 0);
+		// a one-hand block jack: a hand plays the same 2+ notes as in the row before while the
+		// row as a whole changes (the other hand moves): the hand just pumps, OHB_W of the jack
+		int hm[2] = { mask & 7, (mask >> 4) & 7 }, ohb[2] = { 0, 0 };
+		for (int s = 0; s < 2; s++)
+			ohb[s] = prevMask > 0 && mask != prevMask && __builtin_popcount(hm[s]) >= 2
+				&& hm[s] == (s ? (prevMask >> 4) & 7 : prevMask & 7);
+		int same = chord >= 2 && mask == prevMask;
+		int pmask = prevMask;
+
+		// --- what kind of row this is (each a strength 0..1) ---
+		double wSweep = under(dt, P[SWEEP_GAP]);
+		double wDelay = under(dt, P[DELAY_GAP]) * (1 - under(prevDt, P[DELAY_GAP]));
+		double wBurst = under(dt, P[DELAY_GAP]) * (1 - under(cavg, P[BURST_AVG]));
+		double wFast = (1 - wSweep) * under(dt, P[FAST_GAP]) * under(prevDt, P[FAST_GAP]);
+		double wCj = (chord >= 3 && ov >= 2) ? under(dt, P[CJ_GAP]) : 0;
+		// a cycle: the rows repeat the row p back (p 3..CYC_MAXP) and the p rows of one turn are
+		// all different columns (each column once per turn, 1:1), single notes or 2-chords; it is
+		// rolled through like a trill, fully once the run is CYC_REPS turns long
+		double wCyc = 0;
+		for (int p = CYC_MAXP; p >= 1; p--) hist[p] = p > 1 ? hist[p - 1] : prevMask;
+		for (int p = 3; p <= CYC_MAXP; p++) {
+			crun[p] = (hist[p] >= 0 && mask == hist[p]) ? crun[p] + 1 : 0;
+			if (crun[p] == 0 || chord > 2) continue;
+			int u = mask, ok = 1;
+			for (int q = 1; q < p && ok; q++) { if (hist[q] < 0 || (u & hist[q])) ok = 0; else u |= hist[q]; }
+			if (!ok) continue;
+			double s = fmin(1.0, crun[p] / (p * P[CYC_REPS]));
+			if (s > wCyc) wCyc = s;
+		}
+		wCyc *= under(dt, P[CYC_GAP]);
+		double wMash = (prevMask2 >= 0 && mask == prevMask2 && (mask & prevMask) == 0 && chord <= P[MASH_MAX]) ? under(dt, P[MASH_GAP]) : 0;
+		if (dt < P[STEADY_GAP] * (1 + P[RAMP]) && fabs(dt - prevDt) <= P[STEADY_TOL] * dt) steady++; else steady = 0;
+		double wSteady = (steady >= P[STEADY_RUN] && chord >= P[STEADY_CHORD]) ? under(dt, P[STEADY_GAP]) : 0;
+		int sc = chord == 1 ? col[i] : -9;
+		int sdir = (sc >= 0 && stairCol >= 0 && abs(sc - stairCol) == 1) ? sc - stairCol : 0;
+		double wStair = (sdir != 0 && sdir == stairDir) ? under(dt, P[STAIR_GAP]) : 0;
+		// an alternation: a big chord and a small row in turn (5-chord, single, 5-chord, ...) in a
+		// chordstream: the hands take turns, so the row counts ALT_W in the densities
+		int big = chord > prevChord ? chord : prevChord;
+		double wAlt = (prevChord > 0 && abs(chord - prevChord) >= P[ALT_DIFF] && big >= 4) ? under(dt, P[ALT_GAP]) : 0;
+		stairCol = sc; stairDir = sdir;
+
+		// recent chordjack share and average chord size (memory CS_MEM s)
+		double ec = exp(-dt / P[CS_MEM]);
+		cjf = cjf * ec + wCj * (1 - ec);
+		cavg = cavg * ec + chord * (1 - ec);
+
+		// chordjack: a long run counts less, one mixed into other patterns more (up to
+		// CJ_MIXED_MAX notes, bigger blocks are palmed), a slow one is pumped with the wrist
+		double cjm = fmax(P[CJ_RUN_MIN], 1 - P[CJ_RUN] * cjf);
+		if (chord <= P[CJ_MIXED_MAX]) cjm *= apply(P[CJ_MIXED_W], under(cjf, P[CJ_MIXED]));
+		if (dt > P[CJ_SLOW]) cjm *= pow(P[CJ_SLOW] / dt, P[CJ_SLOW_EXP]);
+		// a delay right after a chord is a grace, in a chordjack section timed against it
+		double delayW = P[DELAY_W];
+		if (prevChord >= 2 && chord <= P[GRACE_MAX]) delayW += (P[GRACE_W] - P[DELAY_W]) * fmin(1.0, cjf / P[GRACE_CJ]);
+		// a dense chordstream: chords of 3+ that move count less the bigger the recent chords
+		double csw = 1;
+		if (chord >= 3 && !same && cavg > P[CS_AVG])
+			csw = apply(fmax(P[CS_MIN], 1 - P[CS_SLOPE] * (cavg - P[CS_AVG])), under(dt, P[CS_GAP]) * (1 - wCj));
+
+		// --- the row's weight in the densities: every rule multiplies, in this order ---
+		// burst wins over delay, delay wins over sweep (one rhythm reading per row)
+		double sBurst = wBurst, sDelay = wDelay * (1 - wBurst), sSweep = wSweep * (1 - wDelay) * (1 - wBurst);
+		double rf = apply(P[SWEEP_W], sSweep) * apply(delayW, sDelay) * apply(P[BURST_W], sBurst)
+			* apply(P[FAST_W], wFast) * apply(P[STEADY_W], wSteady) * apply(P[STAIR_W], wStair)
+			* (same ? P[SAME_DENS] : 1) * apply(P[CJ_DENS] * cjm, wCj) * csw * apply(P[MASH_W], wMash) * apply(P[CYC_W], wCyc)
+			* apply(P[ALT_W], wAlt * (1 - wCj));
+		double a = P[CHORD_EXP] - P[CS_EXPD] * (same ? 0 : (1 - wCj) * under(dt, P[CS_GAP]));
+		double rw = pow(chord, a) * rf;
+		ds += rw; dl += rw;
+		if (hc[0] > 0) hs[0] += rf * pow(hc[0], a);
+		if (hc[1] > 0) hs[1] += rf * pow(hc[1], a);
+		double base = (1 - P[LONG_SHARE]) * ds / ts + P[LONG_SHARE] * dl / tl;
+		double jc = (chord >= P[JACK_CHORD] ? pow(chord, P[JACK_EXP] - 1) : 1) * (same ? P[SAME_JACK] : 1)
+			* apply(P[CJ_JACK] * cjm, wCj);
+		double jf = P[JACK_GAP];
+		for (int k = i; k < j; k++) {
+			int c = col[k];
+			double h = c < 3 ? hs[0] : c > 3 ? hs[1] : .5 * (hs[0] + hs[1]);
+			double gap = t[k] - lastCol[c];
+			double jack = pow(jf / fmax(gap, jf), P[JACK_CURVE]) / jf;
+			// a roll / sweep row: the column comes back inside a rolling motion
+			jack *= apply(P[ROLL_JACK], wSweep);
+			// a minijack: the column's gap before was over MINI_RATIO times longer
+			double miniR = lastGap[c] / gap, wMini = over(miniR, P[MINI_RATIO]), wOh = 0;
+			jack *= apply(P[MINI_W], wMini);
+			// a one-hand jack: the hand hit at most OH_FILL other notes since this column's last
+			// hit and in this row, so it needs no control. OH_CS_W in a chordstream (recent average
+			// chord OH_AVG+), OH_ST_W in a stream
+			if (c != 3 && dirty[c] <= P[OH_FILL] && (c < 3 ? rowL : rowR) <= 1 + P[OH_FILL]) {
+				double inCs = 1 - under(cavg, P[OH_AVG]);
+				wOh = under(gap, P[OH_GAP]);
+				jack *= apply(P[OH_ST_W] + (P[OH_CS_W] - P[OH_ST_W]) * inCs, wOh);
+			}
+			if (c != 3 && ohb[c > 3]) jack *= apply(P[OHB_W], under(gap, P[OHB_GAP]));
+			lastGap[c] = gap;
+			lastCol[c] = t[k];
+			double rest = base + P[HAND_W] * h / ts + P[CHORD_W] * (chord - 1);
+			double jk = P[JACK_W] * jack * jc;
+			if (jk > P[JACK_CAP] * rest) jk = P[JACK_CAP] * rest + P[JACK_OVER] * (jk - P[JACK_CAP] * rest);
+			d[k] = rest + jk;
+			rjn[k] = pmask > 0 && ((pmask >> c) & 1);
+			cjr[k] = wCj >= .5;
+			if (lab) {
+				// labels only, not the rating:
+				// chordjack: a chordjack row, or a column hit again in the very next row when either
+				// row is a chord;
+				// technical: a delay / grace on a jacked column or a grace in a chordjack section, a
+				// single-note jack (the column in the very next row, not a chord), a minijack (that
+				// column's gap before was 3x+ longer), and a very fast jack (under 120 ms) that is
+				// half the note's difficulty; a column coming back after a few rows of a
+				// chordstream is just chordstream
+				int l;
+				int jacked = gap < .25 && jk >= .25 * d[k];
+				int rj = rjn[k] && dt < .25;
+				if (wCj >= .5) l = L_CHORDJACK;
+				else if (wDelay >= .5)
+					l = (jacked || (prevChord >= 2 && chord <= P[GRACE_MAX] && cjf >= .5 * P[GRACE_CJ])) ? L_TECH : L_DELAY;
+				else if (rj) l = (miniR >= 3 || (chord < 2 && prevChord < 2)) ? L_TECH : L_CHORDJACK;
+				else if (gap < .12 && (jk >= .5 * d[k] || (jacked && (wMini >= .5 || wOh >= .5)))) l = L_TECH;
+				else if (wMash >= .5) l = L_TRILL;
+				else if (chord >= 3 && under(dt, P[CS_GAP]) < .5) l = L_CHORD;
+				else l = cavg >= 1.8 ? L_CHORDSTREAM : L_STREAM;
+				lab[k] = l;
+			}
+		}
+		// a delay row and the row it is offset from are one delay
+		if (lab && wDelay >= .5)
+			for (int k = prevI; k < i; k++) if (lab[k] == L_STREAM || lab[k] == L_CHORDSTREAM) lab[k] = L_DELAY;
+		// the other columns of each hand that played in this row get one more note since their last hit
+		for (int k = i; k < j; k++) {
+			int c = col[k];
+			if (c == 3) continue;
+			for (int c2 = (c < 3 ? 0 : 4); c2 < (c < 3 ? 3 : 7); c2++) if (c2 != c) dirty[c2]++;
+		}
+		for (int k = i; k < j; k++) dirty[col[k]] = 0;
+		prevMask2 = prevMask; prevMask = mask; prevChord = chord; prevDt = dt;
+		prevI = i;
+		i = j;
+	}
+	// luck: a note over LUCK_SPIKE x the chart's median note (LUCK_FLOW x for a note whose column
+	// was not in the row just before: a stream or trill note; LUCK_JACK x for a jack note outside a
+	// chordjack row: a minijack or lone jack) keeps LUCK_KEEP of the excess
+	if (n > 10) {
+		double* tmp = malloc(sizeof(double) * n);
+		memcpy(tmp, d, sizeof(double) * n);
+		qsort(tmp, n, sizeof(double), cmpd);
+		double med = tmp[n / 2];
+		free(tmp);
+		for (int k = 0; k < n; k++) {
+			double cp = (P[LUCK_FLOW] > 0 && !rjn[k] ? P[LUCK_FLOW] : rjn[k] && !cjr[k] ? P[LUCK_JACK] : P[LUCK_SPIKE]) * med;
+			if (d[k] > cp) d[k] = cp + P[LUCK_KEEP] * (d[k] - cp);
+		}
+	}
+	// a short chart (under SHORT_LEN s of notes) can be mashed through: (length / SHORT_LEN)^SHORT_EXP
+	if (n > 1 && t[n - 1] - t[0] < P[SHORT_LEN]) {
+		double f = pow(fmax(t[n - 1] - t[0], 1.0) / P[SHORT_LEN], P[SHORT_EXP]);
+		for (int k = 0; k < n; k++) d[k] *= f;
+	}
+	free(rjn);
+	free(cjr);
+}
+
+// does the expected gauge clear with skill lnS. sum: the whole chart counted evenly (no cap)
+static int clears(int n, const double* d, int g, double lnS, double gain, double poor, int sum)
+{
+	double k = P[MISS_K], v = g == 2 ? 100 : 20, var = 0;
+	for (int i = 0; i < n; i++) {
+		double p = 1.0 / (1.0 + exp(-k * (log(d[i]) - lnS)));
+		if (g == 2) {
+			if (p > P[HARD_MISS_MAX]) p = P[HARD_MISS_MAX];
+			// HARD takes less damage under 32%
+			double dmg = poor * (v < 32 ? .6 : 1.0);
+			v += (1 - p) * gain + p * dmg;
+			var += p * (1 - p) * (gain - dmg) * (gain - dmg);
+			if (v > 100) { v = 100; var = 0; }
+			if (v - P[HARD_Z] * sqrt(var) < 2) return 0;
+		} else {
+			v += (1 - p) * gain + p * poor;
+			if (!sum && v > 100) v = 100;
+			if (v < 2) v = 2;
+		}
+	}
+	if (g == 2) return 1;
+	return v >= (sum ? 80 : P[TARGET]);
+}
+
+static double search(int n, const double* d, int g, double gain, double poor, int sum)
+{
+	double lo = log(0.05), hi = log(500.0);
+	for (int it = 0; it < 32; it++) {
+		double mid = .5 * (lo + hi);
+		if (clears(n, d, g, mid, gain, poor, sum)) hi = mid; else lo = mid;
+	}
+	return .5 * (lo + hi);
+}
+
+// out[0..2]: the (ln) skill EASY, GROOVE and HARD need
+void calc(int n, const double* t, const int* col, double total, double* out)
+{
+	double* d = malloc(sizeof(double) * n);
+	note_diff(n, t, col, d, NULL);
+	double notes = n;
+	if (total <= 0) total = 160 + (notes + fmin(fmax(notes - 400, 0), 200)) * .16;
+	for (int g = 0; g < 3; g++) {
+		double gain, poor;
+		if (g < 2) {
+			// a TOTAL over TOTAL_CAP per note only counts TOTAL_KEEP of the excess
+			double r = total / notes;
+			if (P[TOTAL_CAP] > 0 && r > P[TOTAL_CAP]) r = P[TOTAL_CAP] + P[TOTAL_KEEP] * (r - P[TOTAL_CAP]);
+			gain = GAIN[g] * r;
+			poor = POOR[g] + P[EPOOR_SHARE] * EPOOR[g];
+		} else {
+			gain = GAIN[2];
+			poor = (POOR[2] + P[EPOOR_SHARE] * EPOOR[2]) * lr2_damage_scale(total, notes);
+		}
+		out[g] = search(n, d, g, gain, poor, 0);
+		if (g < 2 && P[SUM_W] > 0) out[g] = (1 - P[SUM_W]) * out[g] + P[SUM_W] * search(n, d, g, gain, poor, 1);
+	}
+	free(d);
+}
+
+// technical on top of the note labels (labels only, not the rating):
+//  * a stream / delay note whose rhythm is complex: around its row (TECH_HALF gaps each way, a
+//    delay row counted with the row it is offset from) TECH_ODD+ of the neighbouring gap pairs are
+//    at an odd ratio (not 1, 2 or 4 within 6%, e.g. 4:3 or 3:2: polyrhythms, mixed triplets) and
+//    the gaps come in TECH_LENS+ different lengths (8% apart);
+//  * a note in a spike second (1.4x the notes of a busy second, 8+ notes, the debug view's
+//    SPIKES), unless it is a chordjack or chord note
+#define TECH_HALF 6
+#define TECH_ODD .35
+#define TECH_LENS 4
+#define TECH_DELAY .045
+static void tech_labels(int n, const double* t, int* lab)
+{
+	if (n < 2) return;
+	int* mid = malloc(sizeof(int) * n);           // each note's main row
+	double* mt = malloc(sizeof(double) * n);       // main row times
+	int M = 0;
+	double prevRow = 0;
+	for (int k = 0; k < n; k++) {
+		if (k == 0 || t[k] != t[k - 1]) {
+			if (k == 0 || t[k] - prevRow >= TECH_DELAY) mt[M++] = t[k];
+			prevRow = t[k];
+		}
+		mid[k] = M - 1;
+	}
+	if (M > 4) {
+		int NG = M - 1, NR = M - 2;
+		double* lg = malloc(sizeof(double) * NG);
+		int* ok = malloc(sizeof(int) * NR);
+		int* odd = malloc(sizeof(int) * NR);
+		char* cx = calloc(M, 1);
+		static const double SIMPLE[5] = {1, 2, 4, .5, .25};
+		for (int j = 0; j < NG; j++) lg[j] = log(fmax(mt[j + 1] - mt[j], 1e-3));
+		for (int j = 0; j < NR; j++) {
+			double g0 = mt[j + 1] - mt[j], g1 = mt[j + 2] - mt[j + 1];
+			ok[j] = g1 < .5 && g0 < .5;
+			double r = log(g1 / g0), best = 1e9;
+			for (int s = 0; s < 5; s++) best = fmin(best, fabs(r - log(SIMPLE[s])));
+			odd[j] = ok[j] && best > .06;
+		}
+		double w[2 * TECH_HALF];
+		for (int m = 0; m < M; m++) {
+			int a = m - TECH_HALF > 0 ? m - TECH_HALF : 0, b = m + TECH_HALF < NR ? m + TECH_HALF : NR;
+			int nok = 0, nodd = 0;
+			for (int j = a; j < b; j++) { nok += ok[j]; nodd += odd[j]; }
+			if (nok < 4) continue;
+			int ga = a, gb = m + TECH_HALF < NG ? m + TECH_HALF : NG, nw = 0;
+			for (int j = ga; j < gb; j++) w[nw++] = lg[j];
+			qsort(w, nw, sizeof(double), cmpd);
+			int lens = 1;
+			for (int j = 1; j < nw; j++) if (w[j] - w[j - 1] > .08) lens++;
+			cx[m] = (double)nodd / nok >= TECH_ODD && lens >= TECH_LENS;
+		}
+		for (int k = 0; k < n; k++)
+			if ((lab[k] == L_STREAM || lab[k] == L_DELAY) && cx[mid[k]]) lab[k] = L_TECH;
+		free(lg); free(ok); free(odd); free(cx);
+	}
+	// spikes
+	int S = (int)floor(t[n - 1] - t[0]) + 1;
+	int* secs = calloc(S, sizeof(int));
+	for (int k = 0; k < n; k++) secs[(int)floor(t[k] - t[0])]++;
+	double* srt = malloc(sizeof(double) * S);
+	int ns = 0;
+	for (int s = 0; s < S; s++) if (secs[s] > 0) srt[ns++] = secs[s];
+	qsort(srt, ns, sizeof(double), cmpd);
+	int qi = (int)(ns * .75) - 1;
+	double med = ns ? srt[qi > 0 ? qi : 0] : 0;
+	for (int k = 0; k < n; k++) {
+		int v = secs[(int)floor(t[k] - t[0])];
+		if (med > 0 && v >= med * 1.4 && v >= 8 && lab[k] != L_CHORDJACK && lab[k] != L_CHORD) lab[k] = L_TECH;
+	}
+	free(secs); free(srt); free(mid); free(mt);
+}
+
+// the notes' pattern labels (L_*) and ln difficulty, for the skillset of a chart
+void labels(int n, const double* t, const int* col, int* lab, double* ld)
+{
+	note_diff(n, t, col, ld, lab);
+	tech_labels(n, t, lab);
+	for (int k = 0; k < n; k++) ld[k] = log(ld[k]);
+}
+
+void calc_all(int m, const int* off, const double* t, const int* col, const double* totals, double* out)
+{
+	#pragma omp parallel for schedule(dynamic)
+	for (int i = 0; i < m; i++)
+		calc(off[i + 1] - off[i], t + off[i], col + off[i], totals[i], out + 3 * i);
+}
