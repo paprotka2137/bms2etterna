@@ -23,7 +23,8 @@ local sd = Def.ActorFrame {
 		self:visible(false)
 	end,
 	OnCommand = function(self)
-		self:visible(not (hideMSD() and #thesteps <= 1))
+		-- r9: 7k draws its own chart chips (mono.lua), this list stays hidden
+		self:visible(not hideMSD())
 	end,
 	TabChangedMessageCommand = function(self, params)
 		self:finishtweening()

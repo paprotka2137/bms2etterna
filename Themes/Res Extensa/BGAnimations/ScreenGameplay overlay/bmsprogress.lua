@@ -17,7 +17,8 @@ if (pcfg.ProgressBarStyle or 0) ~= 1 then
 end
 
 local allowedCustomization = pcfg.CustomizeGameplay
-local highlight = getMainColor("highlight")
+-- r8 Poster: the tables and the progress slider in lime
+local highlight = rxColor and rxColor("lime") or getMainColor("highlight")
 local C_TRACK = color("0.03,0.03,0.05,0.65")
 local C_EDGE = color("0.55,0.58,0.66,0.9")
 local C_TEXT = color("0.92,0.93,0.96,1")
@@ -178,16 +179,17 @@ local info = Def.ActorFrame {
 		shownTables = nil
 		infoRefresh(self)
 	end,
-	LoadFont("Common Normal") .. {
+	-- r8: the Poster theme's ExtraBold (em 48, so half the zoom of before)
+	LoadFont("RX Heavy") .. {
 		Name = "Title",
 		InitCommand = function(self)
-			self:y(-7):zoom(0.5):maxwidth(INFO_W / 0.5):diffuse(C_TEXT):shadowlength(1)
+			self:y(-7):zoom(0.25):maxwidth(INFO_W / 0.25):diffuse(C_TEXT):shadowlength(1)
 		end
 	},
-	LoadFont("Common Normal") .. {
+	LoadFont("RX Heavy") .. {
 		Name = "Tables",
 		InitCommand = function(self)
-			self:y(8):zoom(0.4):maxwidth(INFO_W / 0.4):diffuse(highlight):shadowlength(1)
+			self:y(8):zoom(0.2):maxwidth(INFO_W / 0.2):diffuse(highlight):shadowlength(1)
 		end
 	},
 	MovableBorder(INFO_W, 32, 1, 0, 0)

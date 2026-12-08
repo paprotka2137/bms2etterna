@@ -317,6 +317,11 @@ end
 -- chart's table: sl, st, oj or insane ★ (Scripts/BMSClearCalc.lua). Waits for the wheel like the densities.
 local function readClearDifficulty()
 	data.easyClear, data.hardClear, data.clearPrefix, data.hardPrefix = nil, nil, nil, nil
+	-- O2Jam play: the O2Jam level calc instead (Scripts/O2JamCalc.lua)
+	data.o2Level = nil
+	if data.steps and data.o2jam and getO2JamCalcLevel then
+		data.o2Level = getO2JamCalcLevel(data.steps, data.rate or 1)
+	end
 	data.skillsets = nil
 	if not data.steps or data.o2jam or not getBMSClearDifficulty then
 		return
@@ -493,7 +498,7 @@ local tabWindows
 do
 	local wide = SCREEN_WIDTH * 0.56
 	local narrow = capWideScale(360, 400)
-	local top, bottom = 41, SCREEN_HEIGHT - 82
+	local top, bottom = 41, SCREEN_HEIGHT - 34
 	local widths = {
 		[2] = wide, -- Scores
 		-- as wide as the Ranking list itself (ranking.lua uses ECFNWindow.width)
@@ -556,16 +561,17 @@ t[#t + 1] = p
 
 -- glass cards behind the chart facts and the best score, over the song's
 -- picture (the underlay draws it)
+-- Poster: no boxes, a faint ground and a white rule on top
 local function card(x, y, w, h)
-	p[#p + 1] = rxBox(x, y, w, h, rxColor("bg", 0.6))
-	p[#p + 1] = rxBox(x, y, w, 1, rxColor("white", 0.1))
-	p[#p + 1] = rxBox(x, y + h - 1, w, 1, rxColor("white", 0.1))
-	p[#p + 1] = rxBox(x, y, 1, h, rxColor("white", 0.1))
-	p[#p + 1] = rxBox(x + w - 1, y, 1, h, rxColor("white", 0.1))
+	-- round 3: the faint ground read as gray boxes, only the rule is left
+	p[#p + 1] = rxBox(x, y, w, 2, rxColor("white", 0.9))
 end
 card(L - 20, 312, PW + 40, 284)
 -- the score card sits under the chart's card, in the left column
-card(L - 20, 610, PW + 40, 284)
+-- r3: the score card moved to the middle column, under the options
+card(RL - 20, 584, RR - RL + 40, 284)
+-- Poster: the options get the middle column's card, under the headline
+card(RL - 20, 312, RR - RL + 40, 284)
 
 ---------------------------------------------------------------------------
 -- header: level and genre, the title big, subtitle, artist (the folder is in
@@ -574,30 +580,150 @@ card(L - 20, 610, PW + 40, 284)
 -- the chart preview.
 ---------------------------------------------------------------------------
 
+-- Poster: the header runs over both columns. The tables big in lime, the
+-- title as the headline, the artist (and subtitle) under it.
+local HW = RR - L
 -- the music rate, only when it is not 1.0x
-p[#p + 1] = rxText(rxFont.semibold, R, 104, 17, 1, 120, function()
+p[#p + 1] = rxText(rxFont.heavy, RR, 104, 26, 1, 160, function()
 	if data.rate and math.abs(data.rate - 1) > 0.001 then
 		return getRateString(notShit.round(data.rate, 3))
 	end
 	return nil
 end, rxColor("slow"))
--- the tables the chart is in, from the ranking site (rxChartTables), in the
--- level's accent; until the site answers, the table of the chart's pack
-p[#p + 1] = rxText(rxFont.semibold, L, 104, 20, 0, PW - 130, stepsOnly(function()
+-- every table the chart is in (Scripts/RXTables.lua)
+p[#p + 1] = rxText(rxFont.heavy, L, 102, 58, 0, HW - 400, stepsOnly(function()
 	return rxChartTablesText and rxChartTablesText(data.steps, data.song) or nil
-end), rxColor("muted"))
-p[#p + 1] = rxText(rxFont.normal, L, 146, 18, 0, PW, songOnly(function()
+end), rxColor("lime"))
+p[#p + 1] = rxText(rxFont.semibold, RR - 180, 106, 18, 1, 380, songOnly(function()
 	return string.upper(data.song:GetGenre() or "")
 end), rxColor("muted"))
-p[#p + 1] = rxText(rxFont.bold, L, 204, 42, 0, PW, songOnly(function()
+p[#p + 1] = rxText(rxFont.black, L - 6, 208, 130, 0, HW, songOnly(function()
 	return (data.song:GetDisplayMainTitle():gsub("[\r\n]+", " "))
 end), rxColor("white"))
-p[#p + 1] = rxText(rxFont.normal, L, 248, 20, 0, PW, songOnly(function()
-	return data.song:GetDisplaySubTitle()
-end), rxColor("muted"))
-p[#p + 1] = rxText(rxFont.semibold, L, 282, 22, 0, PW, songOnly(function()
-	return data.song:GetDisplayArtist()
-end), rxColor("text"))
+-- r9: the song's charts as a row of chips on the right of the artist line
+-- (only when it has more than one): difficulty and meter, the picked one a
+-- lime block. A click picks that chart.
+local CHIP_W, CHIP_H, CHIP_GAP, CHIP_MAX = 66, 30, 4, 7
+local function chartChips()
+	local song = data.song
+	if not song then
+		return {}, 0
+	end
+	local all = song:GetChartsMatchingFilter() or {}
+	if #all <= 1 then
+		return {}, 0
+	end
+	local cur = 1
+	for i, st in ipairs(all) do
+		if st == data.steps then
+			cur = i
+		end
+	end
+	-- a window of CHIP_MAX around the picked one
+	local first = math.max(1, math.min(cur - math.floor(CHIP_MAX / 2), #all - CHIP_MAX + 1))
+	local shown = {}
+	for i = first, math.min(#all, first + CHIP_MAX - 1) do
+		shown[#shown + 1] = {steps = all[i], delta = i - cur}
+	end
+	return shown, #shown
+end
+local chipsWidth = 0
+local chipRow = Def.ActorFrame {
+	RefreshCommand = function(self)
+		local shown, n = chartChips()
+		chipsWidth = n > 0 and n * (CHIP_W + CHIP_GAP) or 0
+		for i = 1, CHIP_MAX do
+			local c = self:GetChild("Chip" .. i)
+			local e = shown[i]
+			if e then
+				local x = RR - (n - i + 1) * (CHIP_W + CHIP_GAP) + CHIP_GAP
+				c:visible(true):x(x)
+				c:playcommand("Chip", e)
+			else
+				c:visible(false)
+			end
+		end
+	end,
+}
+for i = 1, CHIP_MAX do
+	local delta = 0
+	chipRow[#chipRow + 1] = Def.ActorFrame {
+		Name = "Chip" .. i,
+		InitCommand = function(self)
+			self:y(290 - CHIP_H / 2):visible(false)
+		end,
+		UIElements.QuadButton(1, 1) .. {
+			InitCommand = function(self)
+				self:halign(0):valign(0):zoomto(CHIP_W, CHIP_H)
+			end,
+			ChipCommand = function(self, e)
+				delta = e.delta
+				if e.delta == 0 then
+					self:diffuse(rxColor("lime"))
+				else
+					self:diffuse(color("#0a0a0a")):diffusealpha(0.85)
+				end
+			end,
+			MouseDownCommand = function(self, params)
+				if params.event ~= "DeviceButton_left mouse button" or noTab() or delta == 0 then
+					return
+				end
+				SCREENMAN:GetTopScreen():ChangeSteps(delta)
+			end,
+		},
+		-- the difficulty's color as a bar along the bottom
+		Def.Quad {
+			InitCommand = function(self)
+				self:halign(0):valign(1):y(CHIP_H):zoomto(CHIP_W, 3)
+			end,
+			ChipCommand = function(self, e)
+				self:diffuse(byDifficulty(e.steps:GetDifficulty())):visible(e.delta ~= 0)
+			end,
+		},
+		LoadFont("RX Heavy") .. {
+			InitCommand = function(self)
+				self:halign(0):xy(7, CHIP_H / 2):zoom(rxZoom("RX Heavy", 14)):maxwidth(26 / rxZoom("RX Heavy", 14))
+			end,
+			ChipCommand = function(self, e)
+				local d = e.steps:GetDifficulty()
+				self:settext(getShortDifficulty(d))
+				self:diffuse(e.delta == 0 and color("#0a0a0a") or byDifficulty(d))
+			end,
+		},
+		LoadFont("RX Heavy") .. {
+			InitCommand = function(self)
+				self:halign(1):xy(CHIP_W - 7, CHIP_H / 2):zoom(rxZoom("RX Heavy", 22)):maxwidth(32 / rxZoom("RX Heavy", 22))
+			end,
+			ChipCommand = function(self, e)
+				self:settext(tostring(e.steps:GetMeter()))
+				self:diffuse(e.delta == 0 and color("#0a0a0a") or rxColor("white"))
+			end,
+		},
+	}
+end
+-- the artist line gives way to the chips
+p[#p + 1] = LoadFont("RX SemiBold") .. {
+	InitCommand = function(self)
+		local z = rxZoom("RX SemiBold", 24)
+		self:xy(L, 290):halign(0):valign(0.5):zoom(z):diffuse(rxColor("text")):maxwidth(HW / z)
+	end,
+	RefreshCommand = function(self)
+		if not data.song then
+			self:settext("")
+			return
+		end
+		local a = data.song:GetDisplayArtist() or ""
+		local sub = data.song:GetDisplaySubTitle() or ""
+		if sub ~= "" then
+			a = a .. "    " .. sub
+		end
+		local z = rxZoom("RX SemiBold", 24)
+		local _, n = chartChips()
+		local room = n > 0 and HW - n * (CHIP_W + CHIP_GAP) - 24 or HW
+		self:maxwidth(room / z):settext(a)
+	end,
+}
+p[#p + 1] = chipRow
 
 -- a click on the title types it into the search (overlay/ecfnsearch.lua shows it)
 local function searchTitle()
@@ -619,13 +745,13 @@ local function togglePreview(event)
 	end
 end
 -- genre and subtitle/artist rows toggle the preview, the title row searches
-p[#p + 1] = rxClick(L, 120, PW, 62, togglePreview, noTab)
-p[#p + 1] = rxClick(L, 182, PW, 44, function(event)
+p[#p + 1] = rxClick(L, 80, HW, 80, togglePreview, noTab)
+p[#p + 1] = rxClick(L, 160, HW, 104, function(event)
 	if event == "DeviceButton_left mouse button" then
 		searchTitle()
 	end
 end, noTab)
-p[#p + 1] = rxClick(L, 226, PW, 74, togglePreview, noTab)
+p[#p + 1] = rxClick(L, 264, HW, 40, togglePreview, noTab)
 
 ---------------------------------------------------------------------------
 -- facts: BPM, notes, length, total
@@ -649,8 +775,9 @@ do
 	local cw = PW / #facts
 	for i, f in ipairs(facts) do
 		local x = L + (i - 1) * cw
-		p[#p + 1] = rxText(rxFont.semibold, x, y0 + 34, 28, 0, cw - 12, f[2], rxColor("white"))
-		p[#p + 1] = rxLabel(rxFont.normal, x, y0 + 62, 13, 0, f[1], rxColor("muted"))
+		-- r4: one size step per kind: facts 40, ratings 80, skillsets 40, labels 14
+		p[#p + 1] = rxText(rxFont.heavy, x, y0 + 40, 40, 0, cw - 12, f[2], rxColor("white"))
+		p[#p + 1] = rxLabel(rxFont.heavy, x, y0 + 76, 14, 0, f[1], rxColor("muted"))
 	end
 end
 
@@ -660,8 +787,8 @@ end
 ---------------------------------------------------------------------------
 
 do
-	local gx, gy, gw, gh = L, 474, PW, 52
-	p[#p + 1] = rxHLine(L, 392, PW, rxColor("white", 0.08))
+	local gx, gy, gw, gh = L, 590, PW, 64
+	p[#p + 1] = rxHLine(L, 420, PW, rxColor("white", 0.08))
 	p[#p + 1] = rxHLine(gx, gy + gh, gw, rxColor("line2"))
 	local noteColor = rxColor("text", 0.7)
 	local longColor = rxColor("dim")
@@ -734,25 +861,28 @@ do
 	-- good enough rating: the level the chart is to EASY and to HARD clear,
 	-- big, the HARD one in red
 	local half = PW / 2
-	p[#p + 1] = rxText(rxFont.bold, L, 426, 40, 0, half - 16, stepsOnly(function()
+	p[#p + 1] = rxText(rxFont.heavy, L, 490, 80, 0, half - 16, stepsOnly(function()
 		if data.o2jam then
-			return nil
+			return data.o2Level and string.format("%.1f", data.o2Level) or nil
 		end
 		return stars(data.easyClear, data.clearPrefix)
 	end), rxColor("easy"))
-	p[#p + 1] = rxText(rxFont.normal, L, 456, 13, 0, half - 16, stepsOnly(function()
-		return not data.o2jam and "EASY CLEAR" or nil
+	p[#p + 1] = rxText(rxFont.heavy, L, 544, 14, 0, half - 16, stepsOnly(function()
+		if data.o2jam then
+			return data.o2Level and "O2JAM LEVEL" or nil
+		end
+		return "EASY CLEAR"
 	end), rxColor("muted"))
-	p[#p + 1] = rxText(rxFont.bold, L + half, 426, 40, 0, half - 16, stepsOnly(function()
+	p[#p + 1] = rxText(rxFont.heavy, L + half, 490, 80, 0, half - 16, stepsOnly(function()
 		if data.o2jam then
 			return nil
 		end
 		return stars(data.hardClear, data.hardPrefix)
 	end), rxColor("#ff4545"))
-	p[#p + 1] = rxText(rxFont.normal, L + half, 456, 13, 0, half - 16, stepsOnly(function()
+	p[#p + 1] = rxText(rxFont.heavy, L + half, 544, 14, 0, half - 16, stepsOnly(function()
 		return not data.o2jam and "HARD CLEAR" or nil
 	end), rxColor("muted"))
-	p[#p + 1] = rxText(rxFont.normal, R, 456, 12, 1, 200, stepsOnly(function()
+	p[#p + 1] = rxText(rxFont.heavy, R, 544, 12, 1, 200, stepsOnly(function()
 		return not data.o2jam and "good enough rating" or nil
 	end), rxColor("dim"))
 	-- the main skillset under the graph: the pattern most of the chart's hard
@@ -772,13 +902,13 @@ do
 			return s and getBMSPatternColor and rxColor(getBMSPatternColor(s.key)) or rxColor("text")
 		end
 	end
-	p[#p + 1] = rxText(rxFont.semibold, L, 556, 22, 0, half - 16, skillset(1), skillsetColor(1))
-	p[#p + 1] = rxText(rxFont.semibold, L + half, 556, 22, 0, half - 16, skillset(2), skillsetColor(2))
-	p[#p + 1] = rxText(rxFont.normal, L, 580, 13, 0, half - 16, stepsOnly(function()
+	p[#p + 1] = rxText(rxFont.heavy, L, 708, 40, 0, half - 16, skillset(1), skillsetColor(1))
+	p[#p + 1] = rxText(rxFont.heavy, L + half, 708, 40, 0, half - 16, skillset(2), skillsetColor(2))
+	p[#p + 1] = rxText(rxFont.heavy, L, 744, 14, 0, half - 16, stepsOnly(function()
 		return not data.o2jam and data.skillsets and "MAIN SKILLSET" or nil
 	end), rxColor("muted"))
 	local scaleNames = {insane = "insane (sp)", satellite = "Satellite (sl)", stella = "Stella (st)", overjoy = "Overjoy (oj)"}
-	p[#p + 1] = rxClick(L, 396, PW, 70, function(event)
+	p[#p + 1] = rxClick(L, 440, PW, 110, function(event)
 		local dir
 		if event == "DeviceButton_left mouse button" then
 			dir = 1
@@ -801,7 +931,7 @@ end
 ---------------------------------------------------------------------------
 
 do
-	local y0 = 104
+	local y0 = 330
 	local options = {
 		{
 			label = THEME:GetString("GeneralInfo", "ProfileArrange"),
@@ -905,9 +1035,9 @@ do
 		else
 			p[#p + 1] = rxLabel(rxFont.normal, x, y0 + 14, 13, 0, string.upper(o.label), rxColor("muted"), cw - 16)
 		end
-		p[#p + 1] = rxText(rxFont.semibold, x, y0 + 44, 26, 0, cw - 16, function()
+		p[#p + 1] = rxText(rxFont.heavy, x, y0 + 46, 32, 0, cw - 16, function()
 			return o.value()
-		end, rxColor("text"))
+		end, rxColor("white"))
 		p[#p + 1] = rxClick(x, y0, cw - 8, 70, o.click, noTab)
 	end
 	-- the play mode, one line under the grid: BMS or O2Jam rules, Auto lets
@@ -942,9 +1072,9 @@ do
 		end,
 	}
 	p[#p + 1] = lf
-	local y0 = 626
-	-- the left column, under the chart's card
-	local L, R = L, R
+	-- r3: the middle column, under the options (the left was crowded)
+	local y0 = 600
+	local L, R = RL, RR
 	local PW = R - L
 	lf[#lf + 1] = rxLampChip(L, y0, 150, 28, 15, function()
 		if not data.steps then
@@ -1032,6 +1162,42 @@ do
 		return table.concat(parts, "     ")
 	end, rxColor("muted"))
 
+	-- r9: VIEW RESULT opens the result screen of the best score (only when
+	-- the game kept its replay data, the result screen needs it)
+	local function canView()
+		return (BMSScoreCardMode or "local") == "local" and data.best ~= nil
+			and data.best.HasReplayData ~= nil and data.best:HasReplayData()
+	end
+	local vw, vh = 170, 30
+	local vx, vy = R - vw, by + 21
+	local viewHover = false
+	-- the button itself (white, lime under the mouse); the text over it
+	lf[#lf + 1] = UIElements.QuadButton(1, 1) .. {
+		InitCommand = function(self)
+			self:halign(0):valign(0):xy(vx, vy):zoomto(vw, vh)
+		end,
+		RefreshCommand = function(self)
+			self:visible(canView()):diffuse(viewHover and rxColor("lime") or rxColor("white"))
+		end,
+		MouseOverCommand = function(self)
+			viewHover = true
+			self:diffuse(rxColor("lime"))
+		end,
+		MouseOutCommand = function(self)
+			viewHover = false
+			self:diffuse(rxColor("white"))
+		end,
+		MouseDownCommand = function(self, params)
+			if params.event ~= "DeviceButton_left mouse button" or noTab() or not canView() then
+				return
+			end
+			SCREENMAN:GetTopScreen():ShowEvalScreenForScore(data.best)
+		end,
+	}
+	lf[#lf + 1] = rxText(rxFont.heavy, vx + vw / 2, vy + vh / 2, 16, 0.5, vw - 8, function()
+		return canView() and "VIEW RESULT" or nil
+	end, color("#0a0a0a"))
+
 	-- the best score's judgments: PGREAT GREAT GOOD BAD POOR
 	local jn = {"PGREAT", "GREAT", "GOOD", "BAD", "POOR"}
 	local jc = {"pg", "gr", "gd", "bd", "pr"}
@@ -1061,8 +1227,8 @@ BMSScoreCardMode = BMSScoreCardMode or "local"
 BMSRivals = BMSRivals or {mode = "passed", vsSide = "ahead"}
 
 do
-	local y0 = 626
-	local L, R = L, R
+	local y0 = 600
+	local L, R = RL, RR
 	local PW = R - L
 	local RK = BMSRanking
 	local N = 7 -- rows shown
@@ -1450,13 +1616,14 @@ do
 			end,
 			RefreshCommand = function(self)
 				self:visible(data.steps ~= nil)
-				self:diffuse(BMSScoreCardMode == m[1] and rxColor("white", 0.16) or rxColor("white", 0.04))
+				-- r3 Poster: the picked one is a lime block, the others bare text
+				self:diffuse(BMSScoreCardMode == m[1] and rxColor("lime") or rxColor("white", 0))
 			end,
 		}
-		p[#p + 1] = rxText(rxFont.semibold, x + bw / 2, y0 + 14, 13, 0.5, bw - 6, function()
+		p[#p + 1] = rxText(rxFont.heavy, x + bw / 2, y0 + 14, 15, 0.5, bw - 6, function()
 			return data.steps and m[2] or nil
 		end, function()
-			return BMSScoreCardMode == m[1] and rxColor("white") or rxColor("muted")
+			return BMSScoreCardMode == m[1] and color("#0a0a0a") or rxColor("muted")
 		end)
 		p[#p + 1] = rxClick(x, y0, bw, 28, function(event)
 			if event ~= "DeviceButton_left mouse button" or BMSScoreCardMode == m[1] then

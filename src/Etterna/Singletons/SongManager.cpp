@@ -36,6 +36,7 @@
 #include <mutex>
 #include <utility>
 #include <fstream>
+#include <regex>
 #include <cmath>
 
 #include "Core/Platform/Platform.hpp"
@@ -222,7 +223,36 @@ struct OsuDiff
 	std::string background; // [Events] 0,0,"file"
 	int mode{ -1 };
 	int keys{ 0 };
+	// the notes' columns in order, and the first/last note time: a rate
+	// copy ("Hard 1.1x") has the same columns with the times scaled
+	std::string pattern;
+	double firstMs{ 0 };
+	double lastMs{ 0 };
+	int notes{ 0 };
 };
+
+// the rate in a difficulty name: "Hard 1.1x", "[1.25x] Insane", "x0.9",
+// "Another (1.2x rate)"; 1.0 when there is none
+double
+OsuNameRate(const std::string& version)
+{
+	static const std::regex after("(^|[^0-9.])([0-9]\\.[0-9]+|[0-9])\\s*x(?![a-z])",
+								  std::regex::icase);
+	static const std::regex before("(^|[^a-z])x\\s*([0-9]\\.[0-9]+)",
+								   std::regex::icase);
+	std::smatch m;
+	for (auto* re : { &after, &before }) {
+		if (std::regex_search(version, m, *re)) {
+			try {
+				const auto r = std::stod(m[2].str());
+				if (r >= 0.5 && r <= 2.0)
+					return r;
+			} catch (...) {
+			}
+		}
+	}
+	return 1.0;
+}
 
 std::string
 OsuTrim(const std::string& s)
@@ -289,6 +319,26 @@ ParseOsuDiff(const std::string& zipName, const std::string& text)
 			try {
 				if (uninherited && std::stod(f[1]) > 0)
 					d.timing += f[0] + ":" + f[1] + ";";
+			} catch (...) {
+			}
+		} else if (section == "HitObjects") {
+			// x,y,time,type,... ; the column is x * keys / 512
+			auto c1 = line.find(',');
+			auto c2 = c1 == std::string::npos ? c1 : line.find(',', c1 + 1);
+			auto c3 = c2 == std::string::npos ? c2 : line.find(',', c2 + 1);
+			if (c3 == std::string::npos)
+				continue;
+			try {
+				const auto x = std::stod(line.substr(0, c1));
+				const auto t = std::stod(line.substr(c2 + 1, c3 - c2 - 1));
+				const auto k = d.keys > 0 ? d.keys : 7;
+				auto col = static_cast<int>(x * k / 512);
+				col = std::max(0, std::min(k - 1, col));
+				if (d.notes == 0)
+					d.firstMs = t;
+				d.lastMs = std::max(d.lastMs, t);
+				d.pattern += static_cast<char>('a' + col);
+				d.notes++;
 			} catch (...) {
 			}
 		}
@@ -382,6 +432,82 @@ SongManager::InstallOsz(const std::string& sZipFile,
 		return 0;
 	}
 
+	// Rate copies: the same chart again at 1.1x, 1.2x... (the game has its
+	// own rates). Diffs with the same notes in the same columns are one
+	// chart: the one nearest 1.0x by the rate in its name (the first one when
+	// no name has a rate) stays, the others are dropped if they are longer or
+	// shorter (played at another speed) or have a rate in their name.
+	auto skippedRates = 0;
+	{
+		std::vector<bool> drop(diffs.size(), false);
+		for (size_t i = 0; i < diffs.size(); i++) {
+			if (drop[i] || diffs[i].notes < 10)
+				continue;
+			std::vector<size_t> same{ i };
+			for (size_t j = i + 1; j < diffs.size(); j++) {
+				if (!drop[j] && diffs[j].pattern == diffs[i].pattern)
+					same.push_back(j);
+			}
+			if (same.size() < 2)
+				continue;
+			// copies at another speed only: an identical chart at the same
+			// length (other hitsounds, another background) stays
+			const auto len = [&](size_t k) {
+				return std::max(1.0, diffs[k].lastMs - diffs[k].firstMs);
+			};
+			auto keep = same.front();
+			auto best = std::abs(OsuNameRate(diffs[keep].version) - 1.0);
+			for (auto k : same) {
+				const auto r = std::abs(OsuNameRate(diffs[k].version) - 1.0);
+				if (r < best - 1e-9) {
+					best = r;
+					keep = k;
+				}
+			}
+			for (auto k : same) {
+				if (k == keep)
+					continue;
+				const auto ratio = len(keep) / len(k);
+				if (std::abs(ratio - 1.0) > 0.01 ||
+					std::abs(OsuNameRate(diffs[k].version) - 1.0) > 1e-9) {
+					drop[k] = true;
+					skippedRates++;
+					Locator::getLogger()->info(
+					  "osu!: {} skipping \"{}\", a rate copy of \"{}\"",
+					  setName,
+					  diffs[k].version,
+					  diffs[keep].version);
+				}
+			}
+		}
+		// a "1.2x" diff whose 1.0x is in the set under another note pattern
+		// (resnapped) is still a copy: same name without the rate
+		auto baseName = [](std::string v) {
+			static const std::regex rate(
+			  "\\s*[\\[(]?\\s*(x\\s*[0-9]\\.[0-9]+|[0-9](\\.[0-9]+)?\\s*x)(\\s*rate)?\\s*[\\])]?\\s*",
+			  std::regex::icase);
+			return make_lower(OsuTrim(std::regex_replace(v, rate, " ")));
+		};
+		for (size_t i = 0; i < diffs.size(); i++) {
+			if (drop[i] || std::abs(OsuNameRate(diffs[i].version) - 1.0) < 1e-9)
+				continue;
+			for (size_t j = 0; j < diffs.size(); j++) {
+				if (j != i && !drop[j] &&
+					std::abs(OsuNameRate(diffs[j].version) - 1.0) < 1e-9 &&
+					baseName(diffs[j].version) == baseName(diffs[i].version)) {
+					drop[i] = true;
+					skippedRates++;
+					break;
+				}
+			}
+		}
+		std::vector<OsuDiff> kept;
+		for (size_t i = 0; i < diffs.size(); i++)
+			if (!drop[i])
+				kept.push_back(diffs[i]);
+		diffs = std::move(kept);
+	}
+
 	// one song folder per audio file + timing
 	std::vector<std::pair<std::string, std::vector<const OsuDiff*>>> groups;
 	for (auto& d : diffs) {
@@ -472,11 +598,14 @@ SongManager::InstallOsz(const std::string& sZipFile,
 		}
 	}
 	SCREENMAN->SystemMessage(fmt::format(
-	  "Installed {} ({} song folder{}, {} files)",
+	  "Installed {} ({} song folder{}, {} files{})",
 	  setName,
 	  folders,
 	  folders == 1 ? "" : "s",
-	  files));
+	  files,
+	  skippedRates > 0
+		? fmt::format(", skipped {} rate cop{}", skippedRates, skippedRates == 1 ? "y" : "ies")
+		: ""));
 	return folders;
 }
 

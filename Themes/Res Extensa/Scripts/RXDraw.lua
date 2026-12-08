@@ -8,6 +8,9 @@ local fontEm = {
 	["RX Large"] = 48,
 	["RX Light"] = 48,
 	["RX Bold"] = 48,
+	["RX Black"] = 96,
+	["RX Heavy"] = 48,
+	["RX Outline"] = 160,
 	["Common Normal"] = 24,
 	["Common Large"] = 48,
 }
@@ -17,9 +20,22 @@ function rxZoom(font, px)
 	return px / (fontEm[font] or 24)
 end
 
+-- RX Black imports the same 48px Japanese glyphs as RX Heavy, but its em is
+-- twice as big, so Japanese came out at half size in it. Text that is not
+-- plain ASCII goes to RX Heavy instead (the same em as those glyphs).
+function rxIsWide(s)
+	return type(s) == "string" and s:find("[\128-\255]") ~= nil
+end
+function rxFontFor(font, s)
+	if font == "RX Black" and rxIsWide(s) then
+		return "RX Heavy"
+	end
+	return font
+end
+
 -- text that reads get() on Refresh. c is a color or a function giving one
 -- (read on Refresh too). align 0 left, 0.5 middle, 1 right; y is the middle.
-function rxText(font, x, y, px, align, maxw, get, c)
+local function rxTextOne(font, x, y, px, align, maxw, get, c, keep)
 	local z = rxZoom(font, px)
 	return LoadFont(font) .. {
 		InitCommand = function(self)
@@ -34,7 +50,11 @@ function rxText(font, x, y, px, align, maxw, get, c)
 		end,
 		RefreshCommand = function(self)
 			if get then
-				self:settext(get() or "")
+				local s = get() or ""
+				if keep and not keep(s) then
+					s = ""
+				end
+				self:settext(s)
 			end
 			if type(c) == "function" then
 				self:diffuse(c() or rxColor("text"))
@@ -43,8 +63,20 @@ function rxText(font, x, y, px, align, maxw, get, c)
 	}
 end
 
+function rxText(font, x, y, px, align, maxw, get, c)
+	if font ~= "RX Black" then
+		return rxTextOne(font, x, y, px, align, maxw, get, c)
+	end
+	-- a pair: RX Black for plain text, RX Heavy when there is Japanese
+	return Def.ActorFrame {
+		rxTextOne("RX Black", x, y, px, align, maxw, get, c, function(s) return not rxIsWide(s) end),
+		rxTextOne("RX Heavy", x, y, px, align, maxw, get, c, rxIsWide),
+	}
+end
+
 -- fixed text
 function rxLabel(font, x, y, px, align, text, c, maxw)
+	font = rxFontFor(font, text)
 	local z = rxZoom(font, px)
 	return LoadFont(font) .. {
 		InitCommand = function(self)

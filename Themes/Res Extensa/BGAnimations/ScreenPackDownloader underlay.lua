@@ -17,7 +17,9 @@ local buttonw = 120
 local buttonh = 22
 local fontScale = 0.5
 
-local accent = getMainColor("positive")
+-- r7 Poster: lime accents, ink top bar, white rule (the text is Inter
+-- ExtraBold through the song select font swap, Scripts/BMSRules.lua)
+local accent = hideMSD() and rxColor("lime") or getMainColor("positive")
 local nameInput = ""
 local inputting = false
 
@@ -52,7 +54,12 @@ local o = Def.ActorFrame {
 		InitCommand = function(self)
 			self:halign(0):valign(0)
 			self:zoomto(SCREEN_WIDTH, searchy + searchh / 2 + 8)
-			self:diffuse(color("#000000")):diffusealpha(0.5)
+			self:diffuse(color("#0a0a0a")):diffusealpha(0.95)
+		end
+	},
+	Def.Quad {
+		InitCommand = function(self)
+			self:halign(0):valign(0):y(searchy + searchh / 2 + 8):zoomto(SCREEN_WIDTH, math.max(1, 2 * SCREEN_HEIGHT / 1080)):diffuse(rxColor("white"))
 		end
 	},
 	LoadFont("Common Large") .. {

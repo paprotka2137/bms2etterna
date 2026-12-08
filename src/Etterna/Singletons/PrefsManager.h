@@ -158,6 +158,8 @@ class PrefsManager
 	Preference<bool> m_AllowStartToGiveUp;
 	Preference<bool> m_AllowHoldForOptions;
 	Preference<bool> m_bShowNativeLanguage;
+	// multiplayer: hitting 0 life keeps you playing, the score is still failed
+	Preference<bool> m_bMultiNoFail;
 	Preference<bool> m_bFullTapExplosions;
 	Preference<bool> m_bNoGlow;
 	Preference<bool> m_bReplaysUseScoreMods;

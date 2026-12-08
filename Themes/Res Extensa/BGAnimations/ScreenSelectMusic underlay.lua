@@ -49,13 +49,10 @@ return Def.ActorFrame {
 			local tex = self:GetTexture()
 			local w, h = tex:GetSourceWidth(), tex:GetSourceHeight()
 			local z = math.max(SCREEN_WIDTH / math.max(w, 1), SCREEN_HEIGHT / math.max(h, 1))
-			-- a little bigger than the screen so it can slide in and pulse
-			z = z * 1.04
+			-- covers the screen and stays still, only fades in
 			self:zoomto(w * z, h * z)
-			self:xy(SCREEN_CENTER_X + 40, SCREEN_CENTER_Y):diffusealpha(0)
-			self:decelerate(0.35):x(SCREEN_CENTER_X):diffusealpha(1)
-			-- a soft pulse on the beat of the preview
-			self:effectclock("beat"):pulse():effectmagnitude(1, 1.012, 1):effectperiod(1)
+			self:xy(SCREEN_CENTER_X, SCREEN_CENTER_Y):diffusealpha(0)
+			self:linear(0.25):diffusealpha(1)
 		end,
 	},
 	-- the veil: dark enough on the left for the panel, a bit lighter in the
@@ -70,6 +67,12 @@ return Def.ActorFrame {
 		InitCommand = function(self)
 			self:halign(0):valign(0):x(ecfnX(1244)):zoomto(SCREEN_WIDTH - ecfnX(1244), SCREEN_HEIGHT)
 			self:diffuse(rxColor("bg", 0.7))
+		end,
+	},
+	-- Poster: a white rule down the wheel's left edge
+	Def.Quad {
+		InitCommand = function(self)
+			self:halign(0):valign(0):x(ecfnX(1240)):zoomto(math.max(1, 2 * ecfnScale()), SCREEN_HEIGHT):diffuse(rxColor("white"))
 		end,
 	},
 	-- a fullscreen button for right click pausing so your right clicks dont pause accidentally

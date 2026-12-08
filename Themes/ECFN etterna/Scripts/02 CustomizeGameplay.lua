@@ -83,6 +83,9 @@ local function loadValuesTable()
 	MovableValues.BMSProgressY = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).GameplayXYCoordinates[keymode].BMSProgressY
 	MovableValues.BMSProgressWidth = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).GameplaySizes[keymode].BMSProgressWidth
 	MovableValues.BMSProgressHeight = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).GameplaySizes[keymode].BMSProgressHeight
+	MovableValues.O2JamPillsX = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).GameplayXYCoordinates[keymode].O2JamPillsX
+	MovableValues.O2JamPillsY = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).GameplayXYCoordinates[keymode].O2JamPillsY
+	MovableValues.O2JamPillsZoom = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).GameplaySizes[keymode].O2JamPillsZoom
 end
 
 function unsetMovableKeymode()
@@ -115,6 +118,45 @@ Movable = {
 	message = {},
 	current = "None",
 	pressed = false,
+	-- 7k: O2Jam pills (only in O2Jam play): position on g, size on \
+	DeviceButton_g = {
+		name = "O2JamPills",
+		textHeader = "O2Jam Pills Position:",
+		element = {},
+		properties = {"X", "Y"},
+		elementTree = "GameplayXYCoordinates",
+		DeviceButton_up = {
+			property = "Y",
+			inc = -3
+		},
+		DeviceButton_down = {
+			property = "Y",
+			inc = 3
+		},
+		DeviceButton_left = {
+			property = "X",
+			inc = -3
+		},
+		DeviceButton_right = {
+			property = "X",
+			inc = 3
+		}
+	},
+	DeviceButton_backslash = {
+		name = "O2JamPills",
+		textHeader = "O2Jam Pills Size:",
+		element = {},
+		properties = {"Zoom"},
+		elementTree = "GameplaySizes",
+		DeviceButton_up = {
+			property = "Zoom",
+			inc = 0.05
+		},
+		DeviceButton_down = {
+			property = "Zoom",
+			inc = -0.05
+		}
+	},
 	DeviceButton_1 = {
 		name = "Judge",
 		textHeader = "Judgment Label Position:",

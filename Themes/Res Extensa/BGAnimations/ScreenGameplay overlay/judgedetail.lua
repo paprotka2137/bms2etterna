@@ -56,49 +56,58 @@ local function Label(font, x, y, px, align, text, c)
 end
 
 local o2 = isO2JamPlay()
+-- r8 Poster: laid out like the result screen's judgment table. A white rule
+-- on an ink ground, TOTAL / FAST / SLOW over the columns, the judgments in
+-- their colors, big counts. O2Jam has no GREAT and no empty POOR: those rows
+-- are left out there.
 local names = {"PGREAT", "GREAT", "GOOD", "BAD", "EMPTY POOR", "POOR"}
+local shown = {1, 2, 3, 4, 6, 5}
 if o2 then
-	names = {"COOL", "–", "GOOD", "BAD", "–", "MISS"}
+	names = {"COOL", "", "GOOD", "BAD", "", "MISS"}
+	shown = {1, 3, 4, 6}
 end
 local cols = {rxColor("pg"), rxColor("gr"), rxColor("gd"), rxColor("bd"), rxColor("pr"), rxColor("pr")}
 
-local xName, xCount, xFast, xSlow = 20, 200, 270, 340
+local ROW, TOP = 44, 66
+PH = TOP + ROW * #shown + 64
+local xName, xCount, xFast, xSlow = 20, 220, 284, 344
 local panel = Def.ActorFrame {
 	InitCommand = function(self)
 		self:zoom(zoom):xy(-PW * zoom, -PH * zoom / 2)
 	end,
 	Def.Quad {
 		InitCommand = function(self)
-			self:halign(0):valign(0):zoomto(PW, PH):diffuse(rxColor("line"))
+			self:halign(0):valign(0):zoomto(PW, PH):diffuse(color("0.04,0.04,0.04,0.92"))
 		end,
 	},
 	Def.Quad {
 		InitCommand = function(self)
-			self:halign(0):valign(0):xy(1, 1):zoomto(PW - 2, PH - 2):diffuse(rxColor("bg", 0.9))
+			self:halign(0):valign(0):zoomto(PW, 4):diffuse(rxColor("white"))
 		end,
 	},
-	Label(rxFont.normal, xFast, 24, 14, 1, "FAST", rxColor("fast")),
-	Label(rxFont.normal, xSlow, 24, 14, 1, "SLOW", rxColor("slow")),
+	Label(rxFont.heavy, xCount, 30, 14, 1, "TOTAL", rxColor("muted")),
+	Label(rxFont.heavy, xFast, 30, 14, 1, "FAST", rxColor("fast")),
+	Label(rxFont.heavy, xSlow, 30, 14, 1, "SLOW", rxColor("slow")),
 }
-for k = 1, 6 do
-	local y = 60 + 36 * (k - 1)
-	panel[#panel + 1] = Label(rxFont.semibold, xName, y, 17, 0, names[k], names[k] == "–" and rxColor("dim") or cols[k])
-	panel[#panel + 1] = LiveText(rxFont.semibold, xCount, y, 20, 1, rxColor("white"), function()
+for n, k in ipairs(shown) do
+	local y = TOP + ROW * (n - 1)
+	panel[#panel + 1] = Label(rxFont.heavy, xName, y, 22, 0, names[k], cols[k])
+	panel[#panel + 1] = LiveText(rxFont.heavy, xCount, y, 30, 1, rxColor("white"), function()
 		return counts[k]
 	end)
 	if k > 1 then
-		panel[#panel + 1] = LiveText(rxFont.normal, xFast, y, 16, 1, rxColor("text"), function()
+		panel[#panel + 1] = LiveText(rxFont.heavy, xFast, y, 22, 1, rxColor("fast"), function()
 			return fast[k]
 		end)
 	end
 	if k > 1 and k ~= 5 then
-		panel[#panel + 1] = LiveText(rxFont.normal, xSlow, y, 16, 1, rxColor("text"), function()
+		panel[#panel + 1] = LiveText(rxFont.heavy, xSlow, y, 22, 1, rxColor("slow"), function()
 			return slow[k]
 		end)
 	end
 	panel[#panel + 1] = Def.Quad {
 		InitCommand = function(self)
-			self:halign(0):valign(0):xy(xName, y + 17):zoomto(PW - 40, 1):diffuse(rxColor("hover"))
+			self:halign(0):valign(0):xy(xName, y + ROW / 2 - 1):zoomto(PW - 40, 1):diffuse(rxColor("white", 0.12))
 		end,
 	}
 end
@@ -108,21 +117,25 @@ local function total(t)
 	return t[2] + t[3] + t[4] + t[5] + t[6]
 end
 do
-	local y = 60 + 36 * 6 + 8
-	panel[#panel + 1] = Label(rxFont.normal, xName, y, 14, 0, "MAX COMBO", rxColor("muted"))
-	panel[#panel + 1] = LiveText(rxFont.semibold, xCount, y, 17, 1, rxColor("text"), function()
+	local y = TOP + ROW * #shown + 4
+	panel[#panel + 1] = Def.Quad {
+		InitCommand = function(self)
+			self:halign(0):valign(0):xy(0, y - 14):zoomto(PW, 2):diffuse(rxColor("white"))
+		end,
+	}
+	panel[#panel + 1] = Label(rxFont.heavy, xName, y + 6, 13, 0, "MAX COMBO", rxColor("muted"))
+	panel[#panel + 1] = LiveText(rxFont.heavy, xName, y + 32, 24, 0, rxColor("lime"), function()
 		return maxCombo
 	end)
-	panel[#panel + 1] = LiveText(rxFont.semibold, xFast, y, 16, 1, rxColor("fast"), function()
+	panel[#panel + 1] = Label(rxFont.heavy, 150, y + 6, 13, 0, "BREAK", rxColor("muted"))
+	panel[#panel + 1] = LiveText(rxFont.heavy, 150, y + 32, 24, 0, rxColor("white"), function()
+		return counts[4] + counts[6]
+	end)
+	panel[#panel + 1] = LiveText(rxFont.heavy, xFast, y + 32, 20, 1, rxColor("fast"), function()
 		return total(fast)
 	end)
-	panel[#panel + 1] = LiveText(rxFont.semibold, xSlow, y, 16, 1, rxColor("slow"), function()
+	panel[#panel + 1] = LiveText(rxFont.heavy, xSlow, y + 32, 20, 1, rxColor("slow"), function()
 		return total(slow)
-	end)
-	y = y + 30
-	panel[#panel + 1] = Label(rxFont.normal, xName, y, 14, 0, "COMBO BREAK", rxColor("muted"))
-	panel[#panel + 1] = LiveText(rxFont.semibold, xCount, y, 17, 1, rxColor("text"), function()
-		return counts[4] + counts[6]
 	end)
 end
 

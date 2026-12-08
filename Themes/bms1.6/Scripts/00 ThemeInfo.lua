@@ -4,7 +4,7 @@ themeInfo = {
 	Name = "bms1.6",
 	-- follows the game files version (Themes/_fallback/Scripts/00 ResExtensaVersion.lua),
 	-- so a release never leaves it behind
-	Version = ResExtensaVersion or "0.2.4",
+	Version = ResExtensaVersion or "0.2.5",
 	Date = "20261203"
 }
 

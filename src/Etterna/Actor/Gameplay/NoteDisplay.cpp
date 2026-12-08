@@ -172,8 +172,11 @@ NoteMetricCache_t::Load(const std::string& sButton)
 	  NOTESKIN->GetMetricB(sButton, "HoldTailIsAboveWavyParts");
 	m_iStartDrawingHoldBodyOffsetFromHead =
 	  NOTESKIN->GetMetricI(sButton, "StartDrawingHoldBodyOffsetFromHead");
-	m_iStopDrawingHoldBodyOffsetFromTail =
-	  NOTESKIN->GetMetricI(sButton, "StopDrawingHoldBodyOffsetFromTail");
+	// res extensa: an LN body always reaches the LN's real end. A noteskin can't
+	// stop it early (a negative StopDrawingHoldBodyOffsetFromTail), so no skin
+	// can make an LN look shorter than it is; a tail cap is drawn over the end.
+	m_iStopDrawingHoldBodyOffsetFromTail = std::max(
+	  0, NOTESKIN->GetMetricI(sButton, "StopDrawingHoldBodyOffsetFromTail"));
 	m_fHoldLetGoGrayPercent =
 	  NOTESKIN->GetMetricF(sButton, "HoldLetGoGrayPercent");
 	m_bFlipHeadAndTailWhenReverse =

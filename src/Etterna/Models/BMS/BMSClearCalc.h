@@ -18,6 +18,11 @@ struct BMSClearResult
 	// per pattern label (the Lua's LABELS order): the sum of exp(2 * ln
 	// difficulty) of the notes with that label, for the main skillsets
 	float labelW[7] = { 0.F, 0.F, 0.F, 0.F, 0.F, 0.F, 0.F };
+	// res extensa: the O2Jam level calc (O2JamCalc.h) at rate 1, worked out
+	// when the song file is read and kept in the same cache entry, so the
+	// song wheel never has to load notes for it. o2Version 0: none.
+	int o2Version = 0;
+	float o2Level = -1.F; // -1: too few notes
 };
 
 namespace BMSClearCalc {

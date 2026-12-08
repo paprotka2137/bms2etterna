@@ -2,68 +2,155 @@ if IsSMOnlineLoggedIn() then
 	CloseConnection()
 end
 
+-- Poster title menu: the name as a poster ("res" solid, "extensa" outlined)
+-- with the version stamped on it, the choices as huge words at the bottom
+-- left (Graphics/ScreenTitleMenu scroll.lua), the player on the right. One
+-- lime accent. Sizes are in 1920x1080 space.
 local t = Def.ActorFrame {}
-
--- title menu in the look of the beatoraja ECFN skin: its select background
--- and vignette, the theme name on the left and the choices as wheel bars on
--- the right (Graphics/ScreenTitleMenu scroll.lua). Everything is placed in
--- the skin's 1920x1080 space and scaled to the screen.
 local s = ecfnScale()
-
--- title menu in the look of the res extensa website: near black page, the
--- name in big Inter on the left, the choices as a plain list on the right
--- (Graphics/ScreenTitleMenu scroll.lua). Sizes are in 1920x1080 space.
 local function px(n)
 	return n * s
 end
+local ink = color("#0a0a0a")
+local lime = rxColor("lime")
 
 t[#t + 1] = Def.Quad {
 	InitCommand = function(self)
-		self:halign(0):valign(0):zoomto(SCREEN_WIDTH, SCREEN_HEIGHT):diffuse(rxColor("bg"))
+		self:halign(0):valign(0):zoomto(SCREEN_WIDTH, SCREEN_HEIGHT):diffuse(ink)
 	end,
 }
 
--- top bar like the site's header
-t[#t + 1] = rxBox(0, px(72), SCREEN_WIDTH, 1, rxColor("line"))
-t[#t + 1] = rxLabel(rxFont.semibold, ecfnX(40), px(36), px(22), 0, "res extensa", rxColor("text"))
-t[#t + 1] = rxLabel(rxFont.normal, ecfnX(1880), px(36), px(18), 1, "title menu", rxColor("muted"))
+-- text with an outline: eight copies around it in c, the middle in fill
+local function Outlined(font, x, y, size, text, c, fill, d)
+	local f = Def.ActorFrame {
+		InitCommand = function(self)
+			self:xy(x, y)
+		end,
+	}
+	local z = rxZoom(font, size)
+	local offs = {{-d, -d}, {0, -d}, {d, -d}, {-d, 0}, {d, 0}, {-d, d}, {0, d}, {d, d}, {0, 0}}
+	for i, o in ipairs(offs) do
+		f[#f + 1] = LoadFont(font) .. {
+			InitCommand = function(self)
+				self:halign(0):valign(0.5):xy(o[1], o[2]):zoom(z):settext(text)
+				self:diffuse(i == #offs and fill or c)
+			end,
+		}
+	end
+	return f
+end
 
--- footer with the keys
-t[#t + 1] = rxBox(0, SCREEN_HEIGHT - px(48), SCREEN_WIDTH, 1, rxColor("line"))
-t[#t + 1] = rxLabel(rxFont.normal, ecfnX(1880), SCREEN_HEIGHT - px(24), px(16), 1,
-	"Up / Down  select    Start  decide    Back  exit", rxColor("muted"))
-
-local logoX, logoY = ecfnX(160), SCREEN_CENTER_Y - px(20)
-local playingMusic = {}
-local playingMusicCounter = 1
-
--- what the build is for, above the name
-t[#t + 1] = rxLabel(rxFont.normal, logoX, logoY - px(110), px(20), 0, "BMS  ·  O2JAM  ·  7 KEYS", rxColor("muted"))
-
--- the name, click to play random songs (right click stops them)
-t[#t + 1] = LoadFont(rxFont.bold) .. {
+local logoX = ecfnX(40)
+t[#t + 1] = LoadFont(rxFont.black) .. {
 	Name = "Logo",
-	Text = "res extensa",
+	Text = "res",
 	InitCommand = function(self)
-		self:z(1):halign(0):valign(0.5):xy(logoX, logoY - px(30)):zoom(rxZoom(rxFont.bold, px(120)))
-		self:diffuse(rxColor("white"))
+		self:halign(0):valign(0.5):xy(logoX, px(150)):zoom(rxZoom(rxFont.black, px(300))):diffuse(rxColor("white"))
+	end,
+	OnCommand = function(self)
+		self:diffusealpha(0):addx(px(-60)):decelerate(0.35):addx(px(60)):diffusealpha(1)
 	end,
 	PlayingMusicMessageCommand = function(self, params)
 		if params.file ~= "" and params.file:find("_missing") == nil then
-			self:effectclock("beat"):diffuseshift():effectcolor1(rxColor("white")):effectcolor2(rxColor("muted"))
+			self:effectclock("beat"):diffuseshift():effectcolor1(rxColor("white")):effectcolor2(lime)
 		end
 	end,
 	StoppedMusicMessageCommand = function(self)
 		self:stopeffect()
 	end,
 }
+t[#t + 1] = LoadFont(rxFont.outline) .. {
+	Text = "extensa",
+	InitCommand = function(self)
+		self:halign(0):valign(0.5):xy(logoX, px(372)):zoom(rxZoom(rxFont.outline, px(300))):diffuse(rxColor("white"))
+	end,
+	OnCommand = function(self)
+		self:diffusealpha(0):addx(px(-60)):sleep(0.08):decelerate(0.35):addx(px(60)):diffusealpha(1)
+	end,
+}
+
+-- the version, stamped at an angle
+t[#t + 1] = Def.ActorFrame {
+	InitCommand = function(self)
+		self:xy(ecfnX(730), px(118)):rotationz(-6)
+	end,
+	OnCommand = function(self)
+		self:diffusealpha(0):zoom(1.4):sleep(0.35):decelerate(0.15):zoom(1):diffusealpha(1)
+	end,
+	BeginCommand = function(self)
+		local w = self:GetChild("V"):GetZoomedWidth() + px(40)
+		local h = px(62)
+		self:GetChild("T"):zoomto(w, px(4)):y(-h / 2)
+		self:GetChild("B"):zoomto(w, px(4)):y(h / 2)
+		self:GetChild("L"):zoomto(px(4), h + px(4)):x(-w / 2)
+		self:GetChild("R"):zoomto(px(4), h + px(4)):x(w / 2)
+	end,
+	Def.Quad {Name = "T", InitCommand = function(self) self:diffuse(lime) end},
+	Def.Quad {Name = "B", InitCommand = function(self) self:diffuse(lime) end},
+	Def.Quad {Name = "L", InitCommand = function(self) self:diffuse(lime) end},
+	Def.Quad {Name = "R", InitCommand = function(self) self:diffuse(lime) end},
+	LoadFont(rxFont.heavy) .. {
+		Name = "V",
+		InitCommand = function(self)
+			self:zoom(rxZoom(rxFont.heavy, px(34))):settext("v" .. getThemeVersion()):diffuse(lime)
+		end,
+	},
+}
+
+-- the player, right
+do
+	local x = ecfnX(1240)
+	local profile = PROFILEMAN:GetProfile(PLAYER_1)
+	t[#t + 1] = rxBox(x, px(600), px(620), px(2), rxColor("white"))
+	t[#t + 1] = rxLabel(rxFont.heavy, x, px(628), px(16), 0, "PLAYER", rxColor("muted"))
+	t[#t + 1] = rxLabel(rxFont.black, x - px(4), px(696), px(76), 0, profile and profile:GetDisplayName() or "", rxColor("white"), px(620))
+	local function rating()
+		if BMSSiteRating and BMSSiteRating.text then
+			local ok, v = pcall(BMSSiteRating.text)
+			if ok and v and v ~= "" then
+				return v
+			end
+		end
+		return profile and string.format("%.2f", profile:GetPlayerRating()) or "–"
+	end
+	local stats = {
+		{rating(), "RATING", lime},
+		{profile and tostring(profile:GetTotalNumSongsPlayed()) or "–", "PLAYS", rxColor("white")},
+		{profile and (math.floor(profile:GetTotalSessionSeconds() / 3600) .. "h") or "–", "PLAYTIME", rxColor("white")},
+	}
+	for i, st in ipairs(stats) do
+		local sx = x + px(220) * (i - 1)
+		t[#t + 1] = rxLabel(rxFont.black, sx, px(800), px(58), 0, st[1], st[3], px(210))
+		t[#t + 1] = rxLabel(rxFont.heavy, sx + px(2), px(852), px(15), 0, st[2], rxColor("muted"))
+	end
+end
+
+-- footer: what plays, or how to play something
+t[#t + 1] = rxBox(0, px(1000), SCREEN_WIDTH, px(2), rxColor("white"))
+t[#t + 1] = rxLabel(rxFont.heavy, ecfnX(56), px(1040), px(20), 0, "NOW PLAYING", lime)
+t[#t + 1] = LoadFont(rxFont.semibold) .. {
+	Name = "NowPlaying",
+	InitCommand = function(self)
+		self:halign(0):valign(0.5):xy(ecfnX(240), px(1040)):zoom(rxZoom(rxFont.semibold, px(20)))
+		self:maxwidth(px(900) / rxZoom(rxFont.semibold, px(20))):diffuse(rxColor("muted"))
+		self:settext("nothing  ·  click the logo for random music, right click stops it")
+	end,
+	RXNowPlayingMessageCommand = function(self, params)
+		self:settext(params.text or ""):diffuse(params.text and rxColor("text") or rxColor("muted"))
+	end,
+}
+t[#t + 1] = rxLabel(rxFont.semibold, ecfnX(1864), px(1040), px(18), 1,
+	"Up / Down  select    Start  decide    Back  exit", rxColor("muted"))
+
+local playingMusic = {}
+local playingMusicCounter = 1
 t[#t + 1] = UIElements.QuadButton(1, 1) .. {
 	InitCommand = function(self)
-		self:z(2):halign(0):valign(0.5):xy(logoX, logoY - px(30)):zoomto(px(680), px(130)):diffusealpha(0)
+		self:z(2):halign(0):valign(0):xy(logoX, px(30)):zoomto(px(1150), px(470)):diffusealpha(0)
 	end,
 	MouseOverCommand = function(self)
 		local logo = self:GetParent():GetChild("Logo")
-		if logo then logo:diffusealpha(0.75) end
+		if logo then logo:diffusealpha(0.8) end
 	end,
 	MouseOutCommand = function(self)
 		local logo = self:GetParent():GetChild("Logo")
@@ -85,8 +172,7 @@ t[#t + 1] = UIElements.QuadButton(1, 1) .. {
 
 				SOUND:StopMusic()
 				SOUND:PlayMusicPart(p, 0, l)
-
-				ms.ok("NOW PLAYING: " .. song:GetMainTitle() .. " | LENGTH: " .. SecondsToMMSS(l))
+				MESSAGEMAN:Broadcast("RXNowPlaying", {text = song:GetDisplayMainTitle() .. "  —  " .. song:GetDisplayArtist() .. "   " .. SecondsToMMSS(l)})
 
 				top:setTimeout(
 					function()
@@ -108,50 +194,32 @@ t[#t + 1] = UIElements.QuadButton(1, 1) .. {
 			SOUND:StopMusic()
 			playingMusic = {}
 			playingMusicCounter = playingMusicCounter + 1
-			ms.ok("Stopped music")
+			MESSAGEMAN:Broadcast("RXNowPlaying", {})
 		end
 	end,
 }
-
--- a short line and the version under the name
-t[#t + 1] = rxBox(logoX, logoY + px(48), px(64), px(2), rxColor("white"))
-t[#t + 1] = LoadFont(rxFont.normal) .. {
-	Name = "Version",
-	InitCommand = function(self)
-		self:settext("ver " .. getThemeVersion())
-		self:halign(0):valign(0.5):xy(logoX, logoY + px(88)):zoom(rxZoom(rxFont.normal, px(22))):diffuse(rxColor("muted"))
-	end,
-}
-t[#t + 1] = rxLabel(rxFont.normal, logoX, logoY + px(124), px(18), 0,
-	"Click the name for random music, right click stops it.", rxColor("dim"))
 
 -- the Etterna "update available" button is gone: it pointed at upstream
 -- Etterna. New res extensa releases come up in _bmsUpdate.lua (overlay).
 
 local function mysplit(inputstr, sep)
-	if sep == nil then
-		sep = "%s"
-	end
-	local t = {}
-	i = 1
+	local out = {}
 	for str in string.gmatch(inputstr, "([^" .. sep .. "]+)") do
-		t[i] = str
-		i = i + 1
+		out[#out + 1] = str
 	end
-	return t
+	return out
 end
 
 local scrollerX = THEME:GetMetric("ScreenTitleMenu", "ScrollerX")
 local scrollerY = THEME:GetMetric("ScreenTitleMenu", "ScrollerY")
-local scrollerChoices = THEME:GetMetric("ScreenTitleMenu", "ChoiceNames")
-local choices = mysplit(scrollerChoices, ",")
+local choices = mysplit(THEME:GetMetric("ScreenTitleMenu", "ChoiceNames"), ",")
 local choiceCount = #choices
 for i = 1, choiceCount do
-	-- same place as the bar of the choice (metrics ScrollerTransform)
+	-- same place as the row of the choice (metrics ScrollerTransform)
 	t[#t + 1] = UIElements.QuadButton(1, 1) .. {
 		OnCommand = function(self)
-			self:halign(0):zoomto(640 * s, 52 * s)
-			self:xy(scrollerX - 16 * s, scrollerY + 60 * s * ((i - 1) - (choiceCount - 1) / 2))
+			self:halign(0):zoomto(px(880), px(66))
+			self:xy(scrollerX - px(80), scrollerY + px(70) * ((i - 1) - (choiceCount - 1) / 2))
 			self:diffusealpha(0)
 		end,
 		MouseDownCommand = function(self, params)
@@ -166,5 +234,23 @@ for i = 1, choiceCount do
 		end
 	}
 end
+
+-- r4: the difficulty "sort" tables (Scripts/RXDiffTables.lua), once per game
+-- start, before the song select reads the tables
+t[#t + 1] = Def.Actor {
+	OnCommand = function(self)
+		self:sleep(0.2):queuecommand("Write")
+	end,
+	-- a few songs a frame (Scripts/RXDiffTables.lua), the menu keeps running
+	WriteCommand = function(self)
+		if not RXDiffTablesStep then
+			return
+		end
+		local ok, done = pcall(RXDiffTablesStep)
+		if ok and not done then
+			self:sleep(0.001):queuecommand("Write")
+		end
+	end,
+}
 
 return t

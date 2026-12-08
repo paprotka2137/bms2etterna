@@ -1496,40 +1496,75 @@ mc = Def.ActorFrame {
 
 -- O2Jam pills: five slots under the combo, lit by the pills held. 15 COOLs
 -- in a row give one, a BAD uses one up and counts as a COOL.
+-- 7k: movable in Customize Gameplay (g: position, \: size, or drag / wheel);
+-- position -1 = under the combo
 if o2jamPlay then
 	local slot, gap = 14, 4
 	local pillColor = color("#40e0ff")
 	local emptyColor = color("0.2,0.2,0.25,0.8")
+	local function pillsAutoPlace(self)
+		local screen = SCREENMAN:GetTopScreen()
+		local player = screen and screen:GetChild("PlayerP1")
+		local x = (player and player:GetX() or SCREEN_CENTER_X) + (MovableValues.NotefieldX or 0)
+		self:xy(x, SCREEN_CENTER_Y + (MovableValues.ComboY or -20) + 30)
+		MovableValues.O2JamPillsX = self:GetX()
+		MovableValues.O2JamPillsY = self:GetY()
+	end
 	local pills = Def.ActorFrame {
 		Name = "O2JamPills",
+		InitCommand = function(self)
+			if allowedCustomization and Movable then
+				for _, key in ipairs({"DeviceButton_g", "DeviceButton_backslash"}) do
+					if Movable[key] then
+						Movable[key].element = self
+						Movable[key].condition = true
+						Movable[key].Border = self:GetChild("Border")
+						Movable[key].autoPlace = pillsAutoPlace
+					end
+				end
+			end
+		end,
 		OnCommand = function(self)
-			local player = SCREENMAN:GetTopScreen():GetChild("PlayerP1")
-			local x = (player and player:GetX() or SCREEN_CENTER_X) + (MovableValues.NotefieldX or 0)
-			self:xy(x, SCREEN_CENTER_Y + (MovableValues.ComboY or -20) + 30)
+			local px, py = MovableValues.O2JamPillsX, MovableValues.O2JamPillsY
+			if px and py and px >= 0 and py >= 0 then
+				self:xy(px, py)
+			else
+				pillsAutoPlace(self)
+			end
+			if MovableValues.O2JamPillsZoom == nil then
+				MovableValues.O2JamPillsZoom = 1
+			end
+			self:zoom(MovableValues.O2JamPillsZoom)
 		end,
 		O2JamPillsMessageCommand = function(self, msg)
+			local slots = self:GetChild("Slots")
 			for i = 1, 5 do
-				local q = self:GetChild("pill" .. i)
+				local q = slots:GetChild("pill" .. i)
 				if q then
 					q:finishtweening():diffuse(i <= msg.Pills and pillColor or emptyColor)
 				end
 			end
 			if msg.Used then
-				self:finishtweening():zoom(1.3):linear(0.15):zoom(1)
+				-- the bump goes on the inner frame so the size set in
+				-- Customize Gameplay stays
+				slots:finishtweening():zoom(1.3):linear(0.15):zoom(1)
 			end
 		end,
 		PracticeModeResetMessageCommand = function(self)
 			self:playcommand("O2JamPillsMessage", {Pills = 0})
 		end,
 	}
+	local slots = Def.ActorFrame {Name = "Slots"}
 	for i = 1, 5 do
-		pills[#pills + 1] = Def.Quad {
+		slots[#slots + 1] = Def.Quad {
 			Name = "pill" .. i,
 			InitCommand = function(self)
 				self:zoomto(slot, 6):x((i - 3) * (slot + gap)):diffuse(emptyColor)
 			end,
 		}
 	end
+	pills[#pills + 1] = slots
+	pills[#pills + 1] = MovableBorder(5 * slot + 4 * gap + 8, 14, 1, 0, 0)
 	t[#t + 1] = pills
 end
 

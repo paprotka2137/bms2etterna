@@ -1135,6 +1135,11 @@ ScreenGameplay::Update(float fDeltaTime)
 		GetPlayerInfo()->m_pLifeMeter->IsBMSGauge()) {
 		failtype = FailType_ImmediateContinue;
 	}
+	// multiplayer no fail: keep playing at 0 life, the score is still failed
+	if (GAMESTATE->m_bPlayingMulti && PREFSMAN->m_bMultiNoFail &&
+		failtype == FailType_Immediate) {
+		failtype = FailType_ImmediateContinue;
+	}
 	// a dan course is over the moment the course gauge empties
 	if (SONGMAN->InBMSCourse() && GetPlayerInfo()->m_pLifeMeter != nullptr &&
 		GetPlayerInfo()->m_pLifeMeter->IsBMSGauge()) {

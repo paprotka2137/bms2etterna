@@ -46,8 +46,9 @@ t[#t + 1] = Def.Actor {
 
 -- 7k has the ECFN top bar (ecfnsearch.lua) instead of the title, visualizer and sort
 local ecfn = hideMSD()
-t[#t + 1] = LoadActorWithParams("../_frame", {ecfn = ecfn})
-t[#t + 1] = LoadActorWithParams("../_PlayerInfo", {ecfn = ecfn})
+-- r5: the profile is in the top bar (below), the bottom bar is gone
+t[#t + 1] = LoadActorWithParams("../_frame", {ecfn = ecfn, header = ecfn})
+t[#t + 1] = LoadActorWithParams("../_PlayerInfo", {ecfn = ecfn, header = ecfn})
 
 if showVisualizer and not ecfn then
 	local vis = audioVisualizer:new {
@@ -148,22 +149,89 @@ if ecfn then
 	if dir:sub(1, 1) ~= "/" then
 		dir = "/" .. dir
 	end
-	-- a text link in the top bar, next to the version
-	t[#t + 1] = LoadFont(rxFont.normal) .. {
-		Name = "randoFolderLabel",
-		InitCommand = function(self)
-			local s = ecfnScale()
-			self:halign(0):xy(ecfnX(330), 36 * s):zoom(rxZoom(rxFont.normal, 16 * s)):settext("Random in folder"):diffuse(rxColor("muted"))
-		end,
-		RandoHoverMessageCommand = function(self, params)
-			self:diffuse(params.on and rxColor("white") or rxColor("muted"))
-		end,
-	}
+	-- r5: a die in the top bar, next to the version (white, lime under the
+	-- mouse), the five face
+	do
+		local s = ecfnScale()
+		local DX, DY, D = 300, 18, 36
+		local die = Def.ActorFrame {
+			Name = "randoFolderLabel",
+			InitCommand = function(self)
+				self:xy(ecfnX(DX), DY * s)
+			end,
+			RandoHoverMessageCommand = function(self, params)
+				self:GetChild("Face"):diffuse(params.on and rxColor("lime") or rxColor("white"))
+			end,
+			Def.Quad {
+				Name = "Face",
+				InitCommand = function(self)
+					self:halign(0):valign(0):zoomto(D * s, D * s):diffuse(rxColor("white"))
+				end,
+			},
+		}
+		for _, p in ipairs({{0.25, 0.25}, {0.75, 0.25}, {0.5, 0.5}, {0.25, 0.75}, {0.75, 0.75}}) do
+			die[#die + 1] = Def.Quad {
+				InitCommand = function(self)
+					self:xy(p[1] * D * s, p[2] * D * s):zoomto(7 * s, 7 * s):diffuse(color("#0a0a0a"))
+				end,
+			}
+		end
+		t[#t + 1] = die
+	end
+
+	-- r5: the profile beside the die: a small avatar, the name, the rating
+	-- and the number of plays
+	do
+		local s = ecfnScale()
+		local PX = 360
+		t[#t + 1] = Def.Sprite {
+			InitCommand = function(self)
+				self:halign(0):valign(0):xy(ecfnX(PX), 16 * s)
+			end,
+			BeginCommand = function(self)
+				self:Load(getAvatarPath(PLAYER_1)):zoomto(40 * s, 40 * s)
+			end,
+		}
+		t[#t + 1] = LoadFont(rxFont.heavy) .. {
+			InitCommand = function(self)
+				self:halign(0):valign(0.5):xy(ecfnX(PX + 52), 27 * s):zoom(rxZoom(rxFont.heavy, 20 * s))
+				self:maxwidth(280 * s / rxZoom(rxFont.heavy, 20 * s)):diffuse(rxColor("white"))
+			end,
+			BeginCommand = function(self)
+				local pr = GetPlayerOrMachineProfile(PLAYER_1)
+				self:settext(pr and pr:GetDisplayName() or "")
+			end,
+		}
+		t[#t + 1] = LoadFont(rxFont.heavy) .. {
+			InitCommand = function(self)
+				self:halign(0):valign(0.5):xy(ecfnX(PX + 52), 49 * s):zoom(rxZoom(rxFont.heavy, 14 * s)):diffuse(rxColor("lime"))
+			end,
+			BeginCommand = function(self)
+				self:sleep(0.1):queuecommand("Set")
+			end,
+			BMSSiteRatingLoadedMessageCommand = function(self)
+				self:queuecommand("Set")
+			end,
+			PlayerRatingUpdatedMessageCommand = function(self)
+				self:queuecommand("Set")
+			end,
+			SetCommand = function(self)
+				local r = "-"
+				if BMSSiteRating and BMSSiteRating.text then
+					local ok, v = pcall(BMSSiteRating.text)
+					if ok and v and v ~= "" then
+						r = v
+					end
+				end
+				self:settextf("%s   %d PLAYS", r, SCOREMAN:GetTotalNumberOfScores())
+			end,
+		}
+	end
 	t[#t + 1] = UIElements.QuadButton(1, 1) .. {
 		Name = "randoFolder",
 		InitCommand = function(self)
 			local s = ecfnScale()
-			self:halign(0):valign(0):xy(ecfnX(320), 12 * s):zoomto(170 * s, 48 * s):diffusealpha(0)
+			self:halign(0):valign(0):xy(ecfnX(296), 14 * s):zoomto(44 * s, 44 * s):diffusealpha(0)
 			self.randex = 0
 			self.randlist = {}
 			self.group = nil

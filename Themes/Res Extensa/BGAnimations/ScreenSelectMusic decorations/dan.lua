@@ -10,7 +10,7 @@ local frameY = 45
 local frameWidth = ECFNWindow and ECFNWindow.width or capWideScale(360, 400)
 local rowH = 14
 local listY = frameY + 56
-local bottomY = SCREEN_HEIGHT - 82 -- above the window strip
+local bottomY = SCREEN_HEIGHT - 34 -- above the window strip (r4: at the bottom)
 local detailY -- set once the list size is known
 
 local onTab = false
@@ -22,7 +22,7 @@ local sel = 1
 
 local white = color("#ffffff")
 local gray = color("#8a8a8a")
-local blue = color("#ffffff") -- mono: the picked light
+local blue = color("#d4ff3a") -- Poster (r7): the picked light is lime
 local green = color("#66ff66")
 local red = color("#ff6666")
 local gold = color("#ffd91a")

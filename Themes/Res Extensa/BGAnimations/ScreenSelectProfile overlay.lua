@@ -1,6 +1,6 @@
--- profile select in the look of the res extensa website ("Mono"): near black
--- page, 1px lines, Inter. The picked profile big on the left (avatar, name,
--- 7K rating), every profile as a plain list on the right. Sizes are in the
+-- profile select, "Poster" look: ink page, white rules, lime accents, the
+-- picked profile's name huge on the left (avatar or a lime letter square,
+-- 7K rating), every profile as a numbered list on the right. Sizes are in the
 -- 1920x1080 space scaled to the screen (ecfnScale / ecfnX).
 --
 -- The rating is this computer's 7K rating of the profile (BMSSiteRating's
@@ -18,8 +18,8 @@ local function px(n)
 	return n * s
 end
 
-local ROW_H = 96
-local LIST_X, LIST_W = 1040, 720
+local ROW_H = 100
+local LIST_X, LIST_W = 1060, 780
 local LIST_Y = 176
 local VISIBLE = 8
 
@@ -74,92 +74,130 @@ local function screen()
 	return SCREENMAN:GetTopScreen()
 end
 
+-- no avatar picked: a lime square with the first letter of the name
+-- r3: the avatar always shows (the default "NO AVATAR" picture too), in a
+-- lime frame; the letter square is kept for a profile with no picture at all
+local function hasAvatar(e)
+	local p = e and avatarOf(e)
+	return p ~= nil and p ~= ""
+end
+local function initial(e)
+	local n = e and e.name or ""
+	local c = n:match("^[%z\1-\127\194-\244][\128-\191]*") or "?"
+	return string.upper(c)
+end
+
+local ink = color("#0a0a0a")
 local t = Def.ActorFrame {}
 
 t[#t + 1] = Def.Quad {
 	InitCommand = function(self)
-		self:halign(0):valign(0):zoomto(SCREEN_WIDTH, SCREEN_HEIGHT):diffuse(rxColor("bg"))
+		self:halign(0):valign(0):zoomto(SCREEN_WIDTH, SCREEN_HEIGHT):diffuse(ink)
 	end,
 }
 
--- header and footer, like the title menu
-t[#t + 1] = rxBox(0, px(72), SCREEN_WIDTH, 1, rxColor("line"))
-t[#t + 1] = rxLabel(rxFont.semibold, ecfnX(40), px(36), px(22), 0, "res extensa", rxColor("text"))
-t[#t + 1] = rxLabel(rxFont.normal, ecfnX(1880), px(36), px(18), 1, "select profile", rxColor("muted"))
-t[#t + 1] = rxBox(0, SCREEN_HEIGHT - px(48), SCREEN_WIDTH, 1, rxColor("line"))
-t[#t + 1] = rxLabel(rxFont.normal, ecfnX(40), SCREEN_HEIGHT - px(24), px(16), 0,
-	"Game mode  " .. GAMESTATE:GetCurrentGame():GetName(), rxColor("dim"))
-t[#t + 1] = rxLabel(rxFont.normal, ecfnX(1880), SCREEN_HEIGHT - px(24), px(16), 1,
-	"Up / Down  select    Start  decide    Back  exit", rxColor("muted"))
+-- header and footer (poster look, like the title menu)
+t[#t + 1] = rxLabel(rxFont.black, ecfnX(40), px(50), px(34), 0, "res extensa", rxColor("white"))
+t[#t + 1] = rxLabel(rxFont.heavy, ecfnX(1880), px(50), px(18), 1, "SELECT PROFILE", rxColor("lime"))
+t[#t + 1] = rxBox(ecfnX(40), px(90), ecfnX(1880) - ecfnX(40), px(2), rxColor("white"))
+t[#t + 1] = rxBox(ecfnX(40), px(1030), ecfnX(1880) - ecfnX(40), px(2), rxColor("white"))
+t[#t + 1] = rxLabel(rxFont.heavy, ecfnX(40), px(1054), px(15), 0,
+	"GAME MODE  " .. string.upper(GAMESTATE:GetCurrentGame():GetName()), rxColor("muted"))
+t[#t + 1] = rxLabel(rxFont.heavy, ecfnX(1880), px(1054), px(15), 1,
+	"UP / DOWN  SELECT     START  DECIDE     BACK  EXIT", rxColor("muted"))
 
 ---------------------------------------------------------------------------
--- the picked profile, left
+-- the picked profile, left: the name is the headline
 ---------------------------------------------------------------------------
-local DX = 160
-local AV = 200
+local DX = 96
+local AV = 180
 local detail = Def.ActorFrame {
 	Name = "Detail",
 	OnCommand = function(self)
-		self:diffusealpha(0):addx(-px(16)):decelerate(0.25):diffusealpha(1):addx(px(16))
+		self:diffusealpha(0):addx(-px(40)):decelerate(0.3):diffusealpha(1):addx(px(40))
 	end,
 	OffCommand = function(self)
 		self:accelerate(0.15):diffusealpha(0)
 	end,
 }
-detail[#detail + 1] = rxLabel(rxFont.normal, ecfnX(DX), px(176), px(16), 0, "PROFILE", rxColor("muted"))
--- avatar with a 1px frame
-detail[#detail + 1] = rxBox(ecfnX(DX) - 1, px(208) - 1, px(AV) + 2, px(AV) + 2, rxColor("line2"))
-detail[#detail + 1] = Def.Sprite {
-	Name = "Avatar",
-	InitCommand = function(self)
-		self:halign(0):valign(0):xy(ecfnX(DX), px(208))
-	end,
-	ShowCommand = function(self)
-		local e = picked()
-		if not e then
-			self:visible(false)
-			return
-		end
-		self:visible(true):Load(avatarOf(e)):zoomto(px(AV), px(AV))
-	end,
+detail[#detail + 1] = rxLabel(rxFont.heavy, ecfnX(DX), px(150), px(18), 0, "PLAYER", rxColor("muted"))
+-- avatar, or the lime letter square
+detail[#detail + 1] = rxBox(ecfnX(DX), px(180), px(AV), px(AV), rxColor("lime"))
+detail[#detail + 1] = Def.ActorFrame {
+	LoadFont(rxFont.black) .. {
+		Name = "Letter",
+		InitCommand = function(self)
+			self:xy(ecfnX(DX) + px(AV / 2), px(180 + AV / 2)):zoom(rxZoom(rxFont.black, px(150))):diffuse(ink)
+		end,
+		ShowCommand = function(self)
+			local e = picked()
+			local c = initial(e)
+			self:visible(e ~= nil and not hasAvatar(e) and not rxIsWide(c)):settext(c)
+		end,
+	},
+	LoadFont(rxFont.heavy) .. {
+		Name = "LetterJ",
+		InitCommand = function(self)
+			self:xy(ecfnX(DX) + px(AV / 2), px(180 + AV / 2)):zoom(rxZoom(rxFont.heavy, px(110))):diffuse(ink)
+		end,
+		ShowCommand = function(self)
+			local e = picked()
+			local c = initial(e)
+			self:visible(e ~= nil and not hasAvatar(e) and rxIsWide(c)):settext(c)
+		end,
+	},
+	Def.Sprite {
+		Name = "Avatar",
+		InitCommand = function(self)
+			self:halign(0):valign(0):xy(ecfnX(DX) + px(6), px(186))
+		end,
+		ShowCommand = function(self)
+			local e = picked()
+			if not e or not hasAvatar(e) then
+				self:visible(false)
+				return
+			end
+			self:visible(true):Load(avatarOf(e)):zoomto(px(AV - 12), px(AV - 12))
+		end,
+	},
 }
--- name and the line under it
-detail[#detail + 1] = rxText(rxFont.bold, ecfnX(DX), px(472), px(72), 0, px(760), function()
-	local e = picked()
-	return e and e.name or translated_info.NoProfile
-end, rxColor("white"))
-detail[#detail + 1] = rxBox(ecfnX(DX), px(528), px(64), px(2), rxColor("white"))
-
--- rating, big
-detail[#detail + 1] = rxLabel(rxFont.normal, ecfnX(DX), px(584), px(16), 0, "7K RATING", rxColor("muted"))
-detail[#detail + 1] = rxText(rxFont.light, ecfnX(DX), px(652), px(96), 0, px(560), function()
+-- rating next to the square
+detail[#detail + 1] = rxLabel(rxFont.heavy, ecfnX(DX + AV + 40), px(200), px(18), 0, "7K RATING", rxColor("muted"))
+detail[#detail + 1] = rxText(rxFont.black, ecfnX(DX + AV + 32), px(292), px(140), 0, px(620), function()
 	return ratingText(picked())
 end, function()
 	local e = picked()
-	return (e and e.rating) and rxColor("white") or rxColor("dim")
+	return (e and e.rating) and rxColor("lime") or rxColor("dim")
 end)
 
--- small stats in a row
+-- the name, huge
+detail[#detail + 1] = rxText(rxFont.black, ecfnX(DX - 6), px(486), px(150), 0, px(860), function()
+	local e = picked()
+	return e and e.name or translated_info.NoProfile
+end, rxColor("white"))
+detail[#detail + 1] = rxBox(ecfnX(DX), px(574), px(120), px(8), rxColor("lime"))
+
+-- stats in a row
 local function stat(x, label, get)
 	return Def.ActorFrame {
-		rxLabel(rxFont.normal, ecfnX(DX + x), px(748), px(14), 0, label, rxColor("muted")),
-		rxText(rxFont.semibold, ecfnX(DX + x), px(780), px(28), 0, px(220), get, rxColor("text")),
+		rxLabel(rxFont.heavy, ecfnX(DX + x), px(640), px(16), 0, label, rxColor("muted")),
+		rxText(rxFont.heavy, ecfnX(DX + x), px(690), px(48), 0, px(270), get, rxColor("white")),
 	}
 end
-detail[#detail + 1] = rxBox(ecfnX(DX), px(718), px(680), 1, rxColor("line"))
 detail[#detail + 1] = stat(0, "RATED CLEARS", function()
 	local e = picked()
 	return (e and e.clears) and tostring(e.clears) or "-"
 end)
-detail[#detail + 1] = stat(240, "SONGS PLAYED", function()
+detail[#detail + 1] = stat(290, "SONGS PLAYED", function()
 	local e = picked()
 	return e and tostring(e.plays) or "-"
 end)
-detail[#detail + 1] = stat(480, "PLAY TIME", function()
+detail[#detail + 1] = stat(580, "PLAY TIME", function()
 	local e = picked()
 	return e and playTime(e.secs) or "-"
 end)
-detail[#detail + 1] = rxText(rxFont.normal, ecfnX(DX), px(840), px(16), 0, px(700), function()
+detail[#detail + 1] = rxBox(ecfnX(DX), px(746), px(840), px(2), rxColor("line2"))
+detail[#detail + 1] = rxText(rxFont.normal, ecfnX(DX), px(780), px(17), 0, px(840), function()
 	local e = picked()
 	if e and not e.rating then
 		return "No rating yet: it is worked out when this profile opens the song select."
@@ -174,16 +212,16 @@ t[#t + 1] = detail
 local list = Def.ActorFrame {
 	Name = "List",
 	OnCommand = function(self)
-		self:diffusealpha(0):addx(px(16)):decelerate(0.25):diffusealpha(1):addx(-px(16))
+		self:diffusealpha(0):addx(px(40)):decelerate(0.3):diffusealpha(1):addx(-px(40))
 	end,
 	OffCommand = function(self)
 		self:accelerate(0.15):diffusealpha(0)
 	end,
 }
-list[#list + 1] = rxLabel(rxFont.normal, ecfnX(LIST_X), px(LIST_Y - 24 + 0), px(16), 0, "PROFILES", rxColor("muted"))
-list[#list + 1] = rxLabel(rxFont.normal, ecfnX(LIST_X + LIST_W), px(LIST_Y - 24), px(16), 1,
-	tostring(#profiles), rxColor("dim"))
-list[#list + 1] = rxBox(ecfnX(LIST_X), px(LIST_Y), px(LIST_W), 1, rxColor("line"))
+list[#list + 1] = rxLabel(rxFont.heavy, ecfnX(LIST_X), px(LIST_Y - 26), px(18), 0, "PROFILES", rxColor("muted"))
+list[#list + 1] = rxLabel(rxFont.heavy, ecfnX(LIST_X + LIST_W), px(LIST_Y - 26), px(18), 1,
+	tostring(#profiles), rxColor("lime"))
+list[#list + 1] = rxBox(ecfnX(LIST_X), px(LIST_Y), px(LIST_W), px(2), rxColor("white"))
 
 local function pick(i, finish)
 	if not profiles[i] then
@@ -205,58 +243,57 @@ for slot = 1, math.min(VISIBLE, #profiles) do
 	local function entry()
 		return profiles[top + slot - 1], top + slot - 1
 	end
+	local function on()
+		local _, i = entry()
+		return i == sel
+	end
 	list[#list + 1] = Def.ActorFrame {
 		Name = "Row" .. slot,
 		InitCommand = function(self)
 			self:xy(ecfnX(LIST_X), px(y))
 		end,
-		-- picked background and the white bar on its left
+		-- picked: a white bar with a lime edge, text turns ink
 		Def.Quad {
 			InitCommand = function(self)
-				self:halign(0):valign(0):xy(0, 1):zoomto(px(LIST_W), px(ROW_H) - 1):diffuse(rxColor("hover"))
+				self:halign(0):valign(0):xy(0, px(4)):zoomto(px(LIST_W), px(ROW_H - 8)):diffuse(rxColor("white"))
 			end,
 			ShowCommand = function(self)
-				local _, i = entry()
-				self:visible(i == sel)
+				self:visible(on())
 			end,
 		},
 		Def.Quad {
 			InitCommand = function(self)
-				self:halign(0):valign(0):xy(0, 1):zoomto(px(3), px(ROW_H) - 1):diffuse(rxColor("white"))
+				self:halign(0):valign(0):xy(0, px(4)):zoomto(px(12), px(ROW_H - 8)):diffuse(rxColor("lime"))
 			end,
 			ShowCommand = function(self)
-				local _, i = entry()
-				self:visible(i == sel)
+				self:visible(on())
 			end,
 		},
-		Def.Sprite {
+		-- the row's number, hollow
+		LoadFont(rxFont.outline) .. {
 			InitCommand = function(self)
-				self:halign(0):valign(0.5):xy(px(24), px(ROW_H / 2))
+				self:halign(0):valign(0.5):xy(px(30), px(ROW_H / 2)):zoom(rxZoom(rxFont.outline, px(64)))
 			end,
 			ShowCommand = function(self)
 				local e, i = entry()
-				if not e then
-					self:visible(false)
-					return
-				end
-				self:visible(true):Load(avatarOf(e)):zoomto(px(64), px(64))
-				self:diffusealpha(i == sel and 1 or 0.6)
+				self:settext(e and string.format("%02d", i) or "")
+				self:diffuse(on() and ink or rxColor("white", 0.45))
 			end,
 		},
-		LoadFont(rxFont.semibold) .. {
+		LoadFont(rxFont.heavy) .. {
 			InitCommand = function(self)
-				self:halign(0):valign(0.5):xy(px(108), px(ROW_H / 2 - 13)):zoom(rxZoom(rxFont.semibold, px(28)))
-				self:maxwidth(px(400) / rxZoom(rxFont.semibold, px(28)))
+				self:halign(0):valign(0.5):xy(px(130), px(ROW_H / 2 - 12)):zoom(rxZoom(rxFont.heavy, px(34)))
+				self:maxwidth(px(420) / rxZoom(rxFont.heavy, px(34)))
 			end,
 			ShowCommand = function(self)
-				local e, i = entry()
+				local e = entry()
 				self:settext(e and e.name or "")
-				self:diffuse(i == sel and rxColor("white") or rxColor("muted"))
+				self:diffuse(on() and ink or rxColor("white"))
 			end,
 		},
-		LoadFont(rxFont.normal) .. {
+		LoadFont(rxFont.heavy) .. {
 			InitCommand = function(self)
-				self:halign(0):valign(0.5):xy(px(108), px(ROW_H / 2 + 17)):zoom(rxZoom(rxFont.normal, px(16)))
+				self:halign(0):valign(0.5):xy(px(130), px(ROW_H / 2 + 22)):zoom(rxZoom(rxFont.heavy, px(15)))
 			end,
 			ShowCommand = function(self)
 				local e = entry()
@@ -264,27 +301,36 @@ for slot = 1, math.min(VISIBLE, #profiles) do
 					self:settext("")
 					return
 				end
-				self:settextf("%d %s  ·  %s", e.plays, e.plays == 1 and "song" or "songs", playTime(e.secs))
-				self:diffuse(rxColor("dim"))
+				self:settextf("%d %s   %s", e.plays, e.plays == 1 and "SONG" or "SONGS", string.upper(playTime(e.secs)))
+				self:diffuse(on() and color("#555555") or rxColor("muted"))
 			end,
 		},
 		-- rating on the right
-		LoadFont(rxFont.semibold) .. {
+		LoadFont(rxFont.heavy) .. {
 			InitCommand = function(self)
-				self:halign(1):valign(0.5):xy(px(LIST_W - 24), px(ROW_H / 2 - 8)):zoom(rxZoom(rxFont.semibold, px(30)))
+				self:halign(1):valign(0.5):xy(px(LIST_W - 28), px(ROW_H / 2 - 8)):zoom(rxZoom(rxFont.heavy, px(40)))
 			end,
 			ShowCommand = function(self)
-				local e, i = entry()
+				local e = entry()
 				self:settext(ratingText(e))
-				if e and e.rating then
-					self:diffuse(i == sel and rxColor("white") or rxColor("text"))
+				if on() then
+					self:diffuse(ink)
+				elseif e and e.rating then
+					self:diffuse(rxColor("lime"))
 				else
 					self:diffuse(rxColor("dim"))
 				end
 			end,
 		},
-		rxLabel(rxFont.normal, px(LIST_W - 24), px(ROW_H / 2 + 20), px(13), 1, "7K RATING", rxColor("dim")),
-		rxBox(0, px(ROW_H), px(LIST_W), 1, rxColor("line")),
+		LoadFont(rxFont.heavy) .. {
+			InitCommand = function(self)
+				self:halign(1):valign(0.5):xy(px(LIST_W - 28), px(ROW_H / 2 + 24)):zoom(rxZoom(rxFont.heavy, px(12))):settext("7K RATING")
+			end,
+			ShowCommand = function(self)
+				self:diffuse(on() and color("#555555") or rxColor("dim"))
+			end,
+		},
+		rxBox(0, px(ROW_H) - 1, px(LIST_W), 1, rxColor("line2")),
 		-- mouse: hover picks, click decides
 		UIElements.QuadButton(1, 1) .. {
 			InitCommand = function(self)
@@ -304,12 +350,12 @@ for slot = 1, math.min(VISIBLE, #profiles) do
 	}
 end
 
--- more rows than fit: a thin scroll bar
+-- more rows than fit: a lime scroll bar
 if #profiles > VISIBLE then
 	list[#list + 1] = Def.Quad {
 		InitCommand = function(self)
-			self:halign(0):valign(0):x(ecfnX(LIST_X + LIST_W + 12)):zoomto(px(2), px(VISIBLE * ROW_H * VISIBLE / #profiles))
-			self:diffuse(rxColor("line2"))
+			self:halign(0):valign(0):x(ecfnX(LIST_X + LIST_W + 14)):zoomto(px(4), px(VISIBLE * ROW_H * VISIBLE / #profiles))
+			self:diffuse(rxColor("lime"))
 		end,
 		ShowCommand = function(self)
 			local frac = (top - 1) / (#profiles - VISIBLE)
@@ -320,11 +366,11 @@ end
 t[#t + 1] = list
 
 -- no profile at all
-t[#t + 1] = LoadFont(rxFont.normal) .. {
+t[#t + 1] = LoadFont(rxFont.heavy) .. {
 	Name = "NoProfile",
 	InitCommand = function(self)
-		self:Center():zoom(rxZoom(rxFont.normal, px(22))):diffuse(rxColor("muted")):visible(false)
-		self:settext(translated_info.NoProfile)
+		self:Center():zoom(rxZoom(rxFont.heavy, px(28))):diffuse(rxColor("muted")):visible(false)
+		self:settext(string.upper(translated_info.NoProfile))
 	end,
 }
 

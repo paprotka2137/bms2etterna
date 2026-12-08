@@ -85,14 +85,18 @@ BMSClearCalc::ToString(const BMSClearResult& r) -> std::string
 {
 	if (r.version == 0)
 		return "";
+	// the O2Jam level goes after a '|': "53|2;74.5"
+	char o2[64] = "";
+	if (r.o2Version != 0)
+		snprintf(o2, sizeof(o2), "|%d;%.9g", r.o2Version, r.o2Level);
 	char buf[512];
 	if (!r.rated) {
-		snprintf(buf, sizeof(buf), "%d", r.version);
+		snprintf(buf, sizeof(buf), "%d%s", r.version, o2);
 		return buf;
 	}
 	snprintf(buf,
 			 sizeof(buf),
-			 "%d;%.9g,%.9g,%.9g;%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g",
+			 "%d;%.9g,%.9g,%.9g;%.9g,%.9g,%.9g,%.9g,%.9g,%.9g,%.9g%s",
 			 r.version,
 			 r.skill[0],
 			 r.skill[1],
@@ -103,7 +107,8 @@ BMSClearCalc::ToString(const BMSClearResult& r) -> std::string
 			 r.labelW[3],
 			 r.labelW[4],
 			 r.labelW[5],
-			 r.labelW[6]);
+			 r.labelW[6],
+			 o2);
 	return buf;
 }
 
@@ -113,6 +118,15 @@ BMSClearCalc::FromString(const std::string& s) -> BMSClearResult
 	BMSClearResult r;
 	if (s.empty())
 		return r;
+	const auto bar = s.find('|');
+	if (bar != std::string::npos) {
+		int ov = 0;
+		float ol = -1.F;
+		if (sscanf(s.c_str() + bar + 1, "%d;%f", &ov, &ol) == 2) {
+			r.o2Version = ov;
+			r.o2Level = ol;
+		}
+	}
 	int v = 0;
 	float a[10];
 	const auto got = sscanf(s.c_str(),

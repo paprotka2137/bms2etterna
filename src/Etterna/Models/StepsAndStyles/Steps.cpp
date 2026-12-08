@@ -891,6 +891,8 @@ Steps::GetCNPSVector(const NoteData& nd,
 
 // lua start
 #include "Etterna/Models/Lua/LuaBinding.h"
+#include "Etterna/Models/BMS/O2JamCalc.h"
+#include <unordered_map>
 #include "Etterna/Actor/Gameplay/LifeMeterBar.h"
 /** @brief Allow Lua to have access to the Steps. */
 class LunaSteps : public Luna<Steps>
@@ -903,6 +905,40 @@ class LunaSteps : public Luna<Steps>
 		std::string source;
 		lua_pushnumber(L, LifeMeterBar::GetBMSTotal(p->m_pSong, p, source));
 		LuaHelpers::Push(L, source);
+		return 2;
+	}
+	// the O2Jam level calc (BMS/O2JamCalc.h) at a music rate (default 1): the chart's level on the
+	// O2Jam scale, nil when it has too few notes or isn't 7k. Worked out once per chart and rate.
+	static int GetO2JamLevel(T* p, lua_State* L)
+	{
+		static std::unordered_map<std::string, float> cache;
+		auto rate = lua_isnumber(L, 1) ? FArg(1) : 1.F;
+		rate = std::clamp(rate, MIN_MUSIC_RATE, MAX_MUSIC_RATE);
+		if (p->m_StepsType != StepsType_kb7_single) {
+			lua_pushnil(L);
+			return 1;
+		}
+		// at rate 1, the level kept in the song cache (no notes to load)
+		if (std::lround(rate * 100) == 100 &&
+			p->bmsClear.o2Version == O2JamCalc::Version()) {
+			if (p->bmsClear.o2Level < 0)
+				lua_pushnil(L);
+			else
+				lua_pushnumber(L, p->bmsClear.o2Level);
+			lua_pushnumber(L, O2JamCalc::Version());
+			return 2;
+		}
+		const auto key = p->GetChartKey() + "@" + std::to_string(static_cast<int>(std::lround(rate * 100)));
+		auto it = cache.find(key);
+		if (it == cache.end()) {
+			const auto nd = p->GetNoteData();
+			it = cache.emplace(key, O2JamCalc::Level(nd, p->GetTimingData(), rate)).first;
+		}
+		if (it->second < 0)
+			lua_pushnil(L);
+		else
+			lua_pushnumber(L, it->second);
+		lua_pushnumber(L, O2JamCalc::Version());
 		return 2;
 	}
 	// the BMS clear calc's numbers from the song cache (BMSClearCalc.h):
@@ -1473,6 +1509,7 @@ class LunaSteps : public Luna<Steps>
 		ADD_METHOD(GetRelevantRadars);
 		ADD_METHOD(GetBMSTotal);
 		ADD_METHOD(GetBMSClearCache);
+		ADD_METHOD(GetO2JamLevel);
 		ADD_METHOD(GetBMSRank);
 		ADD_METHOD(GetTimingData);
 		ADD_METHOD(GetChartName);

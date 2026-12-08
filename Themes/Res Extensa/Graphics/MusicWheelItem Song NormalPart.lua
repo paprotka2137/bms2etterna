@@ -1,6 +1,17 @@
 local lastclick = GetTimeSinceStart()
 local requiredtimegap = 0.1
 
+-- the number of bars on the wheel (metrics.ini); clicks were off by rows
+-- once the 7k wheel went from 11 to 17 bars
+local numItems
+local function wheelItems()
+    if not numItems then
+        local ok, v = pcall(THEME.GetMetric, THEME, "MusicWheel", "NumWheelItems")
+        numItems = ok and tonumber(v) or (hideMSD() and 17 or 15)
+    end
+    return numItems
+end
+
 -- clicking an item moves the wheel to it, clicking the selected one picks it
 local function clickItem(index, numwheelitems, params)
     if params.event == "DeviceButton_left mouse button" then
@@ -52,7 +63,48 @@ if hideMSD() then
                 local rv = st:GetRadarValues(PLAYER_1)
                 holds = rv:GetValue("RadarCategory_Holds") + rv:GetValue("RadarCategory_Rolls")
             end
-            info = {level = level, row = row, ln = holds > 0}
+            local tables
+            if st and rxChartTablesText then
+                local ok, txt = pcall(rxChartTablesText, st, song)
+                if ok and txt and txt ~= "" then
+                    -- the first two tables, the row is narrow
+                    local parts = {}
+                    for part in txt:gmatch("[^·]+") do
+                        part = part:gsub("^%s+", ""):gsub("%s+$", "")
+                        if part ~= "" and #parts < 2 then
+                            parts[#parts + 1] = part
+                        end
+                    end
+                    tables = table.concat(parts, " ")
+                end
+            end
+            -- r4: a chart in no table shows its good enough rating (EASY,
+            -- insane star, the game's own cached numbers) or its O2Jam level
+            local rating, ratingLater
+            local o2File = st ~= nil and isO2JamSteps ~= nil and isO2JamSteps(st)
+            if st and not tables then
+                if o2File and getO2JamCalcLevel then
+                    local v = getO2JamCalcLevel(st, 1)
+                    if v then
+                        rating = string.format("O2 %.1f", v)
+                    end
+                elseif getBMSSiteRating and st.GetBMSClearCache
+                    and st:GetBMSClearCache() == BMSClearCalcVersion then
+                    -- r8: from the game's cached numbers right away
+                    local ok, e = pcall(getBMSSiteRating, st)
+                    if ok and e then
+                        rating = string.format("★%.1f", e)
+                    end
+                end
+                -- (r9 tried working the uncached ones out by the row: the
+                -- clear calc runs in Lua over every note and lagged the wheel)
+            end
+            -- r9: a BMS chart in no table also shows its O2Jam level (worked out
+            -- later, by the row, so scrolling doesn't wait for it)
+            -- (r9: in any play mode, every chart that isn't an O2Jam file)
+            local wantO2 = st ~= nil and not tables and not o2File and getO2JamCalcLevel ~= nil
+            info = {level = level, row = row, ln = holds > 0, tables = tables, rating = rating,
+                ratingLater = ratingLater, wantO2 = wantO2, steps = st}
             if cache then
                 cache[key] = info
             end
@@ -177,14 +229,14 @@ if hideMSD() then
                 end
                 self:visible(frame > 0 and params.Type ~= "Sort" and params.Type ~= "Custom")
                 local c = rxLampColor(frame)
-                self:diffuseleftedge({c[1], c[2], c[3], frame == 1 and 0.22 or 0.3})
+                self:diffuseleftedge({c[1], c[2], c[3], frame == 1 and 0.26 or 0.38})
                 self:diffuserightedge({c[1], c[2], c[3], 0})
             end,
         },
         Def.Quad {
             Name = "Lamp",
             InitCommand = function(self)
-                self:halign(0):x(0):zoomto(12 * s, (BH - 2) * s)
+                self:halign(0):x(0):zoomto(16 * s, (BH - 2) * s)
             end,
             SetCommand = function(self, params)
                 local frame = 0
@@ -227,11 +279,12 @@ if hideMSD() then
                 end
             end,
         },
-        txt("RX Normal", 23, 56, 534) .. {
+        txt("RX Heavy", 27, 40, 440) .. {
             Name = "Title",
             SetCommand = function(self, params)
+                self:y(params.Type == "Song" and -11 * s or 0)
                 if params.Type == "Song" and params.Song then
-                    self:visible(true):settext(params.Song:GetDisplayFullTitle()):diffuse(rxColor("text"))
+                    self:visible(true):settext(params.Song:GetDisplayFullTitle()):diffuse(rxColor("white"))
                 elseif params.Type == "Custom" then
                     -- a table's chart that isn't in Songs
                     local c = rxColor("muted")
@@ -241,7 +294,71 @@ if hideMSD() then
                 end
             end,
         },
-        txt("RX SemiBold", 23, 56, 500) .. {
+        txt("RX Normal", 16, 40, 440) .. {
+            Name = "Artist",
+            SetCommand = function(self, params)
+                self:y(18 * s)
+                if params.Type == "Song" and params.Song then
+                    self:visible(true):settext(params.Song:GetDisplayArtist() or ""):diffuse(rxColor("muted"))
+                else
+                    self:visible(false)
+                end
+            end,
+        },
+        -- the tables in lime and the lamp's word, on the right
+        LoadFont("RX Heavy") .. {
+            Name = "Tables",
+            InitCommand = function(self)
+                local z = rxZoom("RX Heavy", 19 * s)
+                self:halign(1):xy((BW - 22) * s, -11 * s):zoom(z):maxwidth(140 * s / z)
+            end,
+            SetCommand = function(self, params)
+                local info = params.Type == "Song" and params.Song and barInfo(params.Song)
+                local txt = info and (info.tables or info.rating)
+                self:visible(txt ~= nil)
+                self:settext(txt or ""):diffuse(info and info.tables and rxColor("lime") or rxColor("text"))
+            end,
+        },
+        -- r9: the O2Jam level under the good enough rating (no lamp word: the
+        -- row's color already shows the clear). Worked out a moment after the
+        -- row shows a song, once per chart, so fast scrolling skips it.
+        LoadFont("RX Heavy") .. {
+            Name = "O2Line",
+            InitCommand = function(self)
+                local z = rxZoom("RX Heavy", 19 * s)
+                self:halign(1):xy((BW - 22) * s, 15 * s):zoom(z):maxwidth(140 * s / z)
+                self:diffuse(rxColor("text"))
+            end,
+            SetCommand = function(self, params)
+                -- r9b: the level is in the song cache (engine), read it right away
+                local info = params.Type == "Song" and params.Song and barInfo(params.Song)
+                if not (info and info.wantO2) then
+                    self:visible(false)
+                    return
+                end
+                if info.o2 == nil then
+                    local v = info.steps and getO2JamCalcLevel(info.steps, 1)
+                    info.o2 = v and string.format("O2 %.1f", v) or false
+                end
+                self:visible(info.o2 ~= false):settext(info.o2 or "")
+            end,
+        },
+        -- a folder's song count in lime
+        LoadFont("RX Heavy") .. {
+            Name = "Count",
+            InitCommand = function(self)
+                local z = rxZoom("RX Heavy", 24 * s)
+                self:halign(1):xy((BW - 24) * s, -4 * s):zoom(z)
+            end,
+            SetCommand = function(self, params)
+                local f = isFolder[params.Type] and params.Text and params.Text ~= "" and folderLamps(params.Text)
+                self:visible(f and f.total > 0 or false)
+                if f then
+                    self:settext(tostring(f.total)):diffuse(rxColor("lime"))
+                end
+            end,
+        },
+        txt("RX Black", 30, 40, 470) .. {
             Name = "Folder",
             SetCommand = function(self, params)
                 if isFolder[params.Type] then
@@ -254,12 +371,36 @@ if hideMSD() then
                 else
                     self:visible(false)
                 end
+                local shown = isFolder[params.Type] and params.Text or (params.Type == "Sort" and params.Label) or ""
+                if not (not rxIsWide(shown)) then
+                    self:visible(false)
+                end
+            end,
+        },
+        -- Japanese folder names: RX Black draws them at half size
+        txt("RX Heavy", 30, 40, 470) .. {
+            Name = "FolderJ",
+            SetCommand = function(self, params)
+                if isFolder[params.Type] then
+                    local open = params.Type == "SectionExpanded"
+                    -- no arrow: Inter has no ▾ ▸ and they came out as "?"
+                    self:visible(true):settext(params.Text or "")
+                    self:diffuse(open and rxColor("white") or rxColor("text"))
+                elseif params.Type == "Sort" then
+                    self:visible(true):settext(params.Label or ""):diffuse(rxColor("muted"))
+                else
+                    self:visible(false)
+                end
+                local shown = isFolder[params.Type] and params.Text or (params.Type == "Sort" and params.Label) or ""
+                if not (rxIsWide(shown)) then
+                    self:visible(false)
+                end
             end,
         },
         LoadFont("RX SemiBold") .. {
             Name = "LN",
             InitCommand = function(self)
-                self:halign(1):x((BW - 24) * s):zoom(rxZoom("RX SemiBold", 13 * s)):settext("LN"):diffuse(rxColor("muted"))
+                self:halign(1):xy((BW - 170) * s, -11 * s):zoom(rxZoom("RX SemiBold", 13 * s)):settext("LN"):diffuse(rxColor("muted"))
             end,
             SetCommand = function(self, params)
                 self:visible(params.Type == "Song" and params.Song and barInfo(params.Song).ln or false)
@@ -285,9 +426,9 @@ if hideMSD() then
             if not f or f.total == 0 then
                 return
             end
-            local x = 56 * s
+            local x = 40 * s
             for l = 10, 0, -1 do
-                local w = 500 * s * f.counts[l] / f.total
+                local w = 470 * s * f.counts[l] / f.total
                 self:GetChild("G" .. l):x(x):zoomto(w, 3 * s)
                 x = x + w
             end
@@ -311,7 +452,7 @@ if hideMSD() then
             self.index = params.DrawIndex
         end,
         MouseDownCommand = function(self, params)
-            clickItem(self.index, 11, params)
+            clickItem(self.index, wheelItems(), params) -- r6: was fixed at 11
         end,
     }
     return t
@@ -346,7 +487,7 @@ return Def.ActorFrame {
             self.index = params.DrawIndex
         end,
 		MouseDownCommand = function(self, params)
-            clickItem(self.index, 11, params)
+            clickItem(self.index, wheelItems(), params) -- r6: was fixed at 11
 		end,
 	},
 }

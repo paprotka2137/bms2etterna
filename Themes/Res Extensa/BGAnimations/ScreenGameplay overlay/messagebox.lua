@@ -107,6 +107,10 @@ return Def.ActorFrame {
 				local selectStr = THEME:GetString("GameButton", "Select")
 				table.insert(text, selectStr..": "..transStr("LaneCoverHeight"))
 			end
+			if isO2JamPlay and isO2JamPlay() then
+				table.insert(text, "g: "..transStr("O2JamPillsPosition"))
+				table.insert(text, "\\: "..transStr("O2JamPillsSize"))
+			end
 			if isPractice then
 				table.insert(text, "z: "..transStr("DensityGraphPosition"))
 			end

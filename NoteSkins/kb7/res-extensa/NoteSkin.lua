@@ -49,9 +49,11 @@ local shared = {
 	["Hold Explosion"] = true
 }
 
--- drawn as nothing: the LN is closed by its bottom cap
+-- drawn as nothing: LNs are the "smieszne ln" style (from rskin-smieszne-ln):
+-- the head is the note, the body a darker inset bar, no caps and no tail
 local function isBlank(l)
-	return l:find("topcap", 1, true) ~= nil or l:find("tail", 1, true) ~= nil
+	return l:find("topcap", 1, true) ~= nil or l:find("bottomcap", 1, true) ~= nil
+		or l:find("tail", 1, true) ~= nil
 end
 
 ret.Redir = function(sButton, sElement)

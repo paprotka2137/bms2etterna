@@ -686,16 +686,22 @@ t[#t + 1] = Def.ActorFrame {
 			end
 		end
 	},
-	UIElements.TextToolTip(1, 1, "Common Normal") .. {
+	-- r3 Poster: heavy caps on the song select
+	UIElements.TextToolTip(1, 1, ecfn and "RX Heavy" or "Common Normal") .. {
 		Name = "refreshbutton",
 		InitCommand = function(self)
-			self:xy(rightX, AvatarY + (ecfn and 14 or 19)):halign(1):zoom(0.35):diffuse(ButtonColor)
+			self:xy(rightX, AvatarY + (ecfn and 14 or 19)):halign(1):zoom(ecfn and rxZoom("RX Heavy", 17 * ecfnScale()) or 0.35):diffuse(ButtonColor)
+			-- r4: not on the 7k song select (the profile box is there)
+			self:visible(not ecfn)
+			if ecfn then
+				self:x(-9999)
+			end
 		end,
 		BeginCommand = function(self)
 			self:queuecommand("Set")
 		end,
 		SetCommand = function(self)
-			self:settextf(translated_info["RefreshSongs"])
+			self:settextf(ecfn and string.upper(translated_info["RefreshSongs"]) or translated_info["RefreshSongs"])
 		end,
 		MouseOverCommand = function(self)
 			highlightIfOver(self)
@@ -709,15 +715,23 @@ t[#t + 1] = Def.ActorFrame {
 			end
 		end
 	},
-	UIElements.TextToolTip(1, 1, "Common Normal") .. {
+	UIElements.TextToolTip(1, 1, ecfn and "RX Heavy" or "Common Normal") .. {
 		InitCommand = function(self)
-			self:xy(rightX, AvatarY + (ecfn and 28 or 30)):halign(1):zoom(0.35):diffuse(nonButtonColor)
+			self:xy(rightX, AvatarY + (ecfn and 28 or 30)):halign(1):zoom(ecfn and rxZoom("RX Heavy", 15 * ecfnScale()) or 0.35):diffuse(ecfn and rxColor("muted") or nonButtonColor)
+			self:visible(not ecfn)
+			if ecfn then
+				self:x(-9999)
+			end
 		end,
 		BeginCommand = function(self)
 			self:queuecommand("Set")
 		end,
 		SetCommand = function(self)
-			self:settextf("%s: %i", translated_info["SongsLoaded"], SONGMAN:GetNumSongs())
+			if ecfn then
+				self:settextf("%i SONGS LOADED", SONGMAN:GetNumSongs())
+			else
+				self:settextf("%s: %i", translated_info["SongsLoaded"], SONGMAN:GetNumSongs())
+			end
 		end,
 		DFRFinishedMessageCommand = function(self)
 			self:queuecommand("Set")
@@ -895,8 +909,20 @@ local function UpdateAvatar(self)
 		setAvatarUpdateStatus(PLAYER_1, false)
 	end
 end
+-- r4: on the 7k song select the profile (avatar, name, rating rows) sits in
+-- the box under the wheel; everything here was laid out from the left edge
+-- r5: the song select shows the profile in its top bar instead, this one
+-- stays hidden there (it still keeps the rating and the avatar up to date)
+local inHeader = Var("header") == true
 t.InitCommand = function(self)
 	self:SetUpdateFunction(UpdateAvatar)
+	if ecfn then
+		self:x(ecfnX(1244) + 4)
+	end
+	if inHeader then
+		-- hidden and out of the way of the mouse
+		self:visible(false):x(-9999)
+	end
 end
 
 return t

@@ -109,8 +109,98 @@ local function userLabel(i)
 	return aux
 end
 
-for i = 1,20  do
-	r[#r + 1] = userLabel(i)
+-- r6 Poster (7k song select): the room's players in the empty bottom of the
+-- left column, three to a row: a square and a word for the state, the name
+local states = {
+	[2] = {"PLAYING", "muted"},
+	[3] = {"RESULTS", "white"},
+	[4] = {"OPTIONS", "#6aa8ff"},
+}
+local function posterUser(i)
+	local s = ecfnScale()
+	local col, row = (i - 1) % 3, math.floor((i - 1) / 3)
+	local function state()
+		local tp = SCREENMAN:GetTopScreen()
+		if not tp or tp:GetName() ~= "ScreenNetSelectMusic" or i > tp:GetUserQty() then
+			return nil
+		end
+		local st = tp:GetUserState(i)
+		local name = tp:GetUser(i)
+		if states[st] then
+			return name, states[st][1], rxColor(states[st][2])
+		end
+		if tp:GetUserReady(i) then
+			return name, "READY", rxColor("lime")
+		end
+		return name, "NOT READY", color("#ff4545")
+	end
+	return Def.ActorFrame {
+		InitCommand = function(self)
+			self:xy(ecfnX(48 + 184 * col), (824 + 46 * row) * s)
+		end,
+		BeginCommand = function(self)
+			self:queuecommand("Set")
+		end,
+		UsersUpdateMessageCommand = function(self)
+			self:queuecommand("Set")
+		end,
+		PlayerJoinedMessageCommand = function(self)
+			self:queuecommand("Set")
+		end,
+		PlayerUnjoinedMessageCommand = function(self)
+			self:queuecommand("Set")
+		end,
+		SetCommand = function(self)
+			local name, word, c = state()
+			self:visible(name ~= nil and row < 4)
+			if not name then
+				return
+			end
+			self:GetChild("Dot"):diffuse(c)
+			self:GetChild("Name"):settext(name)
+			self:GetChild("State"):settext(word):diffuse(c)
+		end,
+		Def.Quad {
+			Name = "Dot",
+			InitCommand = function(self)
+				self:halign(0):valign(0.5):xy(0, -7 * s):zoomto(10 * s, 10 * s)
+			end,
+		},
+		LoadFont("RX Heavy") .. {
+			Name = "Name",
+			InitCommand = function(self)
+				local z = rxZoom("RX Heavy", 22 * s)
+				self:halign(0):valign(0.5):xy(18 * s, -7 * s):zoom(z):maxwidth(160 * s / z):diffuse(rxColor("white"))
+			end,
+		},
+		LoadFont("RX Heavy") .. {
+			Name = "State",
+			InitCommand = function(self)
+				self:halign(0):valign(0.5):xy(18 * s, 13 * s):zoom(rxZoom("RX Heavy", 12 * s))
+			end,
+		},
+	}
+end
+
+if hideMSD() then
+	local s = ecfnScale()
+	r[#r + 1] = Def.Quad {
+		InitCommand = function(self)
+			self:halign(0):valign(0):xy(ecfnX(28), 772 * s):zoomto(592 * s, math.max(1, 2 * s)):diffuse(rxColor("white"))
+		end,
+	}
+	r[#r + 1] = LoadFont("RX Heavy") .. {
+		InitCommand = function(self)
+			self:halign(0):valign(0.5):xy(ecfnX(48), 792 * s):zoom(rxZoom("RX Heavy", 14 * s)):diffuse(rxColor("muted")):settext("PLAYERS")
+		end,
+	}
+	for i = 1, 12 do
+		r[#r + 1] = posterUser(i)
+	end
+else
+	for i = 1,20  do
+		r[#r + 1] = userLabel(i)
+	end
 end
 
 return r

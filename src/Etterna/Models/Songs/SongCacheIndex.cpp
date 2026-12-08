@@ -17,6 +17,7 @@
 #include <SQLiteCpp/Column.h>
 #include "sqlite3.h"
 #include "Etterna/Models/BMS/BMSClearCalc.h"
+#include "Etterna/Models/BMS/O2JamCalc.h"
 #include "Etterna/Actor/Gameplay/LifeMeterBar.h"
 #include <mutex>
 
@@ -46,7 +47,9 @@
  * the directory hash) in order to find the cache file.
  */
 const std::string CACHE_DB = SpecialFiles::CACHE_DIR + "cache.db";
-const unsigned int CACHE_DB_VERSION = 248;
+// 249: res extensa keeps the O2Jam level in BMSCLEAR (read from the song
+// files, so every song is read once again)
+const unsigned int CACHE_DB_VERSION = 249;
 
 // The BMS clear calc's numbers (steps.BMSCLEAR, see BMSClearCalc.h). Charts
 // loaded from the cache with numbers of another calc version are worked out
@@ -409,6 +412,13 @@ SongCacheIndex::InsertSteps(Steps* pSteps, int64_t songID) const
 		pSteps->bmsClear.version != BMSClearCalc::Version())
 		pSteps->bmsClear =
 		  BMSClearCalc::Compute(serializednd, BMSTotalOf(pSteps));
+	// the O2Jam level from the full notes (long note ends too), which are
+	// only here while the song file is read
+	if (IsBMSClearSteps(pSteps) && pSteps->bmsClear.version != 0 &&
+		pSteps->bmsClear.o2Version != O2JamCalc::Version()) {
+		pSteps->bmsClear.o2Level = O2JamCalc::Level(nd, td, 1.F);
+		pSteps->bmsClear.o2Version = O2JamCalc::Version();
+	}
 	insertSteps.bind(stepsIndex++, BMSClearCalc::ToString(pSteps->bmsClear));
 	try {
 		insertSteps.exec();
@@ -1415,8 +1425,12 @@ SongCacheIndex::SongFromStatement(Song* song, SQLite::Statement& query) const
 					pNewNotes->bmsClear =
 					  BMSClearCalc::FromString(bc.getString());
 				if (pNewNotes->bmsClear.version != BMSClearCalc::Version()) {
+					const auto o2v = pNewNotes->bmsClear.o2Version;
+					const auto o2l = pNewNotes->bmsClear.o2Level;
 					pNewNotes->bmsClear = BMSClearCalc::Compute(
 					  pNewNotes->serializenotedatacache, BMSTotalOf(pNewNotes));
+					pNewNotes->bmsClear.o2Version = o2v;
+					pNewNotes->bmsClear.o2Level = o2l;
 					if (pNewNotes->bmsClear.version != 0) {
 						std::lock_guard<std::mutex> lk(bmsPendingMutex);
 						bmsPending.emplace_back(

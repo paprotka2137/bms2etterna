@@ -11,10 +11,11 @@ ECFNWindow = {
 	-- layout), 400 at least, 520 at most
 	width = 520,
 	rowH = 14,
-	-- Res Extensa mono: "blue" is the picked-row light, white on the dark ground
-	white = color("#ededed"),
+	-- Res Extensa Poster (r7): "blue" is the picked-row light, now lime;
+	-- white on the ink ground, the text in Inter ExtraBold (Fonts/ECFN Normal)
+	white = color("#ffffff"),
 	gray = color("#8a8a8a"),
-	blue = color("#ffffff"),
+	blue = color("#d4ff3a"),
 	green = color("#66ff66"),
 	red = color("#ff4040"),
 	gold = color("#ffd91a"),
@@ -28,7 +29,8 @@ do
 end
 
 function ECFNWindow.bottom()
-	return SCREEN_HEIGHT - 82
+	-- r4: the tab strip sits at the bottom of the screen now
+	return SCREEN_HEIGHT - 34
 end
 
 -- tab: the tab index; onShow(self) runs each time the window opens
@@ -72,13 +74,27 @@ function ECFNWindow.frame(tab, name, onShow)
 	t[#t + 1] = Def.Quad {
 		InitCommand = function(self)
 			self:xy(W.x, W.top - 4):halign(0):valign(0):zoomto(W.width, W.bottom() - W.top + 4)
-			self:diffuse(rxColor("bg", 0.97))
+			self:diffuse(color("0.04,0.04,0.04,0.98"))
+		end,
+	}
+	-- Poster: a white rule on top and down the right edge, a lime block
+	-- at the top left corner
+	t[#t + 1] = Def.Quad {
+		InitCommand = function(self)
+			self:xy(W.x, W.top - 4):halign(0):valign(0):zoomto(W.width, math.max(1, 2 * SCREEN_HEIGHT / 1080))
+			self:diffuse(rxColor("white"))
 		end,
 	}
 	t[#t + 1] = Def.Quad {
 		InitCommand = function(self)
-			self:xy(W.x + W.width, W.top - 4):halign(0):valign(0):zoomto(1, W.bottom() - W.top + 4)
-			self:diffuse(rxColor("line"))
+			self:xy(W.x + W.width, W.top - 4):halign(0):valign(0):zoomto(math.max(1, 2 * SCREEN_HEIGHT / 1080), W.bottom() - W.top + 4)
+			self:diffuse(rxColor("white"))
+		end,
+	}
+	t[#t + 1] = Def.Quad {
+		InitCommand = function(self)
+			self:xy(W.x, W.top - 4):halign(0):valign(0):zoomto(40 * SCREEN_HEIGHT / 1080, 6 * SCREEN_HEIGHT / 1080)
+			self:diffuse(rxColor("lime"))
 		end,
 	}
 	return t
@@ -106,9 +122,9 @@ function ECFNWindow.button(label, x, y, w, onClick, enabled, lit)
 			ShowCommand = function(self)
 				local on = not enabled or enabled()
 				if lit and lit() then
-					self:diffuse(W.blue):diffusealpha(0.22)
+					self:diffuse(W.blue):diffusealpha(1)
 				else
-					self:diffuse(on and W.white or W.gray):diffusealpha(on and 0.1 or 0.05)
+					self:diffuse(on and W.white or W.gray):diffusealpha(on and 0.12 or 0.05)
 				end
 			end,
 			MouseOverCommand = function(self)
@@ -128,7 +144,11 @@ function ECFNWindow.button(label, x, y, w, onClick, enabled, lit)
 		end) .. {
 			Name = "Label",
 			ShowCommand = function(self)
-				self:diffuse((not enabled or enabled()) and W.white or W.gray)
+				if lit and lit() then
+					self:diffuse(color("#0a0a0a"))
+				else
+					self:diffuse((not enabled or enabled()) and W.white or W.gray)
+				end
 			end,
 		},
 	}
@@ -142,7 +162,7 @@ function ECFNWindow.rowBand(i, y, picked, onClick)
 		end,
 		ShowCommand = function(self)
 			local on = picked and picked(i)
-			self:diffuse(on and W.blue or W.white):diffusealpha(on and 0.12 or 0.03)
+			self:diffuse(on and W.blue or W.white):diffusealpha(on and 0.16 or 0.03)
 		end,
 		MouseDownCommand = function(self, params)
 			if params.event == "DeviceButton_left mouse button" then

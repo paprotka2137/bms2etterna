@@ -23,9 +23,21 @@ if not ecfn then
 	}
 end
 
+-- r4: on the 7k song select the bottom bar is only the profile box under
+-- the wheel; the left side ends with the tab strip
+local bottomX = 0
+-- r5: no bottom bar at all when the profile is in the top bar
+if Var("header") == true then
+	bottomFrameHeight = 0
+end
+if ecfn then
+	bottomX = ecfnX(1244)
+	bottomWidth = SCREEN_WIDTH - bottomX
+	frameColor = rxColor("bg", 0.97)
+end
 t[#t + 1] = UIElements.QuadButton(1, 1) .. {
 	InitCommand = function(self)
-		self:xy(0, SCREEN_HEIGHT):halign(0):valign(1):zoomto(bottomWidth, bottomFrameHeight):diffuse(frameColor)
+		self:xy(bottomX, SCREEN_HEIGHT):halign(0):valign(1):zoomto(bottomWidth, bottomFrameHeight):diffuse(frameColor)
 	end
 }
 
@@ -42,12 +54,13 @@ end
 
 t[#t + 1] = Def.Quad {
 	InitCommand = function(self)
-		self:xy(0, SCREEN_HEIGHT - bottomFrameHeight):halign(0):valign(0):zoomto(bottomWidth, borderWidth):diffuse(borderColor):diffusealpha(ecfn and 1 or 0.5)
+		self:xy(bottomX, SCREEN_HEIGHT - bottomFrameHeight):halign(0):valign(0):zoomto(bottomWidth, ecfn and math.max(1, 2 * ecfnScale()) or borderWidth):diffuse(ecfn and rxColor("white") or borderColor):diffusealpha(ecfn and 1 or 0.5)
 	end
 }
 
--- 7k song select: a 1px line between the profile and the rest
-if ecfn then
+-- 7k song select: a 1px line between the profile and the rest (r4: gone,
+-- the profile has the box under the wheel to itself)
+if false then
 	t[#t + 1] = Def.Quad {
 		InitCommand = function(self)
 			self:xy(ecfnX(560), SCREEN_HEIGHT - bottomFrameHeight + 8):halign(0):valign(0)

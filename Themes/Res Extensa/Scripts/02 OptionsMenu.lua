@@ -6,6 +6,8 @@ function getPlayerOptionsList(itemSet)
 		-- the gauge still plays on the chart's (see ScreenGameplay.cpp)
 		rules = "JudgeRank,Gauge,Fail"
 	end
+	-- multiplayer only: keep playing at 0 life, the score is still failed
+	rules = rules .. ",MPNF"
 	local Items = {
 		["Main"] = "Speed,RateList,NoteSk,RS,PRAC,CG,ScrollDir,Center,Persp,BG,SF,Background," .. rules .. ",Assist,Score",
 		["Theme"] = "LC,CBHL,JT,CT,DP,DM,TT,TG,TTM,JC,EB,EBC,PI,PBS,FBP,FB,MB,LEADB,NPS",

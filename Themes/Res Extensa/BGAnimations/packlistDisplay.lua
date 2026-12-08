@@ -53,7 +53,7 @@ local translated_info = {
 local sources = {
 	{ name = "res extensa", list = ResExtensaPackList:new() },
 	{ name = "osu! 7K", list = OsuPackList:new() },
-	{ name = "EtternaOnline", list = PackList:new() },
+	-- r7: EtternaOnline's list removed (not needed, the user asked)
 }
 local sourceIndex = 1
 local lastSearch = { name = "", tags = {}, tagsMatchAny = true }

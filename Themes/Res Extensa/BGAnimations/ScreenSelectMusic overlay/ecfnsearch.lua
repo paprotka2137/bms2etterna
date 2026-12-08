@@ -43,19 +43,58 @@ local function Link(label, x, y, px, align, onClick)
 end
 
 local sorts = {"SortOrder_Group", "SortOrder_Title", "SortOrder_Artist", "SortOrder_BPM", "SortOrder_Length"}
+-- r4: then by difficulty: the good enough rating EASY / HARD and the O2Jam
+-- level, which are table files in the folder sort (Scripts/RXDiffTables.lua)
+for _, d in ipairs(RXDiffTables or {}) do
+	sorts[#sorts + 1] = d
+end
+local function wheelOf()
+	local top = SCREENMAN:GetTopScreen()
+	return top and top.GetMusicWheel and top:GetMusicWheel()
+end
+-- the difficulty "sort" being shown: the folder sort inside one of its tables
+local function diffSort()
+	local wheel = wheelOf()
+	if not wheel or not wheel.GetBrowsePath or GAMESTATE:GetSortOrder() ~= "SortOrder_Group" then
+		return nil
+	end
+	local path = wheel:GetBrowsePath()
+	if path[1] ~= "Tables" then
+		return nil
+	end
+	for _, d in ipairs(RXDiffTables or {}) do
+		if d.id == path[2] then
+			return d
+		end
+	end
+	return nil
+end
 local function nextSort()
-	local cur = GAMESTATE:GetSortOrder()
+	local cur = diffSort() or GAMESTATE:GetSortOrder()
 	local i = 0
 	for k, v in ipairs(sorts) do
 		if v == cur then
 			i = k
 		end
 	end
-	local wheel = SCREENMAN:GetTopScreen():GetMusicWheel()
-	wheel:ChangeSort(sorts[i % #sorts + 1])
+	local wheel = wheelOf()
+	local to = sorts[i % #sorts + 1]
+	if type(to) == "table" then
+		if GAMESTATE:GetSortOrder() ~= "SortOrder_Group" then
+			wheel:ChangeSort("SortOrder_Group")
+		end
+		wheel:SetBrowsePath({"Tables", to.id})
+	else
+		if to == "SortOrder_Group" and wheel.SetBrowsePath then
+			-- back from a difficulty table: the packs
+			wheel:SetBrowsePath({"Songs"})
+		end
+		wheel:ChangeSort(to)
+	end
 end
 
-local SX, SW = 1000, 440
+-- r3: the search over the wheel, the sort and the links to its left
+local SX, SW = 1272, 612
 
 local t = Def.ActorFrame {
 	InitCommand = function(self)
@@ -155,14 +194,14 @@ local t = Def.ActorFrame {
 	},
 
 	-- the sort: label and value, a click goes to the next one
-	LoadFont(rxFont.normal) .. {
+	LoadFont(rxFont.heavy) .. {
 		InitCommand = function(self)
-			self:halign(0):xy(1468, 36):zoom(rxZoom(rxFont.normal, 13)):settext("SORT"):diffuse(rxColor("muted"))
+			self:halign(0):xy(1074, 36):zoom(rxZoom(rxFont.heavy, 13)):settext("SORT"):diffuse(rxColor("muted"))
 		end,
 	},
-	LoadFont(rxFont.semibold) .. {
+	LoadFont(rxFont.heavy) .. {
 		InitCommand = function(self)
-			self:halign(0):xy(1516, 36):zoom(rxZoom(rxFont.semibold, 18)):maxwidth(130 / rxZoom(rxFont.semibold, 18))
+			self:halign(0):xy(1120, 36):zoom(rxZoom(rxFont.heavy, 20)):maxwidth(130 / rxZoom(rxFont.heavy, 20)):diffuse(rxColor("lime"))
 		end,
 		BeginCommand = function(self)
 			self:queuecommand("Sort")
@@ -170,9 +209,15 @@ local t = Def.ActorFrame {
 		SortOrderChangedMessageCommand = function(self)
 			self:queuecommand("Sort")
 		end,
+		BrowsePathChangedMessageCommand = function(self)
+			self:queuecommand("Sort")
+		end,
 		SortCommand = function(self)
 			local cur = GAMESTATE:GetSortOrder()
-			if cur == nil then
+			local d = diffSort()
+			if d then
+				self:settext(d.label)
+			elseif cur == nil then
 				self:settext("")
 			elseif cur == "SortOrder_Group" then
 				self:settext("Folder")
@@ -183,7 +228,7 @@ local t = Def.ActorFrame {
 	},
 	UIElements.QuadButton(1, 1) .. {
 		InitCommand = function(self)
-			self:halign(0):valign(0):xy(1460, 16):zoomto(190, 40):diffusealpha(0)
+			self:halign(0):valign(0):xy(1066, 16):zoomto(192, 40):diffusealpha(0)
 		end,
 		MouseDownCommand = function(self, params)
 			if params.event == "DeviceButton_left mouse button" then
@@ -192,9 +237,8 @@ local t = Def.ActorFrame {
 		end,
 	},
 
-	Link("Lists", 1672, H / 2, 16, 0, function() setTab(7) end),
-	Link("Profile", 1740, H / 2, 16, 0, function() setTab(4) end),
-	Link("Options", 1880, H / 2, 16, 1, function()
+	Link("Lists", 880, H / 2, 16, 0, function() setTab(7) end),
+	Link("Options", 1040, H / 2, 16, 1, function()
 		SCREENMAN:GetTopScreen():OpenOptions()
 	end),
 }

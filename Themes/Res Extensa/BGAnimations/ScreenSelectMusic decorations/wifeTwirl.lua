@@ -1019,11 +1019,24 @@ local force = false
 local ready = false
 local function toggleButton(textEnabled, textDisabled, msg, x, extrawidth, y, enabledF, ecfnPos)
 	local ison = false
+	-- r6 Poster (7k): big flat buttons, white with black caps, lime when on
+	-- or under the mouse
+	local poster = hideMSD() and ecfnPos ~= nil
+	local bw, bh = 50 + extrawidth, 24
+	local onC, offC, hovC = color(enabledC), color(disabledC), getMainColor("highlight")
+	local font, fz = "Common Large", 0.3
+	if poster then
+		local s = ecfnScale()
+		bw, bh = 250 * s, 56 * s
+		onC, offC, hovC = rxColor("lime"), rxColor("white"), rxColor("lime", 0.75)
+		font, fz = "RX Heavy", rxZoom("RX Heavy", 24 * s)
+		textEnabled, textDisabled = string.upper(textEnabled), string.upper(textDisabled)
+	end
 	return Def.ActorFrame {
 		InitCommand = function(self)
-			if hideMSD() and ecfnPos then
+			if poster then
 				-- 7k: this frame sits 2 screens to the left (see OnCommand), put
-				-- the button back on screen next to the user list
+				-- the button back on screen under the score card
 				self:xy(SCREEN_WIDTH * 2 + ecfnX(ecfnPos[1]), ecfnPos[2] * ecfnScale())
 			else
 				self:xy(10 - 115 + capWideScale(get43size(384), 384) + x, 66 + capWideScale(get43size(120), 120) + y)
@@ -1034,7 +1047,7 @@ local function toggleButton(textEnabled, textDisabled, msg, x, extrawidth, y, en
 				end
 
 				-- wtf
-				self:GetChild("Top"):diffuse((ison and color(enabledC) or (isOver(self:GetChild("Top")) and getMainColor("highlight") or color(disabledC))))
+				self:GetChild("Top"):diffuse((ison and onC or (isOver(self:GetChild("Top")) and hovC or offC)))
 				self:GetChild("Words"):settext(ison and textEnabled or textDisabled)
 			end
 		end,
@@ -1042,21 +1055,21 @@ local function toggleButton(textEnabled, textDisabled, msg, x, extrawidth, y, en
 		Def.Quad {
 			Name = "BG",
 			InitCommand = function(self)
-				self:zoomto(50 + extrawidth + 1.5, 24 + 1.5)
-				self:diffuse(color("#333333"))
+				self:zoomto(bw + 1.5, bh + 1.5)
+				self:diffuse(poster and color("0,0,0,0") or color("#333333"))
 			end,
 		},
 		UIElements.QuadButton(1, 1) .. {
 			Name = "Top",
 			InitCommand = function(self)
-				self:zoomto(50 + extrawidth, 24)
-				self:diffuse(color(disabledC))
+				self:zoomto(bw, bh)
+				self:diffuse(offC)
 			end,
 			MouseOverCommand = function(self)
-				self:diffuse(ison and color(enabledC) or getMainColor("highlight"))
+				self:diffuse(ison and onC or hovC)
 			end,
 			MouseOutCommand = function(self)
-				self:diffuse(color(ison and enabledC or disabledC))
+				self:diffuse(ison and onC or offC)
 			end,
 			MouseDownCommand = function(self, params)
 				if params.event == "DeviceButton_left mouse button" then
@@ -1067,23 +1080,23 @@ local function toggleButton(textEnabled, textDisabled, msg, x, extrawidth, y, en
 					end
 
 					-- wtf 2
-					self:diffuse(ison and color(enabledC) or getMainColor("highlight"))
+					self:diffuse(ison and onC or hovC)
 					NSMAN:SendChatMsg(msg, 1, NSMAN:GetCurrentRoomName())
 				end
 			end,
 		},
-		LoadFont("Common Large") .. {
+		LoadFont(font) .. {
 			Name = "Words",
 			InitCommand = function(self)
-				self:zoom(0.3)
-				self:diffuse(color("#FFFFFF"))
-				self:maxwidth((50 + extrawidth) / 0.3)
+				self:zoom(fz)
+				self:diffuse(poster and color("#0a0a0a") or color("#FFFFFF"))
+				self:maxwidth((bw - 8) / fz)
 				self:settext(textDisabled)
 			end,
 		},
 	}
 end
-local forceStart = toggleButton(translated_info["UnForceStart"], translated_info["ForceStart"], "/force", -35, 30, 11, nil, {960, 650}) .. {
+local forceStart = toggleButton(translated_info["UnForceStart"], translated_info["ForceStart"], "/force", -35, 30, 11, nil, {1075, 950}) .. {
 	Name = "ForceStart",
 }
 local readyButton = nil
@@ -1105,7 +1118,7 @@ do
 			error "Could not find ourselves in the userlist"
 		end
 	end
-	readyButton = toggleButton(translated_info["Unready"], translated_info["Ready"], "/ready", 50, 0, 11, areWeReadiedUp, {960, 590}) .. {
+	readyButton = toggleButton(translated_info["Unready"], translated_info["Ready"], "/ready", 50, 0, 11, areWeReadiedUp, {805, 950}) .. {
 		Name = "Ready",
 		UsersUpdateMessageCommand = function(self)
 			self.ison = areWeReadiedUp()

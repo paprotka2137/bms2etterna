@@ -843,6 +843,7 @@ InitializeConfOptions()
 	ADD(ConfOption("AxisFix", MovePref<bool>, "Off", "On"));
 
 	ADD(ConfOption("Center1Player", MovePref<bool>, "Off", "On"));
+	ADD(ConfOption("MultiNoFail", MovePref<bool>, "Off", "On"));
 	ADD(ConfOption("EasterEggs", MovePref<bool>, "Off", "On"));
 	ADD(ConfOption("MultiToasty", MovePref<bool>, "Off", "On"));
 	ADD(ConfOption("SortBySSRNormPercent", MovePref<bool>, "Off", "On"));

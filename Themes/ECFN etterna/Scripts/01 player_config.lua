@@ -1,4 +1,7 @@
 local defaultGameplayCoordinates = {
+	-- 7k O2Jam pills; -1 = under the combo
+	O2JamPillsX = -1,
+	O2JamPillsY = -1,
 	JudgeX = 0,
 	JudgeY = 40,
 	ComboX = 30,
@@ -51,6 +54,7 @@ local defaultGameplayCoordinates = {
 }
 
 local defaultGameplaySizes = {
+	O2JamPillsZoom = 1.0, -- 7k O2Jam pills
 	JudgeZoom = 1.0,
 	ComboZoom = 0.6,
 	ErrorBarWidth = 240,
@@ -96,6 +100,7 @@ local defaultConfig = {
 	TargetTrackerMode = 0, -- 0: set percent, 1: pb, 2: pb (replay)
 	PacemakerGraph = true, -- 7k: ECFN score graph next to the notefield
 	PacemakerTarget = "GOAL", -- 7k: A- .. AAA+, MAX, NEXT, MYBEST, GOAL (TargetGoal %)
+	PacemakerRival = "", -- 7k: a rival's nick: pace against their best EX on the chart ("" = off)
 	JudgeCounter = true,
 	ErrorBar = 1,
 	leaderboardEnabled = false,

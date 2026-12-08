@@ -1,4 +1,7 @@
 local defaultGameplayCoordinates = {
+	-- 7k O2Jam pills; -1 = under the combo
+	O2JamPillsX = -1,
+	O2JamPillsY = -1,
 	JudgeX = 0,
 	JudgeY = 40,
 	ComboX = 30,
@@ -46,6 +49,7 @@ local defaultGameplayCoordinates = {
 }
 
 local defaultGameplaySizes = {
+	O2JamPillsZoom = 1.0, -- 7k O2Jam pills
 	JudgeZoom = 1.0,
 	ComboZoom = 0.6,
 	ErrorBarWidth = 240,

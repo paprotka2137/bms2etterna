@@ -879,7 +879,8 @@ local function ecfnFonts()
 		return false
 	end
 	local screen = Var("LoadingScreen")
-	return screen == "ScreenSelectMusic"
+	-- r7: the multiplayer song select too (its tab windows are the same)
+	return screen == "ScreenSelectMusic" or screen == "ScreenNetSelectMusic" or screen == "ScreenPackDownloader"
 end
 local makeBitmapText = Def.BitmapText
 Def.BitmapText = function(t)

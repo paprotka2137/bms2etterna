@@ -937,6 +937,11 @@ ETTProtocol::handleReceiveScore(rapidjson::Value& payload)
 	result.tapScores[7] = max_combo;
 	hs.SetMaxCombo(max_combo);
 	hs.SetGrade(PlayerStageStats::GetGrade(hs.GetSSRNormPercent()));
+	// played on in multiplayer no fail after the life hit 0
+	if (score.HasMember("failed") &&
+		((score["failed"].IsInt() && score["failed"].GetInt() != 0) ||
+		 (score["failed"].IsBool() && score["failed"].GetBool())))
+		hs.SetGrade(Grade_Failed);
 	hs.SetDateTime(DateTime());
 	hs.SetTapNoteScore(TNS_HitMine,
 					   score.HasMember("hitmine") && score["hitmine"].IsInt()
@@ -1779,6 +1784,11 @@ ETTProtocol::ReportHighScore(HighScore* hs, PlayerStageStats& pss)
 		addStringMember(payload, "scorekey", hs->GetScoreKey(), allocator);
 		payload.AddMember("ssr_norm", hs->GetSSRNormPercent(), allocator);
 		payload.AddMember("max_combo", hs->GetMaxCombo(), allocator);
+		// the server passes this on as is: the room sees the score as failed
+		payload.AddMember(
+		  "failed",
+		  static_cast<int>(pss.m_bFailed || hs->GetGrade() == Grade_Failed),
+		  allocator);
 		payload.AddMember(
 		  "valid", static_cast<int>(hs->GetEtternaValid()), allocator);
 		addStringMember(payload, "mods", hs->GetModifiers(), allocator);

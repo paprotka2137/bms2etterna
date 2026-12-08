@@ -111,9 +111,9 @@ local function LiveText(font, x, y, px, align, maxw, get, c)
 	}
 end
 local function Label(x, y, text, align)
-	return LoadFont(rxFont.normal) .. {
+	return LoadFont(rxFont.heavy) .. {
 		InitCommand = function(self)
-			self:xy(x, y):halign(align or 0):zoom(rxZoom(rxFont.normal, 13)):diffuse(rxColor("muted")):settext(text)
+			self:xy(x, y):halign(align or 0):zoom(rxZoom(rxFont.heavy, 13)):diffuse(rxColor("muted")):settext(text)
 		end,
 	}
 end
@@ -161,26 +161,28 @@ local arrangeNames = {
 	BMSArrange_HRandom = "H-RANDOM",
 }
 
-local youC, bestC, paceC = rxColor("text"), rxColor("muted"), rxColor("gr")
+-- r5 Poster: YOU white, MY BEST grey, the PACEMAKER lime
+local youC, bestC, paceC = rxColor("white"), rxColor("muted"), rxColor("lime")
+local ahead, behind = rxColor("lime"), color("#ff4545")
 
 local panel = Def.ActorFrame {
 	InitCommand = function(self)
 		self:zoom(zoom)
 	end,
-	Box(0, 0, PW, PH, rxColor("line")),
-	Box(1, 1, PW - 2, PH - 2, rxColor("bg", 0.88)),
+	Box(0, 0, PW, PH, color("0.04,0.04,0.04,0.92")),
+	Box(0, 0, PW, 4, rxColor("white")),
 	-- header: YOU and the PACEMAKER's final EX score
 	Label(16, 30, "YOU"),
-	LiveText(rxFont.semibold, PW - 16, 30, 24, 1, 160, function()
+	LiveText(rxFont.black, PW - 16, 34, 44, 1, 190, function()
 		return o2jam and rateText(cur.rate) or cur.ex
 	end, rxColor("white")),
 	Label(16, 66, "PACEMAKER"),
-	LiveText(rxFont.semibold, PW - 16, 66, 24, 1, 160, function()
+	LiveText(rxFont.heavy, PW - 16, 70, 26, 1, 160, function()
 		return o2jam and rateText(targetRate) or totalEx(targetRate)
 	end, paceC),
-	Box(16, 92, PW - 32, 1, rxColor("line")),
+	Box(16, 92, PW - 32, 2, rxColor("white")),
 	-- graph ground
-	Box(16, BAR_Y, PW - 32, BAR_H, rxColor("panel")),
+	Box(16, BAR_Y, PW - 32, BAR_H, rxColor("white", 0.04)),
 }
 -- AAA / AA / A lines (O2Jam: SS / S / A of the O2Jam score), gold once the
 -- score is past them for the whole song, even if every note left is missed
@@ -202,21 +204,21 @@ for _, line in ipairs(gradeLines) do
 		InitCommand = function(self)
 			self:halign(0):valign(0):xy(16, y):zoomto(PW - 32, 1)
 			setters[#setters + 1] = function()
-				self:diffuse(passed() and rxColor("gr") or rxColor("line2"))
+				self:diffuse(passed() and rxColor("lime") or rxColor("line2"))
 			end
 		end,
 	}
-	panel[#panel + 1] = LiveText(rxFont.semibold, 22, y - 10, 13, 0, 60, function()
+	panel[#panel + 1] = LiveText(rxFont.heavy, 22, y - 10, 13, 0, 60, function()
 		return name
 	end, function()
-		return passed() and rxColor("gr") or rxColor("dim")
+		return passed() and rxColor("lime") or rxColor("dim")
 	end)
 end
 -- final scores of the paces, dim, then the bars that grow
 panel[#panel + 1] = Bar(134, rxColor("muted", 0.18), function()
 	return pbRate
 end)
-panel[#panel + 1] = Bar(206, rxColor("gr", 0.18), function()
+panel[#panel + 1] = Bar(206, rxColor("lime", 0.18), function()
 	return targetRate
 end)
 panel[#panel + 1] = Bar(62, youC, youFrac)
@@ -232,60 +234,60 @@ end
 
 -- rows under the graph: YOU, MY BEST, PACEMAKER
 local function Row(y, title, titleC)
-	return LoadFont(rxFont.semibold) .. {
+	return LoadFont(rxFont.heavy) .. {
 		InitCommand = function(self)
-			self:xy(16, y):halign(0):zoom(rxZoom(rxFont.semibold, 15)):diffuse(titleC):settext(title)
+			self:xy(16, y):halign(0):zoom(rxZoom(rxFont.heavy, 15)):diffuse(titleC):settext(title)
 		end,
 	}
 end
 do
 	local y = 760
-	panel[#panel + 1] = Box(16, y - 18, PW - 32, 1, rxColor("line"))
+	panel[#panel + 1] = Box(16, y - 18, PW - 32, 2, rxColor("white", 0.9))
 	panel[#panel + 1] = Row(y, "YOU", youC)
-	panel[#panel + 1] = LiveText(rxFont.semibold, PW - 16, y, 20, 1, 120, function()
+	panel[#panel + 1] = LiveText(rxFont.heavy, PW - 16, y, 20, 1, 120, function()
 		return exOrNil(cur.ex)
 	end, rxColor("white"))
-	panel[#panel + 1] = LiveText(rxFont.normal, 16, y + 26, 15, 0, 120, function()
+	panel[#panel + 1] = LiveText(rxFont.heavy, 16, y + 26, 15, 0, 120, function()
 		return rateText(cur.rate)
 	end, rxColor("text"))
-	panel[#panel + 1] = LiveText(rxFont.bold, PW - 16, y + 26, 20, 1, 80, function()
+	panel[#panel + 1] = LiveText(rxFont.black, PW - 16, y + 30, 36, 1, 120, function()
 		if o2jam then
 			return getO2JamGrade(cur.rate * 100)
 		end
 		return djNames[djLevel(cur.rate) + 1]
 	end, rxColor("white"))
-	panel[#panel + 1] = LiveText(rxFont.normal, 16, y + 50, 13, 0, 200, function()
+	panel[#panel + 1] = LiveText(rxFont.heavy, 16, y + 50, 13, 0, 200, function()
 		local po = GAMESTATE:GetPlayerState():GetPlayerOptions("ModsLevel_Stage")
 		return arrangeNames[po:ArrangeSetting()] or ""
 	end, rxColor("muted"))
 
 	y = 838
-	panel[#panel + 1] = Box(16, y - 18, PW - 32, 1, rxColor("line"))
+	panel[#panel + 1] = Box(16, y - 18, PW - 32, 2, rxColor("white", 0.9))
 	panel[#panel + 1] = Row(y, "MY BEST", bestC)
-	panel[#panel + 1] = LiveText(rxFont.semibold, PW - 16, y, 20, 1, 120, function()
+	panel[#panel + 1] = LiveText(rxFont.heavy, PW - 16, y, 20, 1, 120, function()
 		return exOrNil(totalEx(pbRate))
 	end, rxColor("text"))
-	panel[#panel + 1] = LiveText(rxFont.normal, 16, y + 26, 15, 0, 120, function()
+	panel[#panel + 1] = LiveText(rxFont.heavy, 16, y + 26, 15, 0, 120, function()
 		return pbRate and rateText(pbRate) or "—"
 	end, rxColor("muted"))
-	panel[#panel + 1] = LiveText(rxFont.semibold, PW - 16, y + 26, 17, 1, 120, function()
+	panel[#panel + 1] = LiveText(rxFont.heavy, PW - 16, y + 26, 17, 1, 120, function()
 		return pbRate and paceDiffText(pbRate) or ""
 	end, function()
-		return paceDiff(pbRate) >= 0 and rxColor("gd") or rxColor("pr")
+		return paceDiff(pbRate) >= 0 and ahead or behind
 	end)
 
 	y = 896
-	panel[#panel + 1] = Box(16, y - 18, PW - 32, 1, rxColor("line"))
-	panel[#panel + 1] = LiveText(rxFont.semibold, 16, y, 15, 0, 150, function()
+	panel[#panel + 1] = Box(16, y - 18, PW - 32, 2, rxColor("white", 0.9))
+	panel[#panel + 1] = LiveText(rxFont.heavy, 16, y, 15, 0, 150, function()
 		return targetText or "PACEMAKER"
 	end, paceC)
-	panel[#panel + 1] = LiveText(rxFont.normal, 16, y + 22, 13, 0, 120, function()
+	panel[#panel + 1] = LiveText(rxFont.heavy, 16, y + 22, 13, 0, 120, function()
 		return rateText(targetRate)
 	end, rxColor("muted"))
-	panel[#panel + 1] = LiveText(rxFont.semibold, PW - 16, y, 17, 1, 120, function()
+	panel[#panel + 1] = LiveText(rxFont.heavy, PW - 16, y, 17, 1, 120, function()
 		return paceDiffText(targetRate)
 	end, function()
-		return paceDiff(targetRate) >= 0 and rxColor("gd") or rxColor("pr")
+		return paceDiff(targetRate) >= 0 and ahead or behind
 	end)
 end
 

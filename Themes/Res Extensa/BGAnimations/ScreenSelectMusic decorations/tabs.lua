@@ -164,6 +164,11 @@ if ecfn then
 end
 local frameX = frameWidth / 2 + 2
 local frameY = SCREEN_HEIGHT - 70
+-- r4: on the 7k song select the strip is the screen's bottom edge, the
+-- profile moved under the wheel
+if ecfn then
+	frameY = SCREEN_HEIGHT - 18
+end
 
 local function tabs(index, pos)
 	local t = Def.ActorFrame {
@@ -257,7 +262,8 @@ end
 --Make tabs
 -- 7k: the windows' names in a row like the res extensa site's tabs (held
 -- 1-7 or clicked), the open one white and underlined.
-local tabsRight = SCREEN_WIDTH
+-- Poster: only under the left panels, the wheel runs down beside them
+local tabsRight = ecfn and ecfnX(1240) or SCREEN_WIDTH
 local function ecfnTab(index, pos)
 	local w = (tabsRight - 8) / #shownTabs
 	local open = function()
@@ -266,7 +272,7 @@ local function ecfnTab(index, pos)
 	return Def.ActorFrame {
 		Name = "Tab" .. index,
 		InitCommand = function(self)
-			self:xy(4 + (pos - 1) * w, frameY + 5)
+			self:xy(4 + (pos - 1) * w, frameY + 3)
 		end,
 		BeginCommand = function(self)
 			if index == DOWNLOAD_TAB then
@@ -277,20 +283,22 @@ local function ecfnTab(index, pos)
 		TabChangedMessageCommand = function(self)
 			self:playcommand("Set")
 		end,
-		LoadFont("Common Normal") .. {
+		LoadFont("RX Heavy") .. {
 			Name = "Label",
 			InitCommand = function(self)
-				self:x(w / 2):zoom(0.36):maxwidth((w - 12) / 0.36)
-				self:settext(ecfnKeys[pos] .. "  " .. tabLabel(index))
+				-- r3: bigger, the user found them small
+				local z = rxZoom("RX Heavy", 22 * ecfnScale())
+				self:x(w / 2):zoom(z):maxwidth((w - 8) / z)
+				self:settext(ecfnKeys[pos] .. " " .. tabLabel(index))
 			end,
 			SetCommand = function(self)
-				self:diffuse(open() and rxColor("white") or rxColor("muted"))
+				self:diffuse(open() and rxColor("lime") or rxColor("muted"))
 			end,
 		},
 		Def.Quad {
 			Name = "Under",
 			InitCommand = function(self)
-				self:x(w / 2):y(9):zoomto(w - 24, 1):diffuse(rxColor("white"))
+				self:x(w / 2):y(12):zoomto(w - 24, math.max(1, 3 * ecfnScale())):diffuse(rxColor("lime"))
 			end,
 			SetCommand = function(self)
 				self:visible(open())
@@ -299,7 +307,7 @@ local function ecfnTab(index, pos)
 		-- clicking keeps the window open until it is clicked again
 		UIElements.QuadButton(1, 1) .. {
 			InitCommand = function(self)
-				self:halign(0):x(2):zoomto(w - 4, 18):diffusealpha(0)
+				self:halign(0):x(2):zoomto(w - 4, 26):diffusealpha(0)
 			end,
 			MouseOverCommand = function(self)
 				self:GetParent():GetChild("Label"):diffuse(rxColor("white"))
@@ -323,12 +331,12 @@ end
 if ecfn then
 	t[#t + 1] = Def.Quad {
 		InitCommand = function(self)
-			self:halign(0):valign(0):xy(0, frameY - 6):zoomto(tabsRight, 24):diffuse(rxColor("bg"))
+			self:halign(0):valign(0):xy(0, frameY - 12):zoomto(tabsRight, 30):diffuse(rxColor("bg"))
 		end,
 	}
 	t[#t + 1] = Def.Quad {
 		InitCommand = function(self)
-			self:halign(0):valign(0):xy(0, frameY - 6):zoomto(tabsRight, 1):diffuse(rxColor("line"))
+			self:halign(0):valign(0):xy(0, frameY - 12):zoomto(tabsRight, math.max(1, 2 * ecfnScale())):diffuse(rxColor("white"))
 		end,
 	}
 	for pos, i in ipairs(shownTabs) do

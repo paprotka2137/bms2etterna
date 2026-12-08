@@ -56,8 +56,10 @@ class FilterManager
 	std::unordered_map<std::string, std::pair<int, int>> watte;
 
 	// General boolean to see if we should be filtering common packs.
-	// It defaults to on just to help smooth the multiplayer experience. -poco
-	bool filteringCommonPacks = true;
+	// off by default: in a multiplayer room show all of your own charts,
+	// not only packs every player in the room has ("Common Packs Only"
+	// in the Filters tab turns it back on)
+	bool filteringCommonPacks = false;
 
 	// Lua
 	void PushSelf(lua_State* L);

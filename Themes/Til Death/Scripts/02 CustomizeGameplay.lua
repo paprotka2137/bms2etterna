@@ -76,6 +76,9 @@ local function loadValuesTable()
 	MovableValues.PacemakerY = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).GameplayXYCoordinates[keymode].PacemakerY
 	MovableValues.LaneOrderZoom = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).GameplaySizes[keymode].LaneOrderZoom
 	MovableValues.PacemakerZoom = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).GameplaySizes[keymode].PacemakerZoom
+	MovableValues.O2JamPillsX = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).GameplayXYCoordinates[keymode].O2JamPillsX
+	MovableValues.O2JamPillsY = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).GameplayXYCoordinates[keymode].O2JamPillsY
+	MovableValues.O2JamPillsZoom = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).GameplaySizes[keymode].O2JamPillsZoom
 end
 
 function unsetMovableKeymode()
@@ -108,6 +111,45 @@ Movable = {
 	message = {},
 	current = "None",
 	pressed = false,
+	-- 7k: O2Jam pills (only in O2Jam play): position on g, size on \
+	DeviceButton_g = {
+		name = "O2JamPills",
+		textHeader = "O2Jam Pills Position:",
+		element = {},
+		properties = {"X", "Y"},
+		elementTree = "GameplayXYCoordinates",
+		DeviceButton_up = {
+			property = "Y",
+			inc = -3
+		},
+		DeviceButton_down = {
+			property = "Y",
+			inc = 3
+		},
+		DeviceButton_left = {
+			property = "X",
+			inc = -3
+		},
+		DeviceButton_right = {
+			property = "X",
+			inc = 3
+		}
+	},
+	DeviceButton_backslash = {
+		name = "O2JamPills",
+		textHeader = "O2Jam Pills Size:",
+		element = {},
+		properties = {"Zoom"},
+		elementTree = "GameplaySizes",
+		DeviceButton_up = {
+			property = "Zoom",
+			inc = 0.05
+		},
+		DeviceButton_down = {
+			property = "Zoom",
+			inc = -0.05
+		}
+	},
 	DeviceButton_1 = {
 		name = "Judge",
 		textHeader = "Judgment Label Position:",
@@ -1223,6 +1265,11 @@ function MovableInput(event)
 						updatetext(Movable.current)
 						playerConfig:get_data(pn_to_profile_slot(PLAYER_1))[current.elementTree][keymode][prop] = MovableValues[prop]
 						playerConfig:set_dirty(pn_to_profile_slot(PLAYER_1))
+						-- 7k: an element whose default is "next to the notefield" (-1)
+						-- goes back there now instead of to the screen's corner
+						if current.autoPlace and posvals[keyProperty] and newVal < 0 then
+							current.autoPlace(current.element)
+						end
 					end
 				end
 				return false

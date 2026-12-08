@@ -96,6 +96,8 @@ list(APPEND SONG_HPP
 list(APPEND STEPS_SRC
 	"BMS/BMSClearCalc.cpp"
 	"BMS/bmsclearcalc_c.c"
+	"BMS/O2JamCalc.cpp"
+	"BMS/o2jamcalc_c.c"
 	"StepsAndStyles/Steps.cpp"
 	"StepsAndStyles/StepsUtil.cpp"
 	"StepsAndStyles/Style.cpp"
@@ -103,6 +105,8 @@ list(APPEND STEPS_SRC
 list(APPEND STEPS_HPP
 	"BMS/BMSClearCalc.h"
 	"BMS/BMSCalcModel.h"
+	"BMS/O2JamCalc.h"
+	"BMS/O2JamCalcModel.h"
 	"StepsAndStyles/Steps.h"
 	"StepsAndStyles/StepsUtil.h"
 	"StepsAndStyles/Style.h"

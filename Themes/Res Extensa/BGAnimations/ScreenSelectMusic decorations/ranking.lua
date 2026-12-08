@@ -27,7 +27,7 @@ local detail
 
 local white = color("#ffffff")
 local gray = color("#8a8a8a")
-local blue = color("#ffffff") -- mono: the picked light
+local blue = color("#d4ff3a") -- Poster (r7): the picked light is lime
 
 local function currentKey()
 	local steps = GAMESTATE:GetCurrentSteps()

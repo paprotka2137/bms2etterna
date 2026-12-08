@@ -11,6 +11,8 @@ rxPalette = {
 	muted = "#8a8a8a",
 	dim = "#5a5a5a",
 	white = "#ffffff",
+	-- Poster's one accent
+	lime = "#d4ff3a",
 	-- lamps, the site's colors
 	fc = "#66ffff",
 	exhard = "#ffd91a",
@@ -50,4 +52,9 @@ rxFont = {
 	large = "RX Large",
 	light = "RX Light",
 	bold = "RX Bold",
+	-- Poster: Inter Tight Black for the huge titles, ExtraBold for numbers
+	black = "RX Black",
+	heavy = "RX Heavy",
+	-- hollow Inter Tight Black, big (DJ level, the menu's logo)
+	outline = "RX Outline",
 }

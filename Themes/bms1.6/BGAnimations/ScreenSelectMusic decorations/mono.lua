@@ -317,6 +317,11 @@ end
 -- chart's table: sl, st, oj or insane ★ (Scripts/BMSClearCalc.lua). Waits for the wheel like the densities.
 local function readClearDifficulty()
 	data.easyClear, data.hardClear, data.clearPrefix, data.hardPrefix = nil, nil, nil, nil
+	-- O2Jam play: the O2Jam level calc instead (Scripts/O2JamCalc.lua)
+	data.o2Level = nil
+	if data.steps and data.o2jam and getO2JamCalcLevel then
+		data.o2Level = getO2JamCalcLevel(data.steps, data.rate or 1)
+	end
 	data.skillsets = nil
 	if not data.steps or data.o2jam or not getBMSClearDifficulty then
 		return
@@ -761,12 +766,15 @@ do
 	local half = PW / 2
 	p[#p + 1] = rxText(rxFont.bold, L, 426, 40, 0, half - 16, stepsOnly(function()
 		if data.o2jam then
-			return nil
+			return data.o2Level and string.format("%.1f", data.o2Level) or nil
 		end
 		return stars(data.easyClear, data.clearPrefix)
 	end), rxColor("easy"))
 	p[#p + 1] = rxText(rxFont.normal, L, 456, 13, 0, half - 16, stepsOnly(function()
-		return not data.o2jam and "EASY CLEAR" or nil
+		if data.o2jam then
+			return data.o2Level and "O2JAM LEVEL" or nil
+		end
+		return "EASY CLEAR"
 	end), rxColor("muted"))
 	p[#p + 1] = rxText(rxFont.bold, L + half, 426, 40, 0, half - 16, stepsOnly(function()
 		if data.o2jam then
