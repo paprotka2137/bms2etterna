@@ -52,113 +52,31 @@ struct AutoMappingEntry
 
 struct AutoMappings
 {
+	// res extensa: a variadic constructor instead of 48 defaulted
+	// AutoMappingEntry parameters. With those, MSVC built every entry of every
+	// g_AutoMappings element on the stack of one static initializer (1.2 MB,
+	// over Windows' 1 MB main thread stack): 0.2.6 died before main() with a
+	// stack overflow. Now only the entries a mapping lists are made, and the
+	// constructor isn't inlined into that initializer.
+	template<typename... Entries>
+#ifdef _MSC_VER
+	__declspec(noinline)
+#endif
 	AutoMappings(std::string s1,
 				 std::string s2,
 				 std::string s3,
-				 AutoMappingEntry im0 = AutoMappingEntry(),
-				 AutoMappingEntry im1 = AutoMappingEntry(),
-				 AutoMappingEntry im2 = AutoMappingEntry(),
-				 AutoMappingEntry im3 = AutoMappingEntry(),
-				 AutoMappingEntry im4 = AutoMappingEntry(),
-				 AutoMappingEntry im5 = AutoMappingEntry(),
-				 AutoMappingEntry im6 = AutoMappingEntry(),
-				 AutoMappingEntry im7 = AutoMappingEntry(),
-				 AutoMappingEntry im8 = AutoMappingEntry(),
-				 AutoMappingEntry im9 = AutoMappingEntry(),
-				 AutoMappingEntry im10 = AutoMappingEntry(),
-				 AutoMappingEntry im11 = AutoMappingEntry(),
-				 AutoMappingEntry im12 = AutoMappingEntry(),
-				 AutoMappingEntry im13 = AutoMappingEntry(),
-				 AutoMappingEntry im14 = AutoMappingEntry(),
-				 AutoMappingEntry im15 = AutoMappingEntry(),
-				 AutoMappingEntry im16 = AutoMappingEntry(),
-				 AutoMappingEntry im17 = AutoMappingEntry(),
-				 AutoMappingEntry im18 = AutoMappingEntry(),
-				 AutoMappingEntry im19 = AutoMappingEntry(),
-				 AutoMappingEntry im20 = AutoMappingEntry(),
-				 AutoMappingEntry im21 = AutoMappingEntry(),
-				 AutoMappingEntry im22 = AutoMappingEntry(),
-				 AutoMappingEntry im23 = AutoMappingEntry(),
-				 AutoMappingEntry im24 = AutoMappingEntry(),
-				 AutoMappingEntry im25 = AutoMappingEntry(),
-				 AutoMappingEntry im26 = AutoMappingEntry(),
-				 AutoMappingEntry im27 = AutoMappingEntry(),
-				 AutoMappingEntry im28 = AutoMappingEntry(),
-				 AutoMappingEntry im29 = AutoMappingEntry(),
-				 AutoMappingEntry im30 = AutoMappingEntry(),
-				 AutoMappingEntry im31 = AutoMappingEntry(),
-				 AutoMappingEntry im32 = AutoMappingEntry(),
-				 AutoMappingEntry im33 = AutoMappingEntry(),
-				 AutoMappingEntry im34 = AutoMappingEntry(),
-				 AutoMappingEntry im35 = AutoMappingEntry(),
-				 AutoMappingEntry im36 = AutoMappingEntry(),
-				 AutoMappingEntry im37 = AutoMappingEntry(),
-				 AutoMappingEntry im38 = AutoMappingEntry(),
-				 AutoMappingEntry im39 = AutoMappingEntry(),
-				 AutoMappingEntry im40 = AutoMappingEntry(),
-				 AutoMappingEntry im41 = AutoMappingEntry(),
-				 AutoMappingEntry im42 = AutoMappingEntry(),
-				 AutoMappingEntry im43 = AutoMappingEntry(),
-				 AutoMappingEntry im44 = AutoMappingEntry(),
-				 AutoMappingEntry im45 = AutoMappingEntry(),
-				 AutoMappingEntry im46 = AutoMappingEntry(),
-				 AutoMappingEntry im47 = AutoMappingEntry())
-	  : m_sGame(std::move(std::move(s1)))
-	  , m_sDriverRegex(std::move(std::move(s2)))
-	  , m_sControllerName(std::move(std::move(s3)))
+				 const Entries&... ims)
+	  : m_sGame(std::move(s1))
+	  , m_sDriverRegex(std::move(s2))
+	  , m_sControllerName(std::move(s3))
 	{
-#define PUSH(im)                                                               \
-	if (!(im).IsEmpty())                                                       \
-		m_vMaps.push_back(im);
-		PUSH(im0);
-		PUSH(im1);
-		PUSH(im2);
-		PUSH(im3);
-		PUSH(im4);
-		PUSH(im5);
-		PUSH(im6);
-		PUSH(im7);
-		PUSH(im8);
-		PUSH(im9);
-		PUSH(im10);
-		PUSH(im11);
-		PUSH(im12);
-		PUSH(im13);
-		PUSH(im14);
-		PUSH(im15);
-		PUSH(im16);
-		PUSH(im17);
-		PUSH(im18);
-		PUSH(im19);
-		PUSH(im20);
-		PUSH(im21);
-		PUSH(im22);
-		PUSH(im23);
-		PUSH(im24);
-		PUSH(im25);
-		PUSH(im26);
-		PUSH(im27);
-		PUSH(im28);
-		PUSH(im29);
-		PUSH(im30);
-		PUSH(im31);
-		PUSH(im32);
-		PUSH(im33);
-		PUSH(im34);
-		PUSH(im35);
-		PUSH(im36);
-		PUSH(im37);
-		PUSH(im38);
-		PUSH(im39);
-		PUSH(im40);
-		PUSH(im41);
-		PUSH(im42);
-		PUSH(im43);
-		PUSH(im44);
-		PUSH(im45);
-		PUSH(im46);
-		PUSH(im47);
-#undef PUSH
+		m_vMaps.reserve(sizeof...(ims));
+		(Push(ims), ...);
+	}
+	void Push(const AutoMappingEntry& im)
+	{
+		if (!im.IsEmpty())
+			m_vMaps.push_back(im);
 	}
 
 	// Strings used by automatic joystick mappings.

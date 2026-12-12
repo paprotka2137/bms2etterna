@@ -7,9 +7,12 @@ set_directory_properties(PROPERTIES VS_STARTUP_PROJECT Etterna)
 set_target_properties(Etterna PROPERTIES RUNTIME_OUTPUT_DIRECTORY "$<1:${PROJECT_SOURCE_DIR}/Program>")
 
 # Universal Build Options
+# res extensa: /STACK:8388608 gives the main thread 8 MB like Linux and macOS
+# (Windows' default is 1 MB; 0.2.6 overflowed it in a static initializer
+# before main(), see AutoMappings in src/Etterna/Singletons/InputMapper.h)
 set_target_properties(Etterna PROPERTIES
 	COMPILE_FLAGS "/W3 /MP8 /INCREMENTAL /D_HAS_STD_BYTE=0"
-	LINK_FLAGS "/SUBSYSTEM:WINDOWS /SAFESEH:NO /INCREMENTAL"
+	LINK_FLAGS "/SUBSYSTEM:WINDOWS /SAFESEH:NO /INCREMENTAL /STACK:8388608"
 	COMPILE_DEFINITIONS "GLEW_STATIC")
 
 # By default MSVC has a 2^16 limit on the number of sections in an object file, and this needs more than that.
