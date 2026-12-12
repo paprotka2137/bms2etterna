@@ -252,11 +252,13 @@ OsuLoader::LoadChartData(
 			break;
 		}
 		case (9): {
-			chart->m_StepsType = StepsType_popn_nine;
+			// res extensa: 9K plays in the kb7 game
+			chart->m_StepsType = StepsType_kb7_nine;
 			break;
 		}
 		case (10): {
-			chart->m_StepsType = StepsType_pump_double;
+			// res extensa: 10K plays in the kb7 game
+			chart->m_StepsType = StepsType_kb7_double10;
 			break;
 		}
 		default:

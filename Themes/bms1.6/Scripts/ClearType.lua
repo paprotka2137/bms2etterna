@@ -298,6 +298,16 @@ function getBMSLevel(song, steps)
 	local group = song and song:GetGroupName() or ""
 	-- DP charts (14K, 10K): a "DP12" pack name, else the chart's own level
 	if steps and dpStepsTypes[steps:GetStepsType()] then
+		-- the DP tables: δ (DP delta, "BMS2SM - DPDelta05") and ★ (DP insane,
+		-- "DPInsane01")
+		local dd = group:match("[Dd][Pp][Dd]elta%s*(%d+)%s*$")
+		if dd then
+			return tonumber(dd), "\206\180" .. tonumber(dd)
+		end
+		local di = group:match("[Dd][Pp][Ii]nsane%s*(%d+)%s*$")
+		if di then
+			return tonumber(di), "\226\152\133" .. tonumber(di)
+		end
 		local dlvl = group:match("[Dd][Pp]%s*(%d+)%s*$")
 		if dlvl then
 			return tonumber(dlvl), "DP" .. dlvl

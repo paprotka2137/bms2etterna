@@ -17,6 +17,7 @@
 #include <SQLiteCpp/Column.h>
 #include "sqlite3.h"
 #include "Etterna/Models/BMS/BMSClearCalc.h"
+#include "Etterna/Models/BMS/DPClearCalc.h"
 #include "Etterna/Models/BMS/O2JamCalc.h"
 #include "Etterna/Actor/Gameplay/LifeMeterBar.h"
 #include <mutex>
@@ -49,7 +50,7 @@
 const std::string CACHE_DB = SpecialFiles::CACHE_DIR + "cache.db";
 // 249: res extensa keeps the O2Jam level in BMSCLEAR (read from the song
 // files, so every song is read once again)
-const unsigned int CACHE_DB_VERSION = 249;
+const unsigned int CACHE_DB_VERSION = 250; // 250: res extensa key modes (bm-double7, pnm-nine, osu 9K/10K load into kb7)
 
 // The BMS clear calc's numbers (steps.BMSCLEAR, see BMSClearCalc.h). Charts
 // loaded from the cache with numbers of another calc version are worked out
@@ -72,7 +73,25 @@ BMSTotalOf(Steps* steps) -> float
 auto
 IsBMSClearSteps(const Steps* steps) -> bool
 {
-	return steps->m_StepsType == StepsType_kb7_single;
+	return steps->m_StepsType == StepsType_kb7_single ||
+		   DPClearCalc::IsDPSteps(steps);
+}
+// res extensa: a DP 14K chart gets the DP calc (DPClearCalc.h), a 7k chart the BMS clear calc
+auto
+ClearCalcCurrent(const Steps* steps) -> bool
+{
+	const auto dp = DPClearCalc::IsDPSteps(steps);
+	return steps->bmsClear.dp == dp &&
+		   steps->bmsClear.version ==
+			 (dp ? DPClearCalc::Version() : BMSClearCalc::Version());
+}
+auto
+ClearCalcOf(const Steps* steps, const std::vector<NoteInfo>& rows, float total)
+  -> BMSClearResult
+{
+	if (DPClearCalc::IsDPSteps(steps))
+		return DPClearCalc::Compute(rows, total);
+	return BMSClearCalc::Compute(rows, total);
 }
 } // namespace
 
@@ -408,13 +427,13 @@ SongCacheIndex::InsertSteps(Steps* pSteps, int64_t songID) const
 					 static_cast<int>(serializednd.size() * sizeof(NoteInfo)));
 	insertSteps.bind(stepsIndex++, static_cast<int64_t>(songID));
 	// the BMS clear calc, from the same notes the cache keeps
-	if (IsBMSClearSteps(pSteps) &&
-		pSteps->bmsClear.version != BMSClearCalc::Version())
+	if (IsBMSClearSteps(pSteps) && !ClearCalcCurrent(pSteps))
 		pSteps->bmsClear =
-		  BMSClearCalc::Compute(serializednd, BMSTotalOf(pSteps));
+		  ClearCalcOf(pSteps, serializednd, BMSTotalOf(pSteps));
 	// the O2Jam level from the full notes (long note ends too), which are
 	// only here while the song file is read
-	if (IsBMSClearSteps(pSteps) && pSteps->bmsClear.version != 0 &&
+	if (pSteps->m_StepsType == StepsType_kb7_single &&
+		pSteps->bmsClear.version != 0 &&
 		pSteps->bmsClear.o2Version != O2JamCalc::Version()) {
 		pSteps->bmsClear.o2Level = O2JamCalc::Level(nd, td, 1.F);
 		pSteps->bmsClear.o2Version = O2JamCalc::Version();
@@ -1424,10 +1443,10 @@ SongCacheIndex::SongFromStatement(Song* song, SQLite::Statement& query) const
 				if (!bc.isNull())
 					pNewNotes->bmsClear =
 					  BMSClearCalc::FromString(bc.getString());
-				if (pNewNotes->bmsClear.version != BMSClearCalc::Version()) {
+				if (!ClearCalcCurrent(pNewNotes)) {
 					const auto o2v = pNewNotes->bmsClear.o2Version;
 					const auto o2l = pNewNotes->bmsClear.o2Level;
-					pNewNotes->bmsClear = BMSClearCalc::Compute(
+					pNewNotes->bmsClear = ClearCalcOf(pNewNotes,
 					  pNewNotes->serializenotedatacache, BMSTotalOf(pNewNotes));
 					pNewNotes->bmsClear.o2Version = o2v;
 					pNewNotes->bmsClear.o2Level = o2l;

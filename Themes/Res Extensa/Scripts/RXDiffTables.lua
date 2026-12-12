@@ -44,7 +44,10 @@ local function write(def, rows)
 			seen[r[1]] = true
 			lv[#lv + 1] = tonumber(r[1])
 		end
-		parts[#parts + 1] = string.format('{"level": "%s", "title": "%s", "artist": "%s"}', r[1], esc(r[2]), esc(r[3]))
+		-- r[4]: the chart's hash (chart key), so the game finds this exact chart
+		-- and not another song with the same title
+		parts[#parts + 1] = string.format('{"level": "%s", "title": "%s", "artist": "%s", "chartkey": "%s"}',
+			r[1], esc(r[2]), esc(r[3]), esc(r[4]))
 	end
 	table.sort(lv)
 	local levels = {}
@@ -74,21 +77,22 @@ local function readSong(song)
 	end
 	local title = (song:GetDisplayMainTitle() or "") .. (song:GetDisplaySubTitle() or "")
 	local artist = song:GetDisplayArtist() or ""
+	local ck = st:GetChartKey() or ""
 	if isO2JamPlayOf and isO2JamPlayOf(st) then
 		-- r6: the level written in the O2Jam file (the meter). The O2Jam calc
 		-- reads every chart's notes from disk, which lagged the menu for
 		-- minutes with a couple thousand O2Jam charts
 		local m = st:GetMeter()
 		if m and m > 0 then
-			job.o2[#job.o2 + 1] = {level(m), title, artist}
+			job.o2[#job.o2 + 1] = {level(m), title, artist, ck}
 		end
 	elseif st.GetBMSClearCache and getBMSSiteRating then
 		local ver = st:GetBMSClearCache()
 		if ver == BMSClearCalcVersion then
 			local okR, e, h = pcall(getBMSSiteRating, st)
 			if okR and e then
-				job.easy[#job.easy + 1] = {level(e), title, artist}
-				job.hard[#job.hard + 1] = {level(h or e), title, artist}
+				job.easy[#job.easy + 1] = {level(e), title, artist, ck}
+				job.hard[#job.hard + 1] = {level(h or e), title, artist, ck}
 			end
 		end
 	end

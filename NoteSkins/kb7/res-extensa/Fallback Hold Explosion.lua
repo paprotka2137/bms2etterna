@@ -2,6 +2,10 @@
 -- as the LN is held (the engine shows this actor only while holding).
 -- Two flashes take turns so the bursts overlap smoothly.
 local TEX = "Fallback Tap Explosion Bright (res 72x34).png"
+-- DP scratch lanes are wider: their own, wider flash
+if Var "Button" == "scratch" then
+	TEX = "Scratch Tap Explosion Bright (res 104x34).png"
+end
 local PERIOD = 0.16
 
 local function burst(delay)

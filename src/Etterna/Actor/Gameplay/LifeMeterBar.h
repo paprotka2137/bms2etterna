@@ -81,6 +81,8 @@ class LifeMeterBar : public LifeMeter
 	// O2Jam chart: the O2Jam hard gauge, filed under BMSGauge_Hard
 	bool m_bO2Jam{ false };
 	bool m_bBMSAutoShift{ false };
+	// auto shift never shows a gauge below this one
+	BMSGauge m_BMSMinGauge{ BMSGauge_Easy };
 	// the gauge shown and judged on, with auto shift it moves down
 	BMSGauge m_BMSGauge{ BMSGauge_Normal };
 	// every gauge runs when auto shift tracks it, values in gauge percent

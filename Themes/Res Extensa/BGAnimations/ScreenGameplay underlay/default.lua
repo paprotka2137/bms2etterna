@@ -1,6 +1,7 @@
 -- load certain preferences before gameplay initializes
 local modslevel = topscreen == "ScreenEditOptions" and "ModsLevel_Stage" or "ModsLevel_Preferred"
 local playeroptions = GAMESTATE:GetPlayerState():GetPlayerOptions(modslevel)
+if syncKeyModeSettings then syncKeyModeSettings(PLAYER_1) end
 playeroptions:Mini(2 - playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).ReceptorSize / 50)
 
 local bgtype = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).BackgroundType

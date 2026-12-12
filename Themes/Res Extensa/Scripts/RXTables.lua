@@ -12,19 +12,25 @@
 local prefixes = {
 	insane = "★", overjoy = "★★", satellite = "sl", stella = "st", o2jam = "Lv",
 	delay = "///", delayjoy = "dl", dystopia = "dy", ude = "Ude", gachimijoy = "双",
+	-- Normal ☆ ("BMS2SM - Normal05", NormalX is ☆X) and Starlight sr ("BMS2SM - sr05")
+	normal = "\226\152\134", starlight = "sr",
+	-- DP 14K: DP delta δ, DP insane ★ (the same symbol as SP insane)
+	dpdelta = "\206\180", dpinsane = "\226\152\133",
 }
-local order = {insane = 1, satellite = 2, stella = 3, overjoy = 4, delayjoy = 5, delay = 6, dystopia = 7, ude = 8, gachimijoy = 9}
+local order = {insane = 1, satellite = 2, stella = 3, overjoy = 4, delayjoy = 5, delay = 6, dystopia = 7, ude = 8, gachimijoy = 9, dpdelta = 10, dpinsane = 11, normal = 0, starlight = 12}
 -- pack names ("BMS2SM - sl05") to tables, like the site's tools/chart_tables.py
 local packs = {
 	sp = "insane", sl = "satellite", st = "stella", oj = "overjoy", overjoy = "overjoy",
 	dl = "delayjoy", dy = "dystopia", ude = "ude", gachi = "gachimijoy",
+	normal = "normal", normalx = "normal", sr = "starlight",
+	dpdelta = "dpdelta", dpinsane = "dpinsane",
 }
 
 -- odd dl folders, like the site's LV_ODD and RXTableLabels: -9 is BEG, 13 MASTER
-local odd = {delayjoy = {[-9] = "BEG", [13] = "MASTER"}}
+local odd = {delayjoy = {[-9] = "BEG", [13] = "MASTER"}, normal = {[99] = "X"}}
 local function label(tbl, level)
 	return (prefixes[tbl] or tbl) ..
-		((level == nil or level >= 99) and "?" or (odd[tbl] and odd[tbl][level]) or tostring(level))
+		((odd[tbl] and level and odd[tbl][level]) or ((level == nil or level >= 99) and "?") or tostring(level))
 end
 
 -- "satellite:8,stella:3" -> {{"satellite", 8}, {"stella", 3}}
@@ -43,6 +49,9 @@ local function packTable(group)
 	if not tbl then
 		return nil
 	end
+	if prefix == "normalx" then
+		return tbl, 99 -- ☆X
+	end
 	return tbl, tonumber(num)
 end
 
@@ -54,7 +63,8 @@ local function buildIndex()
 		local tbl, lvl = packTable(song:GetGroupName())
 		if tbl then
 			for _, st in ipairs(song:GetAllSteps()) do
-				if st:GetStepsType() == "StepsType_Kb7_Single" then
+				local stt = st:GetStepsType()
+				if stt == "StepsType_Kb7_Single" or (stt == "StepsType_Kb7_Double14" and tbl:sub(1, 2) == "dp") then
 					local ck = st:GetChartKey()
 					local l = index[ck]
 					if not l then
@@ -68,12 +78,13 @@ local function buildIndex()
 	end
 end
 
--- the lists merged, one entry per table, in the site's order, as text
-local function format(...)
+-- the lists merged, one entry per table, in the site's order, as text; the
+-- tables in skip ({dystopia = true}) are left out
+local function format(skip, ...)
 	local seen, list = {}, {}
 	for _, l in ipairs({...}) do
 		for _, e in ipairs(l) do
-			if not seen[e[1]] then
+			if not seen[e[1]] and not (skip and skip[e[1]]) then
 				seen[e[1]] = true
 				list[#list + 1] = e
 			end
@@ -196,9 +207,37 @@ function rxRequestChartTables(steps)
 	fetch()
 end
 
+-- the tables a music wheel folder is a level of, as a set, else nil: a pack
+-- ("BMS2SM - dy01" is dystopia) or a level of the table browser ("dy1",
+-- "dlBEG", "★12": insane and DP insane share the star, both are in the set)
+local levelWords = {["?"] = true, BEG = true, BEGINNER = true, MASTER = true, DELAYMASTER = true}
+function rxFolderTables(folder)
+	if not folder or folder == "" then
+		return nil
+	end
+	local tbl = packTable(folder)
+	if tbl then
+		return {[tbl] = true}
+	end
+	local best, set = 0, nil
+	for t, p in pairs(prefixes) do
+		if #p >= best and folder:sub(1, #p) == p then
+			local rest = folder:sub(#p + 1)
+			if rest:match("^%-?%d+%.?%d*$") or levelWords[rest] then
+				if #p > best then
+					best, set = #p, {}
+				end
+				set[t] = true
+			end
+		end
+	end
+	return set
+end
+
 -- what to show: every table from the packs, then the site's list, else the
--- table of this song's own pack
-function rxChartTablesText(steps, song)
+-- table of this song's own pack; skip ({dystopia = true}, see rxFolderTables)
+-- leaves tables out, like the folder a music wheel row sits in
+function rxChartTablesText(steps, song, skip)
 	if not steps then
 		return nil
 	end
@@ -209,5 +248,5 @@ function rxChartTablesText(steps, song)
 	if tbl then
 		own[1] = {tbl, lvl}
 	end
-	return format(index and index[ck] or {}, byKey[ck] or {}, own)
+	return format(skip, index and index[ck] or {}, byKey[ck] or {}, own)
 end

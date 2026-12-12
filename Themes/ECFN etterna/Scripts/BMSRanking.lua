@@ -278,6 +278,17 @@ end
 -- has no rating of its own for charts outside the tables. Once per chart a
 -- session; the site keeps the first value it gets.
 R.calcSent = R.calcSent or {}
+-- res extensa: a chart's site rating, the calc version and key mode it goes
+-- with: DP 14K charts get the DP calc (Scripts/DPClearCalc.lua, δ values)
+local function siteRating(steps)
+	if isDPSteps and isDPSteps(steps) then
+		if not getDPSiteRating then return nil end
+		local e, h = getDPSiteRating(steps)
+		return e, h, DPClearCalcVersion or 0, "dp"
+	end
+	local e, h = getBMSSiteRating(steps)
+	return e, h, BMSClearCalcVersion or 0, "7k"
+end
 function R.sendUnrankedCalc(ck, response)
 	if not ck or R.calcSent[ck] or not R.loggedIn() or not getBMSSiteRating then
 		return
@@ -292,7 +303,7 @@ function R.sendUnrankedCalc(ck, response)
 	if not ok or not steps then
 		return
 	end
-	local ok2, easy, hard = pcall(getBMSSiteRating, steps)
+	local ok2, easy, hard, ver, keymode = pcall(siteRating, steps)
 	if not ok2 or not easy or not hard then
 		return
 	end
@@ -301,7 +312,8 @@ function R.sendUnrankedCalc(ck, response)
 		chart_key = ck,
 		easy = string.format("%.2f", easy),
 		hard = string.format("%.2f", hard),
-		version = tostring(BMSClearCalcVersion or 0),
+		version = tostring(ver),
+		keymode = keymode,
 	}, function(status, body)
 		if status ~= 200 then
 			R.calcSent[ck] = nil
@@ -336,7 +348,9 @@ function R.resendCalc()
 	if BMSCalcResent or not BMSClearCalcVersion or not R.loggedIn() or not getBMSSiteRating then
 		return
 	end
-	if tonumber(readSmall(CALC_VER_FILE) or "") == BMSClearCalcVersion then
+	-- both calcs' versions ("57" before the DP calc, then "57/dp1")
+	local vers = tostring(BMSClearCalcVersion) .. (DPClearCalcVersion and ("/dp" .. DPClearCalcVersion) or "")
+	if (readSmall(CALC_VER_FILE) or ""):gsub("%s", "") == vers then
 		BMSCalcResent = true
 		return
 	end
@@ -351,19 +365,20 @@ function R.resendCalc()
 				return SONGMAN:GetStepsByChartKey(ck)
 			end)
 			if ok and steps then
-				local ok2, easy, hard = pcall(getBMSSiteRating, steps)
+				local ok2, easy, hard, ver, keymode = pcall(siteRating, steps)
 				if ok2 and easy and hard then
 					R.calcSent[ck] = true
 					DLMAN:BMSRequest("POST", "/api/game/calc", {
 						chart_key = ck,
 						easy = string.format("%.2f", easy),
 						hard = string.format("%.2f", hard),
-						version = tostring(BMSClearCalcVersion),
+						version = tostring(ver),
+						keymode = keymode,
 					}, function() end)
 				end
 			end
 		end
-		writeSmall(CALC_VER_FILE, tostring(BMSClearCalcVersion))
+		writeSmall(CALC_VER_FILE, vers)
 	end)
 end
 
@@ -636,12 +651,21 @@ function R.uploading()
 	return R.upload ~= nil and R.upload.running
 end
 
+-- the key modes the site keeps plays of (the game sends them with their
+-- key mode: 7k, 9k, 10k, dp)
+SITE_STEPS = {
+	StepsType_Kb7_Single = true,
+	StepsType_Kb7_Nine = true,
+	StepsType_Kb7_Double10 = true,
+	StepsType_Kb7_Double14 = true,
+}
+
 -- this profile's 1.0x plays of these kb7 charts: {{key, ck}}
 function R.localPlays(cks)
 	local out, seen = {}, {}
 	for _, ck in ipairs(cks or {}) do
 		local steps = SONGMAN:GetStepsByChartKey(ck)
-		local rates = steps and steps:GetStepsType() == "StepsType_Kb7_Single" and SCOREMAN:GetScoresByKey(ck)
+		local rates = steps and SITE_STEPS[steps:GetStepsType()] and SCOREMAN:GetScoresByKey(ck)
 		for _, hsl in pairs(rates or {}) do
 			for _, sc in ipairs(hsl:GetScores()) do
 				local key = sc:GetScoreKey()
@@ -660,7 +684,7 @@ function R.chartKeysOfSongs(songs)
 	local cks = {}
 	for _, song in ipairs(songs or {}) do
 		for _, st in ipairs(song:GetAllSteps()) do
-			if st:GetStepsType() == "StepsType_Kb7_Single" then
+			if SITE_STEPS[st:GetStepsType()] then
 				cks[#cks + 1] = st:GetChartKey()
 			end
 		end

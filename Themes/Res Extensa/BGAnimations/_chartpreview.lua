@@ -19,6 +19,52 @@ local translated_info = {
 	BPM = THEME:GetString("ChordDensityGraph", "BPM"),
 }
 
+-- res extensa: wider key modes (9K, 10K, DP 16 lanes) are shrunk to the
+-- width a 7K field takes, so they stay inside the preview panel. The draw
+-- distance grows by the same factor so the notes still reach the top, and
+-- the field moves so the receptors stay on the same line.
+local baseDrawBefore = hideMSD() and 390 or 600
+local wideCols = {
+	StepsType_Kb7_Double14 = 16,
+	StepsType_Kb7_Double10 = 10,
+	StepsType_Kb7_Nine = 9,
+	-- the style may still be the last chart's when this is read
+	StepsType_Kb7_Single = 7,
+}
+local function previewCols(steps)
+	if steps ~= nil then
+		local n = wideCols[steps:GetStepsType()]
+		if n then return n end
+	end
+	local style = GAMESTATE:GetCurrentStyle()
+	return style and style:ColumnsPerPlayer() or 7
+end
+local function previewZoom(cols)
+	if cols > 7 then
+		return prevZoom * 7 / cols
+	end
+	return prevZoom
+end
+-- the field's y as the screen sets it, then moved by the zoom difference
+local function fitPreviewY(nf)
+	local z = nf.rxZoom or prevZoom
+	local pOptions = GAMESTATE:GetPlayerState():GetCurrentPlayerOptions()
+	local usingreverse = pOptions:UsingReverse()
+	local usingscrollmod = pOptions:Split() ~= 0 or pOptions:Alternate() ~= 0 or pOptions:Cross() ~= 0 or pOptions:Centered() ~= 0
+	local y = yPos * 2.85
+	if usingscrollmod then
+		y = yPos * 3.55
+	elseif usingreverse then
+		y = yPos * 2.85 + yPosReverse
+	end
+	if not usingscrollmod then
+		local ry = usingreverse and THEME:GetMetric("Player", "ReceptorArrowsYReverse")
+			or THEME:GetMetric("Player", "ReceptorArrowsYStandard")
+		y = y + ry * (prevZoom - z)
+	end
+	nf:y(y)
+end
+
 local function UpdatePreviewPos(self)
 	if not self:IsVisible() then return end
 	local scrnm = SCREENMAN:GetTopScreen():GetName()
@@ -99,12 +145,13 @@ local t = Def.ActorFrame {
 		elseif usingreverse then
 			nf:y(yPos * 2.85 + yPosReverse)
 		end
+		nf:playcommand("RXFitY")
 	end,
 
 	Def.NoteFieldPreview {
 		Name = "NoteField",
 		-- 7k: notes stop under the density graph instead of running into the top bar
-		DrawDistanceBeforeTargetsPixels = hideMSD() and 390 or 600,
+		DrawDistanceBeforeTargetsPixels = baseDrawBefore,
 		DrawDistanceAfterTargetsPixels = 0,
 		--YReverseOffsetPixels = 100,
 
@@ -122,11 +169,23 @@ local t = Def.ActorFrame {
 		end,
 		LoadNoteDataCommand = function(self, params)
 			local steps = params.steps
+			-- size for the chart's key mode before loading: the draw distance
+			-- is taken when the notes load
+			local cols = previewCols(steps)
+			local z = previewZoom(cols)
+			self.rxZoom = z
+			self:UpdateDrawDistance(0, math.floor(baseDrawBefore * prevZoom / z + 0.5))
 			if steps ~= nil then
 				self:LoadNoteData(steps)
 			else
 				self:LoadDummyNoteData()
 			end
+			self:zoom(z)
+			self:playcommand("RXFitY")
+			self:GetParent():GetChild("BG"):playcommand("Size")
+		end,
+		RXFitYCommand = function(self)
+			fitPreviewY(self)
 		end,
 		CalcInfoOnMessageCommand = function(self)
 			self:show_interval_bars(true)
@@ -151,7 +210,8 @@ local t = Def.ActorFrame {
 			if not style then
 				return
 			end
-			local cols = style:ColumnsPerPlayer()
+			-- wide key modes are shrunk to a 7K field's width (see previewZoom)
+			local cols = math.min(style:ColumnsPerPlayer(), 7)
 			if hideMSD() then
 				-- 7k (ECFN song select): only between the top bar and the tabs,
 				-- see-through like the ECFN panels

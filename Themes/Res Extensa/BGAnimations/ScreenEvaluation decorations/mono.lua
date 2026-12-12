@@ -862,7 +862,7 @@ if not o2jam then
 		rating = gr[2]
 	end
 	t[#t + 1] = Text(rxFont.normal, HX, 336, 14, 0, 200, "RATING", rxColor("muted"), 400)
-	t[#t + 1] = Text(rxFont.bold, HX, 372, 34, 0, 220, rating and string.format("★%.2f", rating) or "—",
+	t[#t + 1] = Text(rxFont.bold, HX, 372, 34, 0, 220, rating and BMSStarText(rating, "%.2f") or "—",
 		rating and color("#ffd080") or rxColor("dim"), 400)
 	local tables
 	if rxChartTablesText then

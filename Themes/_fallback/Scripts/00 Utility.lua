@@ -335,6 +335,8 @@ function getCurrentKeyMode()
 		-- res extensa DP (14K with a scratch lane per side, 10K without)
 		StepsType_Kb7_Double14 = "16K",
 		StepsType_Kb7_Double10 = "10K",
+		-- res extensa 9K
+		StepsType_Kb7_Nine = "9K",
 	}
 	-- noteskins ask before a chart is picked (the song select's chart preview
 	-- loads them with the screen), the style tells the key mode then

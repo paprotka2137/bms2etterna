@@ -7,6 +7,16 @@ end
 
 -- the picture of the song under the wheel, loaded once the wheel has rested
 -- a moment so scrolling does not load every picture on the way
+-- bms1.6 cinema: the picture fills only the area left of the list, between
+-- the top bar and the bottom info bar (1920x1080 layout units)
+local function picRect()
+	local s = ecfnScale()
+	local ox = (SCREEN_WIDTH - 1920 * s) / 2
+	local x0, y0 = 0, 56 * s
+	local x1, y1 = ox + 1346 * s, 730 * s
+	return x0, y0, x1 - x0, y1 - y0
+end
+
 local function songPicture()
 	local song = GAMESTATE:GetCurrentSong()
 	return song and (song:GetBackgroundPath() or song:GetJacketPath() or song:GetBannerPath())
@@ -43,22 +53,19 @@ return Def.ActorFrame {
 				return
 			end
 			self:visible(true):LoadBackground(pic)
-			local tex = self:GetTexture()
-			local w, h = tex:GetSourceWidth(), tex:GetSourceHeight()
-			local z = math.max(SCREEN_WIDTH / math.max(w, 1), SCREEN_HEIGHT / math.max(h, 1))
-			-- a little bigger than the screen so it can slide in and pulse
-			self:zoomto(w * z, h * z)
-			-- bms1.6: no slide or pulse, it just fades in under the olive veil
-			self:xy(SCREEN_CENTER_X, SCREEN_CENTER_Y):diffusealpha(0)
+			-- fills the area, the rest of the picture is cut off
+			local x, y, w, h = picRect()
+			self:CropTo(w, h)
+			self:xy(x + w / 2, y + h / 2):diffusealpha(0)
 			self:linear(0.2):diffusealpha(1)
 		end,
 	},
-	-- the veil: dark enough on the left for the panel, a bit lighter in the
-	-- middle, and a darker band under the centered wheel so its rows read
+	-- a tint over the picture so the title and labels on it read
 	Def.Quad {
 		InitCommand = function(self)
-			self:halign(0):valign(0):zoomto(SCREEN_WIDTH, SCREEN_HEIGHT)
-			self:diffuse(rxColor("bg", 0.84))
+			local x, y, w, h = picRect()
+			self:halign(0):valign(0):xy(x, y):zoomto(w, h)
+			self:diffuse(color("0,0,0,0.38"))
 		end,
 	},
 	-- bms1.6: the wheel is a list box: a raised frame, the column header
@@ -68,12 +75,13 @@ return Def.ActorFrame {
 			local s = ecfnScale()
 			self:xy((SCREEN_WIDTH - 1920 * s) / 2, 0):zoom(s)
 		end,
-		vgPanel(1226, 62, 682, 844),
-		vgField(1234, 70, 666, 828, "panel"),
-		vgButtonFace(1235, 71, 30, 22),
-		vgButtonFace(1265, 71, 552, 22),
+		-- the cinema layout: a narrower list box, see-through
+		vgPanel(1358, 62, 550, 844, "bg", 0.8),
+		vgField(1366, 70, 534, 828, "panel", 0.4),
+		vgButtonFace(1367, 71, 30, 22),
+		vgButtonFace(1397, 71, 420, 22),
 		vgButtonFace(1817, 71, 59, 22),
-		rxLabel(rxFont.semibold, 1275, 82, 13, 0, "Title", rxColor("text")),
+		rxLabel(rxFont.semibold, 1407, 82, 13, 0, "Title", rxColor("text")),
 		rxLabel(rxFont.semibold, 1846, 82, 13, 0.5, "Type", rxColor("text")),
 	},
 	-- a fullscreen button for right click pausing so your right clicks dont pause accidentally

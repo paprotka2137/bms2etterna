@@ -346,7 +346,7 @@ end
 ---------------------------------------------------------------------------
 
 -- three columns: the chart's card on the left, the player's options and best
--- score in the middle, the wheel on the right (x 1264 to 1904, metrics.ini)
+-- score in the middle, the wheel on the right (bms1.6 cinema: x 1376 to 1876, metrics.ini)
 local L, R = 48, 600
 local RL, RR = 680, 1200
 
@@ -588,14 +588,17 @@ t[#t + 1] = p
 -- picture (the underlay draws it)
 -- bms1.6: raised olive panels with their bevel instead of glass
 local function card(x, y, w, h)
-	p[#p + 1] = vgPanel(x, y, w, h, "bg", 0.94)
+	p[#p + 1] = vgPanel(x, y, w, h, "bg", 0.86)
 end
--- bms1.6: the song's own window behind its title block
-card(L - 20, 78, PW + 40, 224)
-p[#p + 1] = rxBox(L - 18, 80, PW + 36, 12, rxColor("title"))
-card(L - 20, 312, PW + 40, 284)
--- the score card sits under the chart's card, in the left column
-card(L - 20, 610, PW + 40, 284)
+-- bms1.6 "cinema" layout: the song's picture shows over the whole screen,
+-- the title stands on it and everything else sits in one low bar at the
+-- bottom. The blocks below are drawn in their old places and moved and
+-- scaled into the bar at the end of this file (see the regroup there).
+local KB = {x = 24, y = 730, w = 1322, h = 266} -- the bar
+card(KB.x, KB.y, KB.w, KB.h)
+p[#p + 1] = vgEtchV(KB.x + 455, KB.y + 14, KB.h - 28)
+p[#p + 1] = vgEtchV(KB.x + 903, KB.y + 14, KB.h - 28)
+local markHeader = #p + 1
 
 ---------------------------------------------------------------------------
 -- header: level and genre, the title big, subtitle, artist (the folder is in
@@ -660,6 +663,7 @@ p[#p + 1] = rxClick(L, 226, PW, 74, togglePreview, noTab)
 ---------------------------------------------------------------------------
 -- facts: BPM, notes, length, total
 ---------------------------------------------------------------------------
+local markChart = #p + 1
 
 do
 	local y0 = 316
@@ -759,7 +763,7 @@ do
 		if v == nil then
 			return "–"
 		end
-		return (prefix or "") .. string.format("%.1f", math.max(v, -9.9))
+		return BMSLevelText(v, prefix)
 	end
 	-- good enough rating: the level the chart is to EASY and to HARD clear,
 	-- big, the HARD one in red
@@ -827,6 +831,7 @@ do
 	end, noTab)
 end
 
+local markOptions = #p + 1
 ---------------------------------------------------------------------------
 -- 7k options as one quiet row: lanes, gauge, gauge auto shift, judge rank.
 -- Left click forward, right back, middle click on the lanes asks for a
@@ -901,8 +906,10 @@ do
 					end
 					return
 				end
-				if event == "DeviceButton_left mouse button" or event == "DeviceButton_right mouse button" then
-					toggleBMSAutoShift()
+				if event == "DeviceButton_left mouse button" then
+					cycleBMSAutoShift(1)
+				elseif event == "DeviceButton_right mouse button" then
+					cycleBMSAutoShift(-1)
 				end
 			end,
 		},
@@ -962,6 +969,7 @@ do
 	end, noTab)
 end
 
+local markScore = #p + 1
 ---------------------------------------------------------------------------
 -- best score: lamp and DJ level, the EX score with its rate, the DJ level
 -- bar, and one line of counts. A chart never played shows only NO PLAY.
@@ -1505,6 +1513,78 @@ do
 			self:GetParent():playcommand("Refresh")
 		end,
 	}
+end
+
+local function bannerText(self)
+	-- big text gets a dark shadow; on small text a shadow reads as a doubled
+	-- word, so small labels only turn from muted to the plain text color
+	local em = 24
+	local file = tostring(self.bannerFile or "")
+	if file:find("Large") or file:find("Light") or file:find("Bold") then
+		em = 48
+	end
+	if self:GetZoom() * em >= 28 then
+		self:shadowlength(2):shadowcolor(color("0,0,0,0.85"))
+	else
+		local c = self:GetDiffuse()
+		local function near(k)
+			local m = rxColor(k)
+			return math.abs(c[1] - m[1]) + math.abs(c[2] - m[2]) + math.abs(c[3] - m[3]) < 0.05
+		end
+		if near("muted") or near("dim") then
+			self:diffuse(rxColor("text", c[4]))
+		end
+	end
+end
+
+-- bms1.6 cinema: the blocks drawn above in their old places go into frames
+-- that move and scale them: the title over the picture just above the bar,
+-- the chart, the best score and the options side by side in the bar
+do
+	local items = {}
+	for i = 1, #p do
+		items[i] = p[i]
+		p[i] = nil
+	end
+	local function frame(a, b, x, y, z, shadow)
+		local f = Def.ActorFrame {
+			InitCommand = function(self)
+				self:xy(x, y):zoom(z)
+			end,
+		}
+		for i = a, b do
+			local d = items[i]
+			if shadow and type(d) == "table" and d.Class == "BitmapText" then
+				local init = d.InitCommand
+				local file = d.File
+				d.InitCommand = function(self, ...)
+					if init then
+						init(self, ...)
+					end
+					self.bannerFile = file
+					bannerText(self)
+				end
+			end
+			f[#f + 1] = d
+		end
+		return f
+	end
+	for i = 1, markHeader - 1 do
+		p[#p + 1] = items[i]
+	end
+	-- block (content x0, y0) lands at (tx, ty) at zoom z
+	local function at(x0, y0, tx, ty, z)
+		return tx - x0 * z, ty - y0 * z
+	end
+	local z = 0.78
+	local hx, hy = at(L, 104, 40, 486, 1.15)
+	p[#p + 1] = frame(markHeader, markChart - 1, hx, hy, 1.15, true)
+	local cx, cy = at(L, 316, KB.x + 16, KB.y + 12, z)
+	p[#p + 1] = frame(markChart, markOptions - 1, cx, cy, z)
+	local ox, oy = at(RL, 104, KB.x + 912, KB.y + 20, z)
+	p[#p + 1] = frame(markOptions, markScore - 1, ox, oy, z)
+	local sx, sy = at(L, 626, KB.x + 466, KB.y + 16, z)
+	p[#p + 1] = frame(markScore, #items, sx, sy, z)
 end
 
 -- the tab windows go over the panels

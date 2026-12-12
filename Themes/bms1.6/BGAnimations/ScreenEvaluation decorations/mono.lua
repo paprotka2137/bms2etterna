@@ -384,6 +384,7 @@ local judgeColors = {rxColor("pg"), rxColor("gr"), rxColor("gd"), rxColor("bd"),
 local djNames = {"AAA", "AA", "A", "B", "C", "D", "E", "F"}
 
 local L, CR = 64, 1300 -- left part (graphs end at CR)
+local BH = 404 -- bms1.6: the song's picture shows in a banner this high
 local RX0, RX1 = 1380, 1856 -- right card
 
 local t = Def.ActorFrame {
@@ -399,40 +400,109 @@ local t = Def.ActorFrame {
 -- the ground, wider than 16:9 too
 do
 	local side = math.max(0, (SCREEN_WIDTH / scale - W) / 2)
-	-- bms1.6 result screen: no picture, one "Results" window on the olive
-	-- desktop with every part in its own group box, the numbers in sunken
-	-- fields like a launcher's properties dialog
+	-- bms1.6 result screen: the song's picture in a banner over the top
+	-- with the title, DJ level and lamp on it; under it one window with the
+	-- numbers in group boxes like a launcher's properties dialog
 	t[#t + 1] = Def.Quad {
 		InitCommand = function(self)
 			self:halign(0):valign(0):xy(-side, 0):zoomto(W + side * 2, H)
 			self:diffusetopedge(rxColor("bg")):diffusebottomedge(rxColor("ground"))
 		end,
 	}
-	t[#t + 1] = vgPanel(36, 84, W - 72, H - 104, "bg")
-	t[#t + 1] = vgGroup(L - 12, 106, 452, 300, "Grade")
-	t[#t + 1] = vgGroup(510, 106, CR + 32 - 510, 300, "Clear")
+	local pic = song:GetBackgroundPath() or song:GetJacketPath() or song:GetBannerPath()
+	if pic then
+		t[#t + 1] = Def.Sprite {
+			InitCommand = function(self)
+				self:LoadBackground(pic)
+				-- fills the banner, the rest of the picture is cut off
+				self:CropTo(W + side * 2, BH)
+				self:xy(W / 2, BH / 2)
+			end,
+			OnCommand = function(self)
+				self:diffusealpha(0):linear(0.3):diffusealpha(1)
+			end,
+		}
+	end
+	-- a light veil, darker at the top (title) and the bottom (lamp, rating)
+	t[#t + 1] = Box(-side, 0, W + side * 2, BH, color("0,0,0,0.22"))
+	t[#t + 1] = Def.Quad {
+		InitCommand = function(self)
+			self:halign(0):valign(0):xy(-side, 0):zoomto(W + side * 2, 110)
+			self:diffusetopedge(color("0,0,0,0.6")):diffusebottomedge(color("0,0,0,0"))
+		end,
+	}
+	t[#t + 1] = Def.Quad {
+		InitCommand = function(self)
+			self:halign(0):valign(0):xy(-side, BH * 0.3):zoomto(W + side * 2, BH * 0.7)
+			self:diffusetopedge(color("0,0,0,0")):diffusebottomedge(color("0,0,0,0.6"))
+		end,
+	}
+	-- the window under the banner, edge to edge
+	t[#t + 1] = Box(-side, BH, W + side * 2, H - BH, rxColor("bg"))
+	t[#t + 1] = Box(-side, BH, W + side * 2, 1, rxColor("shadow"))
+	t[#t + 1] = Box(-side, BH + 1, W + side * 2, 1, rxColor("line2"))
 	t[#t + 1] = vgGroup(L - 12, 420, CR - L + 44, 120, "Score")
-	t[#t + 1] = vgGroup(L - 12, 558, 596, 458, "Judgments")
-	t[#t + 1] = vgGroup(670 - 12, 558, CR - 670 + 44, 458, "Gauge and timing")
-	t[#t + 1] = vgGroup(RX0 - 30, 106, RX1 - RX0 + 54, 910, "Chart and ranking")
-	-- the DJ level sits in a sunken field
-	t[#t + 1] = vgField(L + 4, 136, 420, 254, "panel")
+	t[#t + 1] = vgGroup(L - 12, 558, 596, 500, "Judgments")
+	t[#t + 1] = vgGroup(670 - 12, 558, CR - 670 + 44, 500, "Gauge and timing")
+	t[#t + 1] = vgGroup(RX0 - 30, 420, RX1 - RX0 + 54, 638, "Chart and ranking")
+end
+
+-- texts on the banner get a dark shadow so they read over any picture
+local function bannerText(self)
+	-- big text gets a dark shadow; on small text a shadow reads as a doubled
+	-- word, so small labels only turn from muted to the plain text color
+	local em = 24
+	local file = tostring(self.bannerFile or "")
+	if file:find("Large") or file:find("Light") or file:find("Bold") then
+		em = 48
+	end
+	local px = self:GetZoom() * em
+	if px >= 28 then
+		self:shadowlength(2):shadowcolor(color("0,0,0,0.85"))
+	else
+		-- small labels: a fifth bigger, near white and a tight 1px shadow
+		-- (a 2px one reads as a doubled word at this size)
+		if px < 20 then
+			local z = self:GetZoom()
+			self:zoom(z * 1.2)
+		end
+		self:shadowlength(1):shadowcolor(color("0,0,0,1"))
+		local c = self:GetDiffuse()
+		local function near(k)
+			local m = rxColor(k)
+			return math.abs(c[1] - m[1]) + math.abs(c[2] - m[2]) + math.abs(c[3] - m[3]) < 0.05
+		end
+		if near("muted") or near("dim") or near("text") then
+			self:diffuse(rxColor("white", c[4]))
+		end
+	end
+end
+local function shadowed(from, to)
+	for i = from, to do
+		local d = t[i]
+		if type(d) == "table" and d.Class == "BitmapText" then
+			local init = d.InitCommand
+			local file = d.File
+			d.InitCommand = function(self, ...)
+				if init then
+					init(self, ...)
+				end
+				self.bannerFile = file
+				bannerText(self)
+			end
+		end
+	end
 end
 
 ---------------------------------------------------------------------------
 -- top bar: the title big; play options on the right
 ---------------------------------------------------------------------------
 
-do
-	local side = math.max(0, (SCREEN_WIDTH / scale - W) / 2)
-	-- bms1.6: the caption bar
-	t[#t + 1] = Box(-side, 0, W + side * 2, 72, rxColor("title"))
-	t[#t + 1] = Box(-side, 0, W + side * 2, 1, rxColor("line2"))
-	t[#t + 1] = Box(-side, 71, W + side * 2, 1, rxColor("line"))
-end
-
 -- the chart's title, big; no level number, artist or folder
-t[#t + 1] = Text(rxFont.bold, L, 37, 46, 0, 1200, (song:GetDisplayMainTitle():gsub("[\r\n]+", " ")), rxColor("white"))
+t[#t + 1] = Text(rxFont.bold, L, 40, 46, 0, 1200, (song:GetDisplayMainTitle():gsub("[\r\n]+", " ")), rxColor("white")) .. {
+	Name = "BannerTitle",
+}
+shadowed(#t, #t)
 
 -- lane option and gauge
 local arrangeNames = {BMSMirror = "MIRROR", BMSRandom = "RANDOM", BMSRRandom = "R-RANDOM", BMSSRandom = "S-RANDOM", BMSHRandom = "H-RANDOM"}
@@ -700,6 +770,7 @@ do
 	end
 end
 -- play options under the top bar
+local bannerFrom = #t + 1
 do
 	local text = arrangeText
 	if o2jam then
@@ -848,7 +919,7 @@ if not o2jam then
 		rating = gr[2]
 	end
 	t[#t + 1] = Text(rxFont.normal, HX, 336, 14, 0, 200, "RATING", rxColor("muted"), 400)
-	t[#t + 1] = Text(rxFont.bold, HX, 372, 34, 0, 220, rating and string.format("★%.2f", rating) or "—",
+	t[#t + 1] = Text(rxFont.bold, HX, 372, 34, 0, 220, rating and BMSStarText(rating, "%.2f") or "—",
 		rating and rxColor("accent") or rxColor("dim"), 400)
 	local tables
 	if rxChartTablesText then
@@ -860,9 +931,27 @@ if not o2jam then
 			tables = txt
 		end
 	end
-	t[#t + 1] = Text(rxFont.normal, HX + 260, 336, 14, 0, 200, "TABLES", rxColor("muted"), 400)
-	t[#t + 1] = Text(rxFont.semibold, HX + 260, 372, 30, 0, CR - HX - 260, tables or "—", rxColor("text"), 400)
+	-- the tables sit right of the title at the top; the title gives up
+	-- width when both don't fit left of the play options
+	if tables then
+		t[#t + 1] = Text(rxFont.semibold, L, 42, 26, 0, 500, tables, rxColor("accent"), 400) .. {
+			BeginCommand = function(self)
+				local title = self:GetParent():GetChild("BannerTitle")
+				if not title then
+					return
+				end
+				local right = 1220 -- the play options (labels 1.2x) start about here
+				local tw = math.min(self:GetZoomedWidth(), 500)
+				local room = right - L - tw - 28
+				if title:GetZoomedWidth() > room then
+					title:maxwidth(room / title:GetZoom())
+				end
+				self:x(L + title:GetZoomedWidth() + 28)
+			end,
+		}
+	end
 end
+shadowed(bannerFrom, #t)
 
 -- the four numbers: EX score, rate, miss count, target
 do
@@ -1021,7 +1110,7 @@ end
 ---------------------------------------------------------------------------
 
 do
-	local y0 = 128
+	local y0 = 438
 	local bpms = steps:GetDisplayBpms()
 	local lo, hi = math.floor(bpms[1] + 0.5), math.floor(bpms[2] + 0.5)
 	local len = steps:GetLengthSeconds()
@@ -1045,8 +1134,8 @@ do
 	t[#t + 1] = Box(RX0, y0 + 64, RX1 - RX0, 1, rxColor("line"))
 end
 
-local RY = 250 -- ranking header
-local rowY0, rowH = 318, 50
+local RY = 560 -- ranking header
+local rowY0, rowH = 610, 42
 
 -- a ranking row's parts at row k
 local function rowY(k)

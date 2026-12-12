@@ -3203,6 +3203,27 @@ NoteDataUtil::BMSLaneOrderFromMods(const std::string& mods, int seed)
 	return BMSLaneOrder(arrange, custom, seed, 7);
 }
 
+auto
+NoteDataUtil::BMSLaneOrderOfKeymode(int arrange,
+									const std::string& customLanes,
+									int seed,
+									int numTracks) -> std::string
+{
+	// 7K and 9K: one side, the whole chart
+	if (numTracks == 7 || numTracks == 9)
+		return BMSLaneOrder(arrange, customLanes, seed, numTracks);
+	// 10K (5+5) and DP (scratch, 7, 7, scratch): each side's keys on their
+	// own, the 2P side with its own seed, as ApplyBMSArrange moves them
+	if (numTracks != 10 && numTracks != 16)
+		return "";
+	const auto k = numTracks == 16 ? 7 : 5;
+	const auto p1 = BMSLaneOrder(arrange, customLanes, seed, k);
+	const auto p2 = BMSLaneOrder(arrange, customLanes, seed + 7919, k);
+	if (p1.empty() || p2.empty())
+		return "";
+	return p1 + " " + p2;
+}
+
 // LR2 style lane arrangement of one side (7 lanes, or 5 on 10K). The seeded
 // modes use the stage seed so replays and rescoring rebuild the same lanes.
 static void
@@ -3243,7 +3264,7 @@ ApplyBMSArrangeSide(NoteData& nd,
 	nd.CopyAll(tempNoteData);
 }
 
-// 7k: the whole chart is one side. 14K (res extensa DP, 16 lanes: 1P
+// 7k and 9K: the whole chart is one side. 14K (res extensa DP, 16 lanes: 1P
 // scratch, 1P keys, 2P keys, 2P scratch) and 10K (5+5): the option moves the keys
 // of each side on its own, as in IIDX DP, the 2P side with its own seed so a
 // random doesn't come out the same on both sides. The scratch lanes stay.
@@ -3257,7 +3278,7 @@ ApplyBMSArrange(NoteData& nd,
 	const auto n = nd.GetNumTracks();
 	if (po.m_BMSArrange == BMSArrange_Off)
 		return;
-	if (n == 7) {
+	if (n == 7 || n == 9) {
 		ApplyBMSArrangeSide(
 		  nd, st, po, iStartIndex, iEndIndex, GAMESTATE->m_iStageSeed);
 		return;

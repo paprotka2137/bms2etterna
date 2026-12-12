@@ -1125,7 +1125,8 @@ SongUtil::GetPlayableStepsTypes(const Song* pSong, set<StepsType>& vOut)
 		auto iNumPlayers = GAMESTATE->GetNumPlayersEnabled();
 		iNumPlayers = std::max(iNumPlayers, 1);
 
-		if (bShowThisStepsType)
+		// res extensa: the key mode picked in the song select
+		if (bShowThisStepsType && FILTERMAN->KeyModeAllows(st))
 			vOut.insert(st);
 	}
 }

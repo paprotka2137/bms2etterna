@@ -104,6 +104,8 @@ local function toggleNoteField()
 		elseif usingreverse then
 			nf:y(prevY * 2.85 + prevrevY)
 		end
+		-- 9K/10K/DP previews are shrunk, keep their receptors on the same line
+		nf:playcommand("RXFitY")
 
 		if not songChanged then
 			playMusicForPreview(song)

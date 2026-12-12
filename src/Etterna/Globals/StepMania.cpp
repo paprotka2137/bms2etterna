@@ -903,7 +903,7 @@ StepMania::InitializeCurrentGame(const Game* g)
 	if (GetCommandlineArgument("game", &argCurGame) &&
 		argCurGame != sGametype) {
 		Game const* new_game = GAMEMAN->StringToGame(argCurGame);
-		if (new_game == nullptr) {
+		if (new_game == nullptr || !GAMEMAN->IsGameEnabled(new_game)) {
 			Locator::getLogger()->warn("{} is not a known game type, ignoring.", argCurGame.c_str());
 		} else {
 			PREFSMAN->SetCurrentGame(sGametype);

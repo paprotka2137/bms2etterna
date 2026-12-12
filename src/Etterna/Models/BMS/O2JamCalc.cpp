@@ -15,7 +15,7 @@ extern "C" {
 int o2jc_param_count(void);
 void o2jc_set_params(const double* p, int n);
 void o2jc_calc(int n, const double* t, const int* col, const int* kind,
-			   const double* hs, const double* ho, double* out);
+			   const double* hs, const double* ho, const double* dur, double* out);
 }
 
 namespace {
@@ -103,7 +103,7 @@ O2JamCalc::Level(const NoteData& nd, const TimingData* td, float rate) -> float
 			   std::make_tuple(b.t, b.kind != 1, b.col);
 	});
 	const auto n = ev.size();
-	std::vector<double> t(n), hs(n), ho(n);
+	std::vector<double> t(n), hs(n), ho(n), dur(n);
 	std::vector<int> col(n), kind(n);
 	// the last long note seen in each column (its head and release)
 	double hStart[7], hEnd[7];
@@ -136,10 +136,11 @@ O2JamCalc::Level(const NoteData& nd, const TimingData* td, float rate) -> float
 		kind[k] = e.kind;
 		hs[k] = same;
 		ho[k] = other;
+		dur[k] = e.kind == 0 ? 0.0 : e.end - e.start; // a long note's length
 	}
 	double out[3];
 	o2jc_calc(static_cast<int>(n), t.data(), col.data(), kind.data(), hs.data(),
-			  ho.data(), out);
+			  ho.data(), dur.data(), out);
 	if (!std::isfinite(out[0]))
 		return -1.F;
 	return static_cast<float>(ToLevel(out[0]));

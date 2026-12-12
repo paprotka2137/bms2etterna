@@ -49,6 +49,8 @@ namespace {
 
 const std::string SAMPLE_DIR = "_o2jam/";
 const int HEADER_SIZE = 300;
+// bpms at or above this take no measurable time: a warp, not a bpm
+const float WARP_BPM = 1000000.f;
 const char* GENRES[] = { "Ballad", "Rock",	   "Dance",		  "Techno",
 						 "Hip-hop", "Soul/R&B", "Jazz",		  "Funk",
 						 "Classical", "Traditional", "Etc" };
@@ -502,7 +504,8 @@ ReadChart(const std::string& block, float headerBpm, Steps& out)
 
 	TimingData td;
 	td.m_fBeat0OffsetInSeconds = 0.f;
-	td.SetBPMAtRow(0, headerBpm > 0.f ? headerBpm : 120.f);
+	td.SetBPMAtRow(0,
+				   headerBpm > 0.f && headerBpm < WARP_BPM ? headerBpm : 120.f);
 	for (const auto& [m, len] : measureLength) {
 		if (std::abs(len - 1.f) < 0.0001f)
 			continue;
@@ -548,10 +551,8 @@ ReadChart(const std::string& block, float headerBpm, Steps& out)
 			const auto row = rowAt(p, i);
 			if (p.channel == 1) {
 				const auto bpm = Get<float>(block, at);
-				if (bpm > 0.f) {
-					td.SetBPMAtRow(row, bpm);
+				if (bpm > 0.f)
 					bpms.emplace_back(row, bpm);
-				}
 				continue;
 			}
 			if (p.channel == 0)
@@ -566,6 +567,38 @@ ReadChart(const std::string& block, float headerBpm, Steps& out)
 	std::stable_sort(events.begin(), events.end(), [](auto& a, auto& b) {
 		return a.row < b.row;
 	});
+
+	/* Charters skip a stretch of a chart (often the first beat) with an
+	 * absurd bpm such as 2^32, which makes it take no time. Taken as a bpm,
+	 * the lead-in before beat 0 runs at it and the song position goes to
+	 * hundreds of millions of beats below zero, which the engine treats as
+	 * fatal. Such a stretch is a warp: it lasts until the next sane bpm,
+	 * and the bpm before it carries on. */
+	{
+		std::stable_sort(bpms.begin(), bpms.end(), [](auto& a, auto& b) {
+			return a.first < b.first;
+		});
+		int warpStart = -1;
+		for (const auto& [row, bpm] : bpms) {
+			if (bpm >= WARP_BPM) {
+				if (warpStart == -1)
+					warpStart = row;
+				continue;
+			}
+			if (warpStart != -1 && row > warpStart)
+				td.AddSegment(
+				  WarpSegment(warpStart, NoteRowToBeat(row - warpStart)));
+			warpStart = -1;
+			td.SetBPMAtRow(row, bpm);
+		}
+		if (warpStart != -1) {
+			const auto end = BeatToNoteRow(
+			  static_cast<float>(measureBeat[lastMeasure + 1]));
+			if (end > warpStart)
+				td.AddSegment(
+				  WarpSegment(warpStart, NoteRowToBeat(end - warpStart)));
+		}
+	}
 
 	for (const auto& e : events) {
 		const auto index = keysound(e.value, e.type);
@@ -603,8 +636,36 @@ ReadChart(const std::string& block, float headerBpm, Steps& out)
 	for (size_t i = 0; i < out.m_pSong->m_vsKeysoundFile.size(); i++)
 		if (out.m_pSong->m_vsKeysoundFile[i] == out.m_pSong->m_sMusicFile)
 			musicIndex = static_cast<int>(i);
-	const auto musicStarts = std::count_if(
+	auto musicStarts = std::count_if(
 	  autos.begin(), autos.end(), [&](auto& a) { return a.index == musicIndex; });
+	/* Some banks hold the backing track twice under two ids, and the chart
+	 * starts the copy that isn't the music file (Frantic Arcade: 1000 and
+	 * 1001). Left as a keysound, it played on top of the music file, which
+	 * AutoKeysounds starts at 0: the song came out doubled, a moment apart.
+	 * A sample with the music file's exact bytes counts as the music. */
+	if (musicIndex >= 0 && musicStarts == 0) {
+		const auto& dir = out.m_pSong->GetSongDir();
+		const auto& files = out.m_pSong->m_vsKeysoundFile;
+		const auto size = GetFileSizeInBytes(dir + files[musicIndex]);
+		std::string music;
+		for (size_t i = 0; i < files.size() && size > 0; i++) {
+			const auto idx = static_cast<int>(i);
+			if (idx == musicIndex ||
+				GetFileSizeInBytes(dir + files[i]) != size ||
+				std::count_if(autos.begin(), autos.end(), [&](auto& a) {
+					return a.index == idx;
+				}) != 1)
+				continue;
+			std::string other;
+			if (music.empty() && !ReadWholeFile(dir + files[musicIndex], music))
+				break;
+			if (ReadWholeFile(dir + files[i], other) && other == music) {
+				musicIndex = idx;
+				musicStarts = 1;
+				break;
+			}
+		}
+	}
 	if (musicIndex >= 0 && musicStarts == 1) {
 		const auto it = std::find_if(autos.begin(), autos.end(), [&](auto& a) {
 			return a.index == musicIndex;

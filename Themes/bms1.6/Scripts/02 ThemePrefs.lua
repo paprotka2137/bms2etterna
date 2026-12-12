@@ -66,6 +66,7 @@ function ReceptorSize()
 		ExportOnCancel = true,
 		Choices = RSChoices,
 		LoadSelections = function(self, list, pn)
+			if syncKeyModeSettings then syncKeyModeSettings(pn) end
 			local prefs = playerConfig:get_data(pn_to_profile_slot(pn)).ReceptorSize
 			list[prefs] = true
 		end,
@@ -725,6 +726,7 @@ function LaneCover()
 			THEME:GetString("OptionNames", "Hidden")
 		},
 		LoadSelections = function(self, list, pn)
+			if syncKeyModeSettings then syncKeyModeSettings(pn) end
 			local pref = playerConfig:get_data(pn_to_profile_slot(pn)).LaneCover
 			list[pref + 1] = true
 		end,

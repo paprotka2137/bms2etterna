@@ -653,9 +653,11 @@ GameState::LoadCurrentSettingsFromProfile(PlayerNumber pn)
 {
 	const Profile* pProfile = PROFILEMAN->GetProfile(pn);
 
-	// apply saved default modifiers if any
+	// apply saved default modifiers if any (res extensa: of the current
+	// style's key mode)
 	std::string sModifiers;
-	if (pProfile->GetDefaultModifiers(m_pCurGame, sModifiers)) {
+	m_sModifiersKey = ModifiersKey();
+	if (pProfile->GetDefaultModifiers(m_sModifiersKey, sModifiers)) {
 		/* We don't save negative preferences (eg. "no reverse"). If the theme
 		 * sets a default of "reverse", and the player turns it off, we should
 		 * set it off. However, don't reset modifiers that aren't saved by the
@@ -687,8 +689,10 @@ GameState::SaveCurrentSettingsToProfile(PlayerNumber pn)
 {
 	Profile* pProfile = PROFILEMAN->GetProfile(pn);
 
+	if (m_sModifiersKey.empty())
+		m_sModifiersKey = ModifiersKey();
 	pProfile->SetDefaultModifiers(
-	  m_pCurGame,
+	  m_sModifiersKey,
 	  m_pPlayerState->m_PlayerOptions.GetPreferred().GetSavedPrefsString());
 	if (IsSongSort(m_PreferredSortOrder))
 		pProfile->m_SortOrder = m_PreferredSortOrder;
@@ -920,6 +924,25 @@ GameState::GetCurrentStyle(PlayerNumber pn) const
 	return m_pCurStyle;
 }
 
+auto
+GameState::ModifiersKey() const -> std::string
+{
+	const std::string game = m_pCurGame != nullptr ? m_pCurGame->m_szName : "";
+	const auto* style = GetCurrentStyle(PLAYER_1);
+	if (style == nullptr)
+		return game;
+	switch (style->m_StepsType) {
+		case StepsType_kb7_nine:
+			return game + "-9k";
+		case StepsType_kb7_double10:
+			return game + "-10k";
+		case StepsType_kb7_double14:
+			return game + "-dp";
+		default:
+			return game;
+	}
+}
+
 void
 GameState::SetCurrentStyle(const Style* style, PlayerNumber pn)
 {
@@ -949,6 +972,31 @@ GameState::SetCurrentStyle(const Style* style, PlayerNumber pn)
 		} else
 			INPUTMAPPER->SetJoinControllers(PLAYER_INVALID);
 	}
+	// res extensa: another key mode, other player options. The current ones
+	// go back to the profile under their key mode, the new key mode's come
+	// out (one never played keeps the current options until changed)
+	const auto key = ModifiersKey();
+	if (style != nullptr && !m_sModifiersKey.empty() && key != m_sModifiersKey &&
+		PROFILEMAN != nullptr && m_pPlayerState != nullptr) {
+		auto* profile = PROFILEMAN->GetProfile(PLAYER_1);
+		if (profile != nullptr) {
+			profile->SetDefaultModifiers(
+			  m_sModifiersKey,
+			  m_pPlayerState->m_PlayerOptions.GetPreferred()
+				.GetSavedPrefsString());
+			std::string mods;
+			if (profile->GetDefaultModifiers(key, mods)) {
+				PO_GROUP_CALL(m_pPlayerState->m_PlayerOptions,
+							  ModsLevel_Preferred,
+							  ResetSavedPrefs);
+				ApplyPreferredModifiers(PLAYER_1, mods);
+			}
+			Locator::getLogger()->info(
+			  "player options: key mode {} -> {}", m_sModifiersKey, key);
+		}
+	}
+	if (style != nullptr)
+		m_sModifiersKey = key;
 }
 
 bool
@@ -1873,17 +1921,19 @@ class LunaGameState : public Luna<GameState>
 		LuaHelpers::Push(L, p->m_iGameSeed);
 		return 1;
 	}
-	// 7k lane order the current song plays on ("3527164": lane 1 has the
-	// chart's lane 3), "" when the lanes are not moved as whole lanes (off,
+	// lane order the current song plays on ("3527164": lane 1 has the
+	// chart's lane 3; 10K and DP give both sides, "35241 12345"), "" when the lanes are not moved as whole lanes (off,
 	// S-RANDOM, H-RANDOM)
 	static int GetBMSLaneOrder(T* p, lua_State* L)
 	{
 		const auto& po =
 		  p->m_pPlayerState->m_PlayerOptions.GetStage();
+		const auto* style = p->GetCurrentStyle(PLAYER_1);
+		const auto cols = style != nullptr ? style->m_iColsPerPlayer : 7;
 		LuaHelpers::Push(
 		  L,
-		  NoteDataUtil::BMSLaneOrder(
-			po.m_BMSArrange, po.m_sBMSLanes, p->m_iStageSeed, 7));
+		  NoteDataUtil::BMSLaneOrderOfKeymode(
+			po.m_BMSArrange, po.m_sBMSLanes, p->m_iStageSeed, cols));
 		return 1;
 	}
 	static int JoinInput(T* p, lua_State* L)

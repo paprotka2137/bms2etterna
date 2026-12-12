@@ -65,6 +65,11 @@ class GameState
 	 * This is called at the beginning of each stage.
 	 * @param pn the PlayerNumber to save the stats to. */
 	void SaveCurrentSettingsToProfile(PlayerNumber pn);
+	// res extensa: the profile keeps player options per key mode (7K under
+	// the game's name, then "kb7-9k", "kb7-10k", "kb7-dp"); the key of the
+	// current style, and the one the current options belong to
+	auto ModifiersKey() const -> std::string;
+	std::string m_sModifiersKey;
 	[[nodiscard]] auto GetDefaultSong() const -> Song*;
 
 	auto CanSafelyEnterGameplay(std::string& reason) -> bool;

@@ -31,7 +31,7 @@ namespace {
 // the 10K buttons (TenKey1-5, TenScratch) are separate key groups. A key can be bound once in each
 // group, so S can be 7K Key1 and also 14K DPKey2. Lookups try the group of the
 // current style first and then group 0 (the 7K keys and the menu buttons).
-constexpr int NUM_KEY_GROUPS = 3;
+constexpr int NUM_KEY_GROUPS = 4; // res extensa: 7K, 14K, 10K, 9K
 std::map<DeviceInput, GameInput> g_tempDItoGI[NUM_KEY_GROUPS];
 bool g_bKB7KeyGroups = false;
 int g_iActiveKeyGroup = 0;
@@ -47,6 +47,8 @@ KeyGroupOf(GameButton gb)
 	if ((gb >= KB7_BUTTON_TENKEY1 && gb <= KB7_BUTTON_TENKEY5) ||
 		gb == KB7_BUTTON_TENSCRATCH)
 		return 2;
+	if (gb >= KB7_BUTTON_NINEKEY1 && gb <= KB7_BUTTON_NINEKEY9)
+		return 3;
 	return 0;
 }
 
@@ -972,6 +974,8 @@ InputMapper::SetActiveKeyGroupForStepsType(StepsType st)
 		g_iActiveKeyGroup = 1;
 	else if (st == StepsType_kb7_double10)
 		g_iActiveKeyGroup = 2;
+	else if (st == StepsType_kb7_nine)
+		g_iActiveKeyGroup = 3;
 	else
 		g_iActiveKeyGroup = 0;
 }

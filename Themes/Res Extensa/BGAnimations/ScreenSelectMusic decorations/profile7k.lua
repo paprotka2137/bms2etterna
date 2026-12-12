@@ -110,8 +110,20 @@ end
 
 -- the rating a lamp is worth: Easy value for EASY and CLEAR, Hard value for
 -- HARD, EX HARD and FC, nil when failed or the chart has no rating
+-- O2Jam: the O2Jam calc's level of the chart at 1.0x (like the site's O2
+-- rating), for any clear; worked out once per chart
+local o2Calc = {}
 local function lampGR(e)
-	if e.o2 or not e.lamp or e.lamp < 1 or e.lamp > 5 then
+	if e.o2 then
+		if not e.lamp or e.lamp < 1 or e.lamp > 5 or not e.steps or not getO2JamCalcLevel then
+			return nil
+		end
+		if o2Calc[e.ck] == nil then
+			o2Calc[e.ck] = getO2JamCalcLevel(e.steps, 1) or false
+		end
+		return o2Calc[e.ck] or nil
+	end
+	if not e.lamp or e.lamp < 1 or e.lamp > 5 then
 		return nil
 	end
 	local g = chartGR(e.ck, e.steps)
@@ -447,7 +459,7 @@ t[#t + 1] = W.text(8, hY1, 0.42, 0) .. {
 		local sk = ""
 		if mode == "skill" then
 			local v = not isO2() and skillData().r[skillKey]
-			sk = "  ·  " .. skillName(skillKey) .. (v and v.rating and string.format("  ★%.2f", v.rating) or "")
+			sk = "  ·  " .. skillName(skillKey) .. (v and v.rating and "  " .. BMSStarText(v.rating, "%.2f") or "")
 		end
 		self:settext(profile:GetDisplayName() .. (siteLists and "  (site)" or "") .. sk)
 		self:maxwidth((W.width - 8 - 176) / 0.42)
@@ -605,7 +617,7 @@ t[#t + 1] = W.text(col.gr, listY - 14, 0.3, 1, function(self)
 end) .. {
 	ShowCommand = function(self)
 		self:visible(mode ~= "skills")
-		self:settext(isO2() and "" or "RATING")
+		self:settext(isO2() and "O2 LV" or "RATING")
 	end,
 }
 head(col.rateX, 0.5, "RATE")
@@ -659,8 +671,12 @@ for i = 1, rows do
 		W.text(col.gr, y, 0.3, 1) .. {
 			ShowCommand = function(self)
 				local e = entry(i)
-				local v = e and not e.o2 and (e.gr or lampGR(e))
-				self:settext(v and string.format("★%.2f", v) or ""):diffuse(color("#ffd080"))
+				local v = e and (e.gr or lampGR(e))
+				if e and e.o2 then
+					self:settext(v and string.format("Lv%.1f", v) or ""):diffuse(color("#ff9f40"))
+				else
+					self:settext(v and BMSStarText(v, "%.2f") or ""):diffuse(color("#ffd080"))
+				end
 			end,
 		},
 		W.text(col.rateX, y, 0.3, 0.5) .. {
@@ -800,7 +816,7 @@ for i, row in ipairs(skRows) do
 					return
 				end
 				local v = skillData().r[row.key]
-				self:settext(v and v.rating and string.format("★%.2f", v.rating) or "-"):diffuse(color("#ffd080"))
+				self:settext(v and v.rating and BMSStarText(v.rating, "%.2f") or "-"):diffuse(color("#ffd080"))
 			end,
 		},
 		W.text(W.width - 70, y, 0.3, 1) .. {

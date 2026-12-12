@@ -38,6 +38,8 @@ class AutoKeysounds
 	RageSoundReader* m_pChain;		  // owned by m_sSound
 	RageSoundReader* m_pPlayerSounds; // owned by m_sSound
 	RageSoundReader* m_pSharedSound;  // owned by m_sSound
+	// the one music file LoadTracks opened, for the keysound chain
+	std::string m_sMusicPath;
 };
 
 #endif

@@ -94,7 +94,41 @@ local function nextSort()
 end
 
 -- r3: the search over the wheel, the sort and the links to its left
-local SX, SW = 1272, 612
+-- r10: the key mode button in front of the search (shorter from the left)
+local KX, KW = 1272, 96
+local SX, SW = 1380, 504
+
+-- r10: the key mode shown in the wheel, picked with the button: 7K (the
+-- default), 9K, 10K, DP (14K), every mode. FILTERMAN:SetKeyModeFilter is the
+-- engine side (Song charts and the wheel's song list follow it).
+local keyModes = {
+	{st = "StepsType_Kb7_Single", label = "7K"},
+	{st = "StepsType_Kb7_Nine", label = "9K"},
+	{st = "StepsType_Kb7_Double10", label = "10K"},
+	{st = "StepsType_Kb7_Double14", label = "DP"},
+	{st = nil, label = "ALL"},
+}
+local function keyModeIndex()
+	local cur = FILTERMAN.GetKeyModeFilter and FILTERMAN:GetKeyModeFilter() or nil
+	for i, m in ipairs(keyModes) do
+		if m.st == cur then
+			return i
+		end
+	end
+	return #keyModes
+end
+local function nextKeyMode(dir)
+	if not FILTERMAN.SetKeyModeFilter then
+		return
+	end
+	local i = (keyModeIndex() - 1 + (dir or 1)) % #keyModes + 1
+	FILTERMAN:SetKeyModeFilter(keyModes[i].st)
+	local wheel = wheelOf()
+	if wheel then
+		wheel:ReloadSongList()
+	end
+	MESSAGEMAN:Broadcast("RXKeyModeChanged")
+end
 
 local t = Def.ActorFrame {
 	InitCommand = function(self)
@@ -237,7 +271,43 @@ local t = Def.ActorFrame {
 		end,
 	},
 
-	Link("Lists", 880, H / 2, 16, 0, function() setTab(7) end),
+	-- r10: the key mode button (no Lists link any more)
+	Def.Quad {
+		Name = "KeyModeBack",
+		InitCommand = function(self)
+			self:halign(0):valign(0):xy(KX, 16):zoomto(KW, 40):diffuse(rxColor("lime"))
+		end,
+	},
+	LoadFont(rxFont.heavy) .. {
+		InitCommand = function(self)
+			local z = rxZoom(rxFont.heavy, 22)
+			self:xy(KX + KW / 2, 36):zoom(z):maxwidth((KW - 12) / z):diffuse(color("#0a0a0a"))
+		end,
+		BeginCommand = function(self)
+			self:playcommand("RXKeyModeChanged")
+		end,
+		RXKeyModeChangedMessageCommand = function(self)
+			self:settext(keyModes[keyModeIndex()].label)
+		end,
+	},
+	UIElements.QuadButton(1, 1) .. {
+		InitCommand = function(self)
+			self:halign(0):valign(0):xy(KX, 16):zoomto(KW, 40):diffusealpha(0)
+		end,
+		MouseOverCommand = function(self)
+			self:GetParent():GetChild("KeyModeBack"):diffuse(rxColor("white"))
+		end,
+		MouseOutCommand = function(self)
+			self:GetParent():GetChild("KeyModeBack"):diffuse(rxColor("lime"))
+		end,
+		MouseDownCommand = function(self, params)
+			if params.event == "DeviceButton_left mouse button" then
+				nextKeyMode(1)
+			elseif params.event == "DeviceButton_right mouse button" then
+				nextKeyMode(-1)
+			end
+		end,
+	},
 	Link("Options", 1040, H / 2, 16, 1, function()
 		SCREENMAN:GetTopScreen():OpenOptions()
 	end),

@@ -892,6 +892,7 @@ Steps::GetCNPSVector(const NoteData& nd,
 // lua start
 #include "Etterna/Models/Lua/LuaBinding.h"
 #include "Etterna/Models/BMS/O2JamCalc.h"
+#include "Etterna/Models/BMS/DPClearCalc.h"
 #include <unordered_map>
 #include "Etterna/Actor/Gameplay/LifeMeterBar.h"
 /** @brief Allow Lua to have access to the Steps. */
@@ -939,6 +940,53 @@ class LunaSteps : public Luna<Steps>
 		else
 			lua_pushnumber(L, it->second);
 		lua_pushnumber(L, O2JamCalc::Version());
+		return 2;
+	}
+	// res extensa: the DP calc (BMS/DPClearCalc.h) on a DP 14K chart at a music rate (default 1):
+	// version, {EASY, GROOVE, HARD (ln) skill} (nil when it has too few notes). Nothing (nil) when
+	// the chart isn't DP 14K. At 1.0x from the song cache, other rates worked out once per chart
+	// and rate from its notes.
+	static int GetDPClearSkills(T* p, lua_State* L)
+	{
+		static std::unordered_map<std::string, BMSClearResult> cache;
+		if (!DPClearCalc::IsDPSteps(p)) {
+			lua_pushnil(L);
+			return 1;
+		}
+		auto rate = lua_isnumber(L, 1) ? FArg(1) : 1.F;
+		rate = std::clamp(rate, MIN_MUSIC_RATE, MAX_MUSIC_RATE);
+		const BMSClearResult* r = nullptr;
+		if (std::lround(rate * 100) == 100 && p->bmsClear.dp &&
+			p->bmsClear.version == DPClearCalc::Version()) {
+			r = &p->bmsClear;
+		} else {
+			const auto key = p->GetChartKey() + "@" +
+							 std::to_string(static_cast<int>(std::lround(rate * 100)));
+			auto it = cache.find(key);
+			if (it == cache.end()) {
+				NoteData nd;
+				p->GetNoteData(nd);
+				const auto rows = nd.SerializeNoteData2(p->GetTimingData());
+				std::string source;
+				const auto total = LifeMeterBar::GetBMSTotal(p->m_pSong, p, source);
+				it = cache.emplace(key, DPClearCalc::Compute(rows, total, rate)).first;
+			}
+			r = &it->second;
+		}
+		if (r->version == 0) {
+			lua_pushnil(L);
+			return 1;
+		}
+		lua_pushnumber(L, r->version);
+		if (!r->rated) {
+			lua_pushnil(L);
+			return 2;
+		}
+		lua_createtable(L, 3, 0);
+		for (auto i = 0; i < 3; i++) {
+			lua_pushnumber(L, r->skill[i]);
+			lua_rawseti(L, -2, i + 1);
+		}
 		return 2;
 	}
 	// the BMS clear calc's numbers from the song cache (BMSClearCalc.h):
@@ -1510,6 +1558,7 @@ class LunaSteps : public Luna<Steps>
 		ADD_METHOD(GetBMSTotal);
 		ADD_METHOD(GetBMSClearCache);
 		ADD_METHOD(GetO2JamLevel);
+		ADD_METHOD(GetDPClearSkills);
 		ADD_METHOD(GetBMSRank);
 		ADD_METHOD(GetTimingData);
 		ADD_METHOD(GetChartName);

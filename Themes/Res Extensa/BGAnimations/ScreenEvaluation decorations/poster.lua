@@ -769,7 +769,7 @@ do
 					x = x + c:GetZoomedWidth() + gap
 				end
 			end
-			local rt = ratingText or (rating and string.format("★%.2f", rating))
+			local rt = ratingText or (rating and BMSStarText(rating, "%.2f"))
 			local head = (tablesText or "") .. (rt and ((tablesText and "  ·  " or "") .. rt) or "")
 			if head ~= "" then
 				self:GetChild("Tables"):settext(head)
@@ -842,7 +842,10 @@ end
 ---------------------------------------------------------------------------
 
 local lampText = rxLampLabel(curLamp)
-if curLamp >= 4 and curLamp <= 7 then
+if curLamp == 5 then
+	-- the normal (groove) gauge's lamp is "CLEAR": stamped as GROOVE CLEAR
+	lampText = "GROOVE CLEAR"
+elseif curLamp >= 4 and curLamp <= 7 then
 	lampText = lampText .. " CLEAR"
 end
 local newLamp = curLamp > best.lamp and curLamp >= 2

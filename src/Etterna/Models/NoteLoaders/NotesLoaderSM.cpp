@@ -319,6 +319,61 @@ SMLoader::RowToBeat(const std::string& line, const int rowsPerBeat)
 	}
 }
 
+// res extensa: charts converted for the beat and popn games play in the kb7
+// game. bm-double7 (1P keys, 1P scratch, 2P keys, 2P scratch) becomes 14K
+// (1P scratch, 1P keys, 2P keys, 2P scratch), bm-double5 becomes 10K (its
+// scratch lanes are left out) and pnm-nine becomes 9K. The note rows are
+// rewritten in the new column order, on every load of the chart.
+static void
+ResExtensaConvertSteps(std::string& sStepsType, std::string& sNoteData)
+{
+	std::vector<int> perm;
+	size_t srcCols = 0;
+	if (CompareNoCase(sStepsType, "bm-double7") == 0) {
+		sStepsType = "kb7-double14";
+		srcCols = 16;
+		perm = { 7, 0, 1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13, 14, 15 };
+	} else if (CompareNoCase(sStepsType, "bm-double5") == 0) {
+		sStepsType = "kb7-double10";
+		srcCols = 12;
+		perm = { 0, 1, 2, 3, 4, 6, 7, 8, 9, 10 };
+	} else if (CompareNoCase(sStepsType, "pnm-nine") == 0) {
+		sStepsType = "kb7-nine";
+		return;
+	} else {
+		return;
+	}
+	std::string out;
+	out.reserve(sNoteData.size());
+	size_t pos = 0;
+	while (pos <= sNoteData.size()) {
+		auto end = sNoteData.find('\n', pos);
+		if (end == std::string::npos)
+			end = sNoteData.size();
+		std::string line = sNoteData.substr(pos, end - pos);
+		std::string body = line;
+		while (!body.empty() && (body.back() == '\r' || body.back() == ' ' ||
+								 body.back() == '\t'))
+			body.pop_back();
+		size_t lead = 0;
+		while (lead < body.size() && (body[lead] == ' ' || body[lead] == '\t'))
+			lead++;
+		body = body.substr(lead);
+		if (body.size() == srcCols) {
+			std::string row(perm.size(), '0');
+			for (size_t c = 0; c < perm.size(); c++)
+				row[c] = body[perm[c]];
+			out += row;
+		} else {
+			out += line;
+		}
+		if (end < sNoteData.size())
+			out += '\n';
+		pos = end + 1;
+	}
+	sNoteData = out;
+}
+
 void
 SMLoader::LoadFromTokens(std::string sStepsType,
 						 std::string sDescription,
@@ -334,6 +389,7 @@ SMLoader::LoadFromTokens(std::string sStepsType,
 	Trim(sDescription);
 	Trim(sDifficulty);
 	Trim(sNoteData);
+	ResExtensaConvertSteps(sStepsType, sNoteData);
 
 	// LOG->Trace( "Steps::LoadFromTokens(), %s", sStepsType.c_str() );
 
@@ -1088,6 +1144,15 @@ SMLoader::LoadNoteDataFromSimfile(const std::string& path, Steps& out)
 			std::string stepsType = sParams[1];
 			std::string description = sParams[2];
 			std::string difficulty = sParams[3];
+			// res extensa: the same conversion as when the song was loaded
+			std::string rxNotes = sParams[6];
+			Trim(rxNotes);
+			{
+				std::string st = stepsType;
+				Trim(st);
+				ResExtensaConvertSteps(st, rxNotes);
+				stepsType = st;
+			}
 
 			// HACK?: If this is a .edit fudge the edit difficulty
 			if (CompareNoCase(tail(path, 5), ".edit") == 0)
@@ -1128,8 +1193,7 @@ SMLoader::LoadNoteDataFromSimfile(const std::string& path, Steps& out)
 				if (out.IsDupeDiff()) {
 					// for duplicate difficulties, check by chartkey.
 					// not aware of a case where chartkey is not filled here.
-					std::string noteData = sParams[6];
-					Trim(noteData);
+					std::string noteData = rxNotes;
 					Steps tmp(out.m_pSong);
 					tmp.m_Timing = out.m_Timing;
 					tmp.m_StepsType = out.m_StepsType;
@@ -1144,9 +1208,7 @@ SMLoader::LoadNoteDataFromSimfile(const std::string& path, Steps& out)
 					continue;
 			}
 
-			std::string noteData = sParams[6];
-			Trim(noteData);
-			out.SetSMNoteData(noteData);
+			out.SetSMNoteData(rxNotes);
 			out.TidyUpData();
 			return true;
 		}

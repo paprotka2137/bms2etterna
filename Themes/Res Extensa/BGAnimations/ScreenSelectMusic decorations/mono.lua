@@ -856,7 +856,7 @@ do
 		if v == nil then
 			return "–"
 		end
-		return (prefix or "") .. string.format("%.1f", math.max(v, -9.9))
+		return BMSLevelText(v, prefix)
 	end
 	-- good enough rating: the level the chart is to EASY and to HARD clear,
 	-- big, the HARD one in red
@@ -998,8 +998,10 @@ do
 					end
 					return
 				end
-				if event == "DeviceButton_left mouse button" or event == "DeviceButton_right mouse button" then
-					toggleBMSAutoShift()
+				if event == "DeviceButton_left mouse button" then
+					cycleBMSAutoShift(1)
+				elseif event == "DeviceButton_right mouse button" then
+					cycleBMSAutoShift(-1)
 				end
 			end,
 		},

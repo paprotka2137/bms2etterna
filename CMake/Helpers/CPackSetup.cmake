@@ -118,9 +118,11 @@ install(DIRECTORY BGAnimations              COMPONENT Etterna DESTINATION "${ASS
 install(DIRECTORY Data                      COMPONENT Etterna DESTINATION "${ASSET_DIR}")
 # noteskins: only the Res Extensa one for 7K (the others are addons on the site), plus
 # common (the shared fallback every noteskin ends on) and each other game's base
-# "default" skin, so switching the game mode still finds a noteskin
+# "default" skin, so switching the game mode still finds a noteskin.
+# kb7/default is required: every kb7 skin (res-extensa too) falls back to it, and
+# without it no 7K noteskin loads and the options screen dies ("NoteSkins has no choices")
 install(FILES NoteSkins/instructions.txt   COMPONENT Etterna DESTINATION "${ASSET_DIR}/NoteSkins")
-foreach(nskin common/common kb7/res-extensa dance/default pump/default beat/default popn/default)
+foreach(nskin common/common kb7/default kb7/res-extensa dance/default pump/default beat/default popn/default)
     get_filename_component(nskin_game "${nskin}" DIRECTORY)
     install(DIRECTORY "NoteSkins/${nskin}"  COMPONENT Etterna DESTINATION "${ASSET_DIR}/NoteSkins/${nskin_game}"
                                             PATTERN "*.przed-*" EXCLUDE PATTERN "*.bak*" EXCLUDE)

@@ -189,6 +189,7 @@ PlayerOptions::Init()
 	m_iBMSSLNLength = 12;
 	m_sBMSLanes = "1234567";
 	m_bBMSAutoShift = false;
+	m_BMSMinGauge = BMSGauge_Easy;
 	m_bBMSJudgeAuto = false;
 	m_BatteryLives = 4;
 	m_MinTNSToHideNotes = PREFSMAN->m_MinTNSToHideNotes.Get();
@@ -255,6 +256,7 @@ PlayerOptions::Approach(const PlayerOptions& other, float fDeltaSeconds)
 	DO_COPY(m_iBMSSLNLength);
 	DO_COPY(m_sBMSLanes);
 	DO_COPY(m_bBMSAutoShift);
+	DO_COPY(m_BMSMinGauge);
 	DO_COPY(m_bBMSJudgeAuto);
 	DO_COPY(m_BatteryLives);
 	APPROACH(fTimeSpacing);
@@ -510,6 +512,20 @@ PlayerOptions::GetMods(std::vector<std::string>& AddTo, bool bForceNoteSkin) con
 
 	if (m_bBMSAutoShift)
 		AddTo.push_back("GAS");
+	// the lowest gauge auto shift may drop to (Easy writes nothing)
+	switch (m_BMSMinGauge) {
+		case BMSGauge_Normal:
+			AddTo.push_back("GASMinGroove");
+			break;
+		case BMSGauge_Hard:
+			AddTo.push_back("GASMinHard");
+			break;
+		case BMSGauge_ExHard:
+			AddTo.push_back("GASMinExHard");
+			break;
+		default:
+			break;
+	}
 
 	switch (m_BMSJudgeRank) {
 		case BMSJudgeRank_Normal:
@@ -872,6 +888,17 @@ PlayerOptions::FromOneModString(const std::string& sOneMod,
 		m_bBMSJudgeAuto = on;
 	} else if (sBit == "gas" && (forReplay || !DLMAN->InGameplay())) {
 		m_bBMSAutoShift = on;
+	} else if ((sBit == "gasmineasy" || sBit == "gasmingroove" ||
+				sBit == "gasminhard" || sBit == "gasminexhard") &&
+			   (forReplay || !DLMAN->InGameplay())) {
+		if (!on || sBit == "gasmineasy")
+			m_BMSMinGauge = BMSGauge_Easy;
+		else if (sBit == "gasmingroove")
+			m_BMSMinGauge = BMSGauge_Normal;
+		else if (sBit == "gasminhard")
+			m_BMSMinGauge = BMSGauge_Hard;
+		else
+			m_BMSMinGauge = BMSGauge_ExHard;
 	} else if (sBit.size() == 13 && sBit.compare(0, 6, "colors") == 0 &&
 			   (forReplay || !DLMAN->InGameplay())) {
 		// pattern of a color random
@@ -1331,6 +1358,7 @@ PlayerOptions::operator==(const PlayerOptions& other) const
 	COMPARE(m_iBMSSLNLength);
 	COMPARE(m_sBMSLanes);
 	COMPARE(m_bBMSAutoShift);
+	COMPARE(m_BMSMinGauge);
 	COMPARE(m_bBMSJudgeAuto);
 	COMPARE(m_BatteryLives);
 	COMPARE(m_fTimeSpacing);
@@ -1393,6 +1421,7 @@ PlayerOptions::operator=(PlayerOptions const& other)
 	CPY(m_iBMSSLNLength);
 	CPY(m_sBMSLanes);
 	CPY(m_bBMSAutoShift);
+	CPY(m_BMSMinGauge);
 	CPY(m_bBMSJudgeAuto);
 	CPY(m_BatteryLives);
 	CPY_SPEED(fTimeSpacing);
@@ -1692,6 +1721,7 @@ PlayerOptions::GetSavedPrefsString() const
 	SAVE(m_iBMSSLNLength);
 	SAVE(m_sBMSLanes);
 	SAVE(m_bBMSAutoShift);
+	SAVE(m_BMSMinGauge);
 	SAVE(m_bBMSJudgeAuto);
 	SAVE(m_BatteryLives);
 	SAVE(m_FailType);
@@ -1725,6 +1755,7 @@ PlayerOptions::ResetPrefs(ResetPrefsType type)
 	CPY(m_iBMSSLNLength);
 	CPY(m_sBMSLanes);
 	CPY(m_bBMSAutoShift);
+	CPY(m_BMSMinGauge);
 	CPY(m_bBMSJudgeAuto);
 	CPY(m_BatteryLives);
 	CPY(m_FailType);
@@ -1778,6 +1809,7 @@ class LunaPlayerOptions : public Luna<PlayerOptions>
 	SECENUM_INTERFACE(LifeSetting, LifeType, LifeType);
 	SECENUM_INTERFACE(DrainSetting, DrainType, DrainType);
 	SECENUM_INTERFACE(GaugeSetting, BMSGauge, BMSGauge);
+	SECENUM_INTERFACE(MinGaugeSetting, BMSMinGauge, BMSGauge);
 	SECENUM_INTERFACE(JudgeRankSetting, BMSJudgeRank, BMSJudgeRank);
 	SECENUM_INTERFACE(ArrangeSetting, BMSArrange, BMSArrange);
 	SECENUM_INTERFACE(PlayModeSetting, BMSPlayMode, BMSPlayMode);
@@ -2217,6 +2249,7 @@ class LunaPlayerOptions : public Luna<PlayerOptions>
 		ADD_METHOD(LifeSetting);
 		ADD_METHOD(DrainSetting);
 		ADD_METHOD(GaugeSetting);
+		ADD_METHOD(MinGaugeSetting);
 		ADD_METHOD(JudgeRankSetting);
 		ADD_METHOD(ArrangeSetting);
 		ADD_METHOD(PlayModeSetting);

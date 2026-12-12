@@ -45,6 +45,11 @@ local o = Def.ActorFrame {
 			local tab = list and list:GetChild("Tab" .. i)
 			if tab and isOver(tab:GetChild("BG")) then return end
 		end
+		-- right click on an osu! filter steps it back
+		for i = 1, #OsuPackList.Filters do
+			local f = list and list:GetChild("Filter" .. i)
+			if f and f:GetVisible() and isOver(f) then return end
+		end
 		SCREENMAN:GetTopScreen():Cancel()
 	end,
 
@@ -85,7 +90,12 @@ local o = Def.ActorFrame {
 				local dls = DLMAN:GetDownloadingPacks()
 				local queued = #DLMAN:GetQueuedPacks()
 				if #dls == 0 and queued == 0 then
-					self:settext("")
+					-- first run: nothing to play yet
+					if SONGMAN:GetNumSongs() == 0 and SONGMAN:GetNumAdditionalSongs() == 0 then
+						self:settext("No songs yet: download a table or a few folders, then press Esc and Start")
+					else
+						self:settext("")
+					end
 				elseif #dls > 0 then
 					local dl = dls[1]:GetDownload()
 					local progress = ""

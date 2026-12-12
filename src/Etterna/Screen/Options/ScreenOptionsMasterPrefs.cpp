@@ -175,7 +175,11 @@ GameChoices(std::vector<std::string>& out)
 	std::vector<const Game*> aGames;
 	GAMEMAN->GetEnabledGames(aGames);
 	for (auto& g : aGames) {
+		// show a theme name ([GameNames] in the language file) when there is
+		// one; the internal id (e.g. "kb7") stays what is saved
 		std::string sGameName = g->m_szName;
+		if (THEME->HasString("GameNames", sGameName))
+			sGameName = THEME->GetString("GameNames", sGameName);
 		out.push_back(sGameName);
 	}
 }
@@ -183,19 +187,17 @@ GameChoices(std::vector<std::string>& out)
 static void
 GameSel(int& sel, bool ToSel, const ConfOption* pConfOption)
 {
-	std::vector<std::string> choices;
-	pConfOption->MakeOptionsList(choices);
+	std::vector<const Game*> aGames;
+	GAMEMAN->GetEnabledGames(aGames);
 
 	if (ToSel) {
 		const std::string sCurGameName = PREFSMAN->GetCurrentGame();
 
 		sel = 0;
-		for (unsigned i = 0; i < choices.size(); ++i)
-			if (!strcasecmp(choices[i].c_str(), sCurGameName.c_str()))
+		for (unsigned i = 0; i < aGames.size(); ++i)
+			if (!strcasecmp(aGames[i]->m_szName, sCurGameName.c_str()))
 				sel = i;
-	} else {
-		std::vector<const Game*> aGames;
-		GAMEMAN->GetEnabledGames(aGames);
+	} else if (sel >= 0 && sel < static_cast<int>(aGames.size())) {
 		PREFSMAN->SetCurrentGame(aGames[sel]->m_szName);
 	}
 }

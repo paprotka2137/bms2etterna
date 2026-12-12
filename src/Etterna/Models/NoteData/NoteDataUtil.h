@@ -284,6 +284,15 @@ BMSLaneOrder(int arrange,
 			 const std::string& customLanes,
 			 int seed,
 			 int numTracks = 7) -> std::string;
+// the lane order of any keymode by its column count: 7K and 9K as above,
+// 10K and DP as the two sides' key orders with a space between them
+// ("35241 12345", "3527164 7654321"; the scratch lanes don't move). ""
+// when the lanes are not moved as whole lanes or the keymode has no arrange.
+auto
+BMSLaneOrderOfKeymode(int arrange,
+					  const std::string& customLanes,
+					  int seed,
+					  int numTracks) -> std::string;
 // the same from a score's modifiers ("BMSRandom, ...") and stage seed
 auto
 BMSLaneOrderFromMods(const std::string& mods, int seed) -> std::string;

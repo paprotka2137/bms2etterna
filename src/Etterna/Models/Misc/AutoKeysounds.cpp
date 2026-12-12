@@ -126,6 +126,7 @@ AutoKeysounds::LoadTracks(const Song* pSong,
 
 	if (!sMusicPath.empty() && !keysoundsOnly)
 		vsMusicFile.push_back(sMusicPath);
+	m_sMusicPath = vsMusicFile.size() == 1 ? vsMusicFile[0] : std::string();
 
 	std::vector<RageSoundReader*> vpSounds;
 	for (auto& s : vsMusicFile) {
@@ -180,7 +181,22 @@ AutoKeysounds::FinishLoading()
 
 		if (pChain->GetNumSounds() > 0 || (m_pSharedSound == nullptr)) {
 			if (m_pSharedSound != nullptr) {
-				auto iIndex = pChain->LoadSound(m_pSharedSound);
+				/* The music streams through a ThreadedBuffer that hasn't
+				 * buffered anything yet. The chain plays a copy of it, whose
+				 * first read finds nothing and answers WOULD_BLOCK, which the
+				 * chain takes as the end of the sound: the music of every
+				 * chart that also has background keysounds was dropped at its
+				 * first frame (the song select preview, which opens the file
+				 * itself, had it). Give the chain the music file instead. */
+				auto iIndex = m_sMusicPath.empty()
+								? -1
+								: pChain->LoadSound(m_sMusicPath);
+				if (iIndex >= 0) {
+					delete m_pSharedSound;
+					m_pSharedSound = nullptr;
+				} else {
+					iIndex = pChain->LoadSound(m_pSharedSound);
+				}
 				pChain->AddSound(iIndex, 0.0f, 0);
 			}
 			pChain->Finish();

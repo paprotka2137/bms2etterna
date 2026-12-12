@@ -23,6 +23,9 @@ struct BMSClearResult
 	// song wheel never has to load notes for it. o2Version 0: none.
 	int o2Version = 0;
 	float o2Level = -1.F; // -1: too few notes
+	// res extensa: numbers of the DP calc (DPClearCalc.h) on a DP 14K chart, version is then the
+	// DP calc's; kept as "D<version>;e,g,h" (no label weights, no O2Jam level)
+	bool dp = false;
 };
 
 namespace BMSClearCalc {

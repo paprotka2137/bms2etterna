@@ -38,8 +38,8 @@ end
 -- the 1920x1080 select space (metrics.ini places the wheel at x 975).
 if hideMSD() then
     local s = ecfnScale()
-    -- bms1.6: rows of a list box, 632x46
-    local BW, BH = 632, 46
+    -- bms1.6: rows of a list box, 500x46 (narrow list of the cinema layout)
+    local BW, BH = 500, 46
 
     local function barInfo(song)
         local key = song:GetSongDir()
@@ -139,13 +139,13 @@ if hideMSD() then
         Def.Quad {
             Name = "Bg",
             InitCommand = function(self)
-                self:halign(0):zoomto(BW * s, (BH - 1) * s):diffuse(rxColor("panel"))
+                self:halign(0):zoomto(BW * s, (BH - 1) * s):diffuse(rxColor("panel", 0.5))
             end,
             SetCommand = function(self, params)
                 -- bms1.6: every row is a list row; folders in the lighter
                 -- title olive like group headers, songs in the sunken list's
                 local folder = isFolder[params.Type] or params.Type == "Sort" or false
-                self:visible(true):diffuse(folder and rxColor("title") or rxColor("panel"))
+                self:visible(true):diffuse(folder and rxColor("title", 0.75) or rxColor("panel", 0.5))
             end,
         },
         Def.Quad {
@@ -240,7 +240,7 @@ if hideMSD() then
                 end
             end,
         },
-        txt("RX Normal", 19, 40, 530) .. {
+        txt("RX Normal", 19, 40, 400) .. {
             Name = "Title",
             SetCommand = function(self, params)
                 if params.Type == "Song" and params.Song then
@@ -254,7 +254,7 @@ if hideMSD() then
                 end
             end,
         },
-        txt("RX SemiBold", 19, 40, 500) .. {
+        txt("RX SemiBold", 19, 40, 370) .. {
             Name = "Folder",
             SetCommand = function(self, params)
                 if isFolder[params.Type] then
@@ -300,7 +300,7 @@ if hideMSD() then
             end
             local x = 40 * s
             for l = 10, 0, -1 do
-                local w = 500 * s * f.counts[l] / f.total
+                local w = 380 * s * f.counts[l] / f.total
                 self:GetChild("G" .. l):x(x):zoomto(w, 3 * s)
                 x = x + w
             end

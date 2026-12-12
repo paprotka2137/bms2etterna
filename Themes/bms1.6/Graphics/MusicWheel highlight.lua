@@ -5,7 +5,7 @@
 -- placing its items while anything in it is tweening.
 if hideMSD() then
 	local s = ecfnScale()
-	local BW, BH = 632, 46
+	local BW, BH = 500, 46
 	-- bms1.6: the picked list row, in the mustard selection
 	local function paint(self)
 		local c = rxColor("accent")

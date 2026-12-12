@@ -1025,7 +1025,7 @@ BMSChartReader::DetermineStepsType()
 				case 8:
 					return StepsType_beat_single7;
 				case 9:
-					return StepsType_popn_nine;
+					return StepsType_kb7_nine; // res extensa: 9K in kb7
 				// XXX: Some double files doesn't have #player.
 				case 12:
 				case 16:
@@ -1042,7 +1042,7 @@ BMSChartReader::DetermineStepsType()
 				case 5:
 					return StepsType_popn_five;
 				case 9:
-					return StepsType_popn_nine;
+					return StepsType_kb7_nine; // res extensa: 9K in kb7
 				default:
 					return DetermineDoubleStepsType();
 			}
@@ -1194,6 +1194,7 @@ BMSChartReader::ReadNoteData()
 			transform[4] = BMS_RAW_P2_KEY3;
 			break;
 		case StepsType_popn_nine:
+		case StepsType_kb7_nine:
 			transform[0] = BMS_RAW_P1_KEY1; // lwhite
 			transform[1] = BMS_RAW_P1_KEY2; // lyellow
 			transform[2] = BMS_RAW_P1_KEY3; // lgreen

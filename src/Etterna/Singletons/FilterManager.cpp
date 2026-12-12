@@ -1,5 +1,8 @@
 #include "Etterna/Globals/global.h"
 #include "FilterManager.h"
+#include "Etterna/Singletons/GameState.h"
+#include "Etterna/Models/Misc/Game.h"
+#include "Etterna/Models/StepsAndStyles/Style.h"
 
 FilterManager* FILTERMAN = nullptr;
 
@@ -68,6 +71,22 @@ FilterManager::ResetAllFilters()
 	MaxFilterRate = 1.F;
 }
 
+auto
+FilterManager::KeyModeAllows(StepsType st) const -> bool
+{
+	if (KeyModeFilter == StepsType_Invalid || KeyModeFilter == st)
+		return true;
+	// a key mode of another game (the filter was set in kb7, this is dance)
+	// filters nothing
+	const auto* game = GAMESTATE->GetCurrentGame();
+	if (game == nullptr)
+		return true;
+	for (int i = 0; game->m_apStyles[i] != nullptr; ++i)
+		if (game->m_apStyles[i]->m_StepsType == KeyModeFilter)
+			return false;
+	return true;
+}
+
 // tmp filter stuff - mina
 bool
 FilterManager::AnyActiveFilter()
@@ -106,6 +125,24 @@ class LunaFilterManager : public Luna<FilterManager>
 {
   public:
 	DEFINE_METHOD(AnyActiveFilter, AnyActiveFilter())
+	// res extensa: FILTERMAN:SetKeyModeFilter("StepsType_Kb7_Single") or
+	// (nil) for every mode; the music wheel is reloaded by the theme
+	static int SetKeyModeFilter(T* p, lua_State* L)
+	{
+		if (lua_isnoneornil(L, 1))
+			p->KeyModeFilter = StepsType_Invalid;
+		else
+			p->KeyModeFilter = Enum::Check<StepsType>(L, 1);
+		COMMON_RETURN_SELF;
+	}
+	static int GetKeyModeFilter(T* p, lua_State* L)
+	{
+		if (p->KeyModeFilter == StepsType_Invalid)
+			lua_pushnil(L);
+		else
+			LuaHelpers::Push(L, p->KeyModeFilter);
+		return 1;
+	}
 	static int SetSSFilter(T* p, lua_State* L)
 	{
 		// float v, Skillset ss, int bound
@@ -241,6 +278,8 @@ class LunaFilterManager : public Luna<FilterManager>
 		ADD_METHOD(ResetSSFilters);
 		ADD_METHOD(ResetAllFilters);
 		ADD_METHOD(AnyActiveFilter);
+		ADD_METHOD(SetKeyModeFilter);
+		ADD_METHOD(GetKeyModeFilter);
 		ADD_METHOD(SetMaxFilterRate);
 		ADD_METHOD(GetMaxFilterRate);
 		ADD_METHOD(SetMinFilterRate);

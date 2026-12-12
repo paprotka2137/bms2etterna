@@ -784,6 +784,12 @@ LifeMeterBar::LoadBMSGauge()
 	if (m_BMSGauge < 0 || m_BMSGauge >= NUM_BMSGauge)
 		m_BMSGauge = BMSGauge_Normal;
 	m_bBMSAutoShift = po.m_bBMSAutoShift;
+	// auto shift never drops below the minimum gauge; a minimum above the
+	// chosen gauge just means the chosen one alone
+	m_BMSMinGauge = po.m_BMSMinGauge;
+	if (m_BMSMinGauge < 0 || m_BMSMinGauge >= NUM_BMSGauge)
+		m_BMSMinGauge = BMSGauge_Easy;
+	m_BMSMinGauge = std::min(m_BMSMinGauge, m_BMSGauge);
 	m_bO2Jam = false;
 
 	// dan course: the course gauge decides everything, no auto shift
@@ -852,7 +858,8 @@ LifeMeterBar::LoadBMSGauge()
 	// with auto shift every gauge below the chosen one runs alongside it
 	for (auto g = 0; g < NUM_BMSGauge; g++) {
 		m_bBMSTracked[g] =
-		  g == m_BMSGauge || (m_bBMSAutoShift && g < m_BMSGauge);
+		  g == m_BMSGauge ||
+		  (m_bBMSAutoShift && g < m_BMSGauge && g >= m_BMSMinGauge);
 		const auto& prop = BMS_GAUGES[g];
 		const auto damageScale =
 		  g == BMSGauge_Hard || g == BMSGauge_ExHard
@@ -897,12 +904,13 @@ LifeMeterBar::SetBMSCurrentGauge(BMSGauge gauge)
 }
 
 // With auto shift the shown gauge is the strongest tracked one that is
-// qualified (alive, and at or above its border), else the bottom gauge,
-// like Endless Dream's "select to under" auto shift
+// qualified (alive, and at or above its border), else the bottom gauge
+// (the minimum gauge, Easy unless set), like Endless Dream's "select to
+// under" auto shift
 BMSGauge
 LifeMeterBar::PickBMSAutoShiftGauge() const
 {
-	auto picked = BMSGauge_Easy;
+	auto picked = m_BMSMinGauge;
 	for (auto g = 0; g < NUM_BMSGauge; g++) {
 		if (m_bBMSTracked[g] && m_fBMSValue[g] > 0.f &&
 			m_fBMSValue[g] >= BMS_GAUGES[g].border)

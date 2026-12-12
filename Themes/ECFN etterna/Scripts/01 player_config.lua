@@ -70,6 +70,7 @@ local defaultGameplaySizes = {
 	NotefieldWidth = 1.0,
 	NotefieldHeight = 1.0,
 	NotefieldSpacing = 0.0,
+	NotefieldGap = 0.0, -- DP / 10K: gap between the 1P and 2P halves, pixels
 	LeaderboardWidth = 1.0,
 	LeaderboardHeight = 1.0,
 	LeaderboardSpacing = 0.0,

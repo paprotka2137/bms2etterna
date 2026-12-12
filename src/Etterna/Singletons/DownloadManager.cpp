@@ -6715,6 +6715,25 @@ DownloadManager::BMSRetryOsuMirror(DownloadablePack* pack)
 	return true;
 }
 
+// res extensa: the key mode the ranking site files a chart's plays under, "" for charts it
+// doesn't take
+static std::string
+BMSSiteKeyMode(const Steps* steps)
+{
+	switch (steps->m_StepsType) {
+		case StepsType_kb7_single:
+			return "7k";
+		case StepsType_kb7_nine:
+			return "9k";
+		case StepsType_kb7_double10:
+			return "10k";
+		case StepsType_kb7_double14:
+			return "dp";
+		default:
+			return "";
+	}
+}
+
 void
 DownloadManager::BMSUploadScore(
   const HighScore& hs,
@@ -6727,7 +6746,7 @@ DownloadManager::BMSUploadScore(
 {
 	if (!BMSLoggedIn() || steps == nullptr || song == nullptr)
 		return;
-	if (steps->m_StepsType != StepsType_kb7_single)
+	if (BMSSiteKeyMode(steps).empty())
 		return;
 	if (std::fabs(hs.GetMusicRate() - 1.F) > 0.001F)
 		return; // like LR2, only 1.0x counts
@@ -6805,6 +6824,9 @@ DownloadManager::BMSUploadScore(
 		{ "graph_gauge", graphGauge },
 		// O2Jam charts are ranked by O2Jam rules (DMJam score)
 		{ "mode", bO2Jam ? "o2jam" : "bms" },
+		// res extensa: 7k, 9k, 10k or dp (14K with scratch), the site keeps a
+		// ranking per key mode
+		{ "keymode", BMSSiteKeyMode(steps) },
 	};
 	if (bO2Jam) {
 		// every note plus every long note tail (judged twice in O2Jam), so a
@@ -6908,7 +6930,7 @@ DownloadManager::BMSUploadLocalScore(
 	const auto* steps = SONGMAN->GetStepsByChartkey(ck);
 	const auto* song = SONGMAN->GetSongByChartkey(ck);
 	if (steps == nullptr || song == nullptr ||
-		steps->m_StepsType != StepsType_kb7_single ||
+		BMSSiteKeyMode(steps).empty() ||
 		std::fabs(hs->GetMusicRate() - 1.F) > 0.001F)
 		return false;
 	std::vector<std::pair<std::string, std::string>> extra;

@@ -94,7 +94,15 @@ struct AutoMappings
 				 AutoMappingEntry im36 = AutoMappingEntry(),
 				 AutoMappingEntry im37 = AutoMappingEntry(),
 				 AutoMappingEntry im38 = AutoMappingEntry(),
-				 AutoMappingEntry im39 = AutoMappingEntry())
+				 AutoMappingEntry im39 = AutoMappingEntry(),
+				 AutoMappingEntry im40 = AutoMappingEntry(),
+				 AutoMappingEntry im41 = AutoMappingEntry(),
+				 AutoMappingEntry im42 = AutoMappingEntry(),
+				 AutoMappingEntry im43 = AutoMappingEntry(),
+				 AutoMappingEntry im44 = AutoMappingEntry(),
+				 AutoMappingEntry im45 = AutoMappingEntry(),
+				 AutoMappingEntry im46 = AutoMappingEntry(),
+				 AutoMappingEntry im47 = AutoMappingEntry())
 	  : m_sGame(std::move(std::move(s1)))
 	  , m_sDriverRegex(std::move(std::move(s2)))
 	  , m_sControllerName(std::move(std::move(s3)))
@@ -142,6 +150,14 @@ struct AutoMappings
 		PUSH(im37);
 		PUSH(im38);
 		PUSH(im39);
+		PUSH(im40);
+		PUSH(im41);
+		PUSH(im42);
+		PUSH(im43);
+		PUSH(im44);
+		PUSH(im45);
+		PUSH(im46);
+		PUSH(im47);
 #undef PUSH
 	}
 

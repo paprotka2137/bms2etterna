@@ -585,7 +585,7 @@ end
 t[#t + 1] = W.text(8, W.top + 12, 0.42, 0) .. {
 	ShowCommand = function(self)
 		local function fmt(v)
-			return v and string.format("★%.2f", v) or "–"
+			return v and BMSStarText(v, "%.2f") or "–"
 		end
 		if shownSkill then
 			self:settext((SKILL_SHORT[shownSkill] or shownSkill) .. " RATING " .. fmt(nowRating) ..
@@ -661,7 +661,7 @@ for _, ch in ipairs(chips) do
 				self:diffuse(weakKey and W.white or W.gray)
 			else
 				local r = skillRating[key]
-				self:settext((SKILL_SHORT[key] or key) .. " " .. (r and string.format("★%.1f", r) or "–"))
+				self:settext((SKILL_SHORT[key] or key) .. " " .. (r and BMSStarText(r, "%.1f") or "–"))
 				self:diffuse(skillColor(key))
 			end
 		end,
@@ -752,7 +752,7 @@ for i = 1, rows do
 		W.text(col.v, y, 0.3, 1) .. {
 			ShowCommand = function(self)
 				local e = entry(i)
-				self:settext(e and string.format("★%.2f", e.v) or ""):diffuse(color("#ffd080"))
+				self:settext(e and BMSStarText(e.v, "%.2f") or ""):diffuse(color("#ffd080"))
 			end,
 		},
 		W.text(col.now, y, 0.3, 0.5) .. {

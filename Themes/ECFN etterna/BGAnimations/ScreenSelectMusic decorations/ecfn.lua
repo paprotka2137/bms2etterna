@@ -979,8 +979,10 @@ do
 					end
 					return
 				end
-				if event == "DeviceButton_left mouse button" or event == "DeviceButton_right mouse button" then
-					toggleBMSAutoShift()
+				if event == "DeviceButton_left mouse button" then
+					cycleBMSAutoShift(1)
+				elseif event == "DeviceButton_right mouse button" then
+					cycleBMSAutoShift(-1)
 				end
 			end,
 		},

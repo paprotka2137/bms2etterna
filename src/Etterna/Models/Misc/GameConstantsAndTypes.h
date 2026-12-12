@@ -152,6 +152,8 @@ enum StepsType
 	// res extensa DP, kept at the end so saved values don't shift
 	StepsType_kb7_double14,
 	StepsType_kb7_double10,
+	// res extensa 9K (pop'n style 9 lanes) in the kb7 game
+	StepsType_kb7_nine,
 	NUM_StepsType, // leave this at the end
 	StepsType_Invalid,
 };

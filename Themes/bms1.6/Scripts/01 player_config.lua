@@ -70,6 +70,7 @@ local defaultGameplaySizes = {
 	NotefieldWidth = 1.0,
 	NotefieldHeight = 1.0,
 	NotefieldSpacing = 0.0,
+	NotefieldGap = 0.0, -- DP / 10K: gap between the 1P and 2P halves, pixels
 	LeaderboardWidth = 1.0,
 	LeaderboardHeight = 1.0,
 	LeaderboardSpacing = 0.0,
@@ -117,6 +118,16 @@ local defaultConfig = {
 	JudgmentSkin = "", -- 7k: folder in JudgmentSkins/, "" for the LR2 style text
 	ComboText = true,
 	ReceptorSize = 100,
+	-- res extensa: ReceptorSize, LaneCover and LaneCoverHeight per key mode (getCurrentKeyMode);
+	-- the fields above hold the current key mode's, syncKeyModeSettings swaps them. set: the
+	-- key mode has its own values yet (one never played starts with the current ones)
+	KeyModeSettingsKM = "7K",
+	KeyModeSettings = {
+		["7K"] = {set = false, ReceptorSize = 100, LaneCover = 0, LaneCoverHeight = 10},
+		["9K"] = {set = false, ReceptorSize = 100, LaneCover = 0, LaneCoverHeight = 10},
+		["10K"] = {set = false, ReceptorSize = 100, LaneCover = 0, LaneCoverHeight = 10},
+		["16K"] = {set = false, ReceptorSize = 100, LaneCover = 0, LaneCoverHeight = 10},
+	},
 	ErrorBarCount = 30,
 	BackgroundType = 1,
 	UserName = "",

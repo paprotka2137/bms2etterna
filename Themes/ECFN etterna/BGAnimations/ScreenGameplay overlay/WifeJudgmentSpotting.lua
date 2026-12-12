@@ -263,6 +263,8 @@ local t =
 		end
 
 		spaceNotefieldCols(MovableValues.NotefieldSpacing)
+		-- DP gap and the noteskin's scratch width (Scripts/02 CustomizeGameplay.lua)
+		NotefieldApplyLayout(noteColumns)
 	end,
 	DoneLoadingNextSongMessageCommand = function(self)
 		-- put notefield y pos back on doneloadingnextsong because playlist courses reset this for w.e reason -mina

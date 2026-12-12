@@ -52,7 +52,7 @@ local translated_info = {
 -- (OsuPackList), both in _fallback/Scripts, and EtternaOnline (PackList)
 local sources = {
 	{ name = "res extensa", list = ResExtensaPackList:new() },
-	{ name = "osu! 7K", list = OsuPackList:new() },
+	{ name = "osu!", list = OsuPackList:new() },
 	-- r7: EtternaOnline's list removed (not needed, the user asked)
 }
 local sourceIndex = 1
@@ -153,7 +153,8 @@ local o = Def.ActorFrame {
 		end,
 		UpdateCommand = function(self)
 			local more = packlist.HasMore and packlist:HasMore()
-			self:settextf("Page %d / %d%s   (mouse wheel to scroll)", packlist:GetCurrentPage(), packlist:GetTotalPages(), more and "+" or "")
+			-- the osu! tab needs the room for its filters
+			self:settextf(packlist.isOsu and "Page %d / %d%s" or "Page %d / %d%s   (mouse wheel to scroll)", packlist:GetCurrentPage(), packlist:GetTotalPages(), more and "+" or "")
 		end
 	},
 	LoadFont("Common Normal") .. {
@@ -167,33 +168,6 @@ local o = Def.ActorFrame {
 		end,
 		UpdateCommand = function(self)
 			self:visible(not packlist.isOsu)
-		end
-	},
-	UIElements.TextToolTip(1, 1, "Common Normal") .. {
-		Name = "OsuStatus",
-		InitCommand = function(self)
-			self:xy(width - offx, height - headeroff + footerh / 2)
-			self:zoom(tzoom)
-			self:halign(1)
-			self:diffuse(accent)
-		end,
-		UpdateCommand = function(self)
-			self:visible(packlist.isOsu == true)
-			if packlist.isOsu then
-				self:settext(packlist.rankedOnly and "Showing ranked + loved  [show all]" or "Showing all statuses  [ranked + loved only]")
-			end
-		end,
-		MouseOverCommand = function(self)
-			self:diffusealpha(hoverAlpha)
-		end,
-		MouseOutCommand = function(self)
-			self:diffusealpha(1)
-		end,
-		MouseDownCommand = function(self, params)
-			if params.event == "DeviceButton_left mouse button" and packlist.isOsu and self:GetVisible() then
-				packlist:ToggleRankedOnly()
-				self:GetParent():queuecommand("Update")
-			end
 		end
 	},
 	-- right click the list's top row (or a tab) to load it again
@@ -426,6 +400,47 @@ local function isDownloading(pack)
 	return false
 end
 
+-- osu! tab: the filter row in the footer (OsuPackList.Filters); click for the
+-- next choice, right click for the previous one
+local filterw = 112
+local function makeFilter(i)
+	return UIElements.TextToolTip(1, 1, "Common Normal") .. {
+		Name = "Filter" .. i,
+		InitCommand = function(self)
+			local n = #OsuPackList.Filters
+			self:xy(width - offx - (n - i) * filterw, height - headeroff + footerh / 2)
+			self:zoom(tzoom * 0.85)
+			self:halign(1)
+			self:maxwidth((filterw - 8) / (tzoom * 0.85))
+		end,
+		UpdateCommand = function(self)
+			self:visible(packlist.isOsu == true)
+			if packlist.isOsu then
+				self:settext(packlist:GetFilterText(i))
+				-- a filter away from its default stands out
+				self:diffuse(packlist:IsFilterSet(i) and accent or color("#CCCCCC"))
+			end
+		end,
+		MouseOverCommand = function(self)
+			self:diffusealpha(hoverAlpha)
+		end,
+		MouseOutCommand = function(self)
+			self:diffusealpha(1)
+		end,
+		MouseDownCommand = function(self, params)
+			if not packlist.isOsu or not self:GetVisible() then return end
+			if params.event == "DeviceButton_left mouse button" then
+				packlist:CycleFilter(i, 1)
+			elseif params.event == "DeviceButton_right mouse button" then
+				packlist:CycleFilter(i, -1)
+			else
+				return
+			end
+			self:GetParent():queuecommand("Update")
+		end
+	}
+end
+
 local function makePackDisplay(i)
 	local packinfo
 	local entry -- res extensa / osu! only: the source's own row, with .cols and .name
@@ -463,7 +478,10 @@ local function makePackDisplay(i)
 				self:halign(0)
 			end,
 			DisplayCommand = function(self)
-				if installed then
+				if entry and entry.isTable then
+					-- res extensa: a table's row, its folders under it
+					self:diffuse(color("#20202ECC"))
+				elseif installed then
 					self:diffuse(color("#2A2A2ACC"))
 				else
 					self:diffuse(color("#111111CC"))
@@ -494,7 +512,7 @@ local function makePackDisplay(i)
 			DisplayCommand = function(self)
 				if entry then
 					self:settext(entry.name or packinfo:GetName())
-					self:diffuse(color("#FFFFFF"))
+					self:diffuse(entry.isTable and accent or color("#FFFFFF"))
 				else
 					self:settext(packinfo:GetName())
 					self:diffuse(bySkillRange(packinfo:GetAvgDifficulty()))
@@ -507,8 +525,13 @@ local function makePackDisplay(i)
 				self:diffusealpha(1)
 			end,
 			MouseDownCommand = function(self, params)
-				-- EtternaOnline's pack page; the other sources have none
-				if params.event == "DeviceButton_left mouse button" and not entry then
+				if params.event ~= "DeviceButton_left mouse button" then return end
+				if entry and entry.onNameClick then
+					-- res extensa table: open / close its folders
+					entry.onNameClick()
+					self:GetParent():GetParent():queuecommand("Update")
+				elseif not entry then
+					-- EtternaOnline's pack page; the other sources have none
 					DLMAN:ShowPackPage(packinfo:GetID())
 				end
 			end
@@ -601,7 +624,12 @@ local function makePackDisplay(i)
 				self:maxwidth((downloadColW - 10) / tzoom)
 			end,
 			DisplayCommand = function(self)
-				if installed then
+				if entry and type(entry.status) == "function" then
+					-- a whole table: Download all / Getting 3/13 / Installed
+					local text, kind = entry.status()
+					self:settext(text)
+					self:diffuse(kind == "download" and accent or color(kind == "busy" and "#AAAAAA" or "#777777"))
+				elseif installed then
 					self:settext(translated_info["Installed"])
 					self:diffuse(color("#777777"))
 				elseif isDownloading(packinfo) then
@@ -628,7 +656,9 @@ local function makePackDisplay(i)
 			end,
 			MouseDownCommand = function(self, params)
 				if params.event == "DeviceButton_left mouse button" then
-					if packinfo:GetSize() > 2000000000 then
+					if entry and type(entry.download) == "function" then
+						entry.download() -- every folder of the table, one after another
+					elseif packinfo:GetSize() > 2000000000 then
 						packinfo:DownloadExternally()
 					else
 						packinfo:DownloadAndInstall(false)
@@ -646,6 +676,9 @@ for i = 1, numpacks do
 end
 for i = 1, #sources do
 	o[#o + 1] = makeTab(i)
+end
+for i = 1, #OsuPackList.Filters do
+	o[#o + 1] = makeFilter(i)
 end
 
 return o

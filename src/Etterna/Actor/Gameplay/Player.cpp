@@ -1577,9 +1577,13 @@ Player::UpdateHoldNotes(int iSongRow,
 		// before the preference works: otherwise, it causes problems on
 		// holds. At least, that hapened on my Mac. -wolfman2000
 
+		// 7k (BMS, O2Jam): a long note's keysound plays out like any other,
+		// letting go doesn't silence it. This also set it to the master
+		// volume, which every sound already gets, so held long notes were
+		// quieter than the rest of the song.
 		static auto* pVolume =
 		  Preference<float>::GetPreferenceByName("SoundVolumeMaster");
-		if (pVolume != nullptr) {
+		if (pVolume != nullptr && !IsLR2Judging()) {
 			static auto fVol = pVolume->Get();
 
 			if (trtn.pTN->iKeysoundIndex >= 0 &&

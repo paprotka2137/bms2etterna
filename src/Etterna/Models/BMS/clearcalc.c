@@ -20,8 +20,8 @@ enum {
 	CJ_DENS, CS_MEM, CJ_RUN, CJ_RUN_MIN, CJ_MIXED, CJ_MIXED_W, CJ_MIXED_MAX, CJ_SLOW,
 	CJ_SLOW_EXP, CS_GAP, CS_AVG, CS_SLOPE, CS_MIN, JACK_CURVE, MINI_RATIO, MINI_W,
 	JACK_CAP, JACK_OVER, OH_GAP, OH_FILL, OH_AVG, OH_CS_W, OH_ST_W, LUCK_SPIKE,
-	LUCK_KEEP, LUCK_FLOW, CYC_GAP, CYC_W, CYC_REPS, ALT_GAP, ALT_DIFF, ALT_W,
-	OHB_W, OHB_GAP, CS_EXPD, LUCK_JACK,
+	LUCK_KEEP, LUCK_FLOW, CYC_GAP, CYC_W, CYC_REPS, OHB_W, OHB_GAP, ALT_GAP,
+	ALT_KEYS, ALT_W, ALT_SHARE,
 	NPARAM
 };
 static const char* PARAM_NAMES[NPARAM] = {
@@ -34,8 +34,8 @@ static const char* PARAM_NAMES[NPARAM] = {
 	"CJ_DENS", "CS_MEM", "CJ_RUN", "CJ_RUN_MIN", "CJ_MIXED", "CJ_MIXED_W", "CJ_MIXED_MAX", "CJ_SLOW",
 	"CJ_SLOW_EXP", "CS_GAP", "CS_AVG", "CS_SLOPE", "CS_MIN", "JACK_CURVE", "MINI_RATIO", "MINI_W",
 	"JACK_CAP", "JACK_OVER", "OH_GAP", "OH_FILL", "OH_AVG", "OH_CS_W", "OH_ST_W", "LUCK_SPIKE",
-	"LUCK_KEEP", "LUCK_FLOW", "CYC_GAP", "CYC_W", "CYC_REPS", "ALT_GAP", "ALT_DIFF", "ALT_W",
-	"OHB_W", "OHB_GAP", "CS_EXPD", "LUCK_JACK",
+	"LUCK_KEEP", "LUCK_FLOW", "CYC_GAP", "CYC_W", "CYC_REPS", "OHB_W", "OHB_GAP", "ALT_GAP",
+	"ALT_KEYS", "ALT_W", "ALT_SHARE",
 };
 // END PARAMS
 
@@ -89,7 +89,6 @@ static int cmpd(const void* a, const void* b) { double x = *(const double*)a, y 
 static void note_diff(int n, const double* t, const int* col, double* d, int* lab)
 {
 	char* rjn = calloc(n, 1);
-	char* cjr = calloc(n, 1);
 	double ts = P[TS], tl = P[TL];
 	double ds = 0, dl = 0, hs[2] = { 0, 0 }, last = t[0];
 	double lastCol[7], lastGap[7];
@@ -100,7 +99,7 @@ static void note_diff(int n, const double* t, const int* col, double* d, int* la
 	// row have repeated the row p back
 	int hist[CYC_MAXP + 1], crun[CYC_MAXP + 1];
 	for (int p = 0; p <= CYC_MAXP; p++) { hist[p] = -1; crun[p] = 0; }
-	double prevDt = 1e9, cavg = 0, cjf = 0;
+	double prevDt = 1e9, cavg = 0, cjf = 0, altf = 0;
 	int i = 0;
 	while (i < n) {
 		// a row: the notes less than CHORD_GAP after its first note
@@ -120,14 +119,18 @@ static void note_diff(int n, const double* t, const int* col, double* d, int* la
 			else { hc[0] += .5; hc[1] += .5; }
 		}
 		int ov = __builtin_popcount(prevMask > 0 ? (mask & prevMask) : 0);
+		int same = chord >= 2 && mask == prevMask;
+		int pmask = prevMask;
 		// a one-hand block jack: a hand plays the same 2+ notes as in the row before while the
 		// row as a whole changes (the other hand moves): the hand just pumps, OHB_W of the jack
 		int hm[2] = { mask & 7, (mask >> 4) & 7 }, ohb[2] = { 0, 0 };
 		for (int s = 0; s < 2; s++)
 			ohb[s] = prevMask > 0 && mask != prevMask && __builtin_popcount(hm[s]) >= 2
 				&& hm[s] == (s ? (prevMask >> 4) & 7 : prevMask & 7);
-		int same = chord >= 2 && mask == prevMask;
-		int pmask = prevMask;
+		// a chord alternation: the row shares no key with the row before and the two together cover
+		// ALT_KEYS+ of the 7 keys (X..XXX. / .XX...X): the hands take turns like a big trill. In a
+		// stretch made mostly of it (recent share ALT_SHARE+) the row counts ALT_W in the densities
+		double wAlt = (prevMask > 0 && (mask & prevMask) == 0 && __builtin_popcount(mask | prevMask) >= P[ALT_KEYS]) ? under(dt, P[ALT_GAP]) : 0;
 
 		// --- what kind of row this is (each a strength 0..1) ---
 		double wSweep = under(dt, P[SWEEP_GAP]);
@@ -156,16 +159,15 @@ static void note_diff(int n, const double* t, const int* col, double* d, int* la
 		int sc = chord == 1 ? col[i] : -9;
 		int sdir = (sc >= 0 && stairCol >= 0 && abs(sc - stairCol) == 1) ? sc - stairCol : 0;
 		double wStair = (sdir != 0 && sdir == stairDir) ? under(dt, P[STAIR_GAP]) : 0;
-		// an alternation: a big chord and a small row in turn (5-chord, single, 5-chord, ...) in a
-		// chordstream: the hands take turns, so the row counts ALT_W in the densities
-		int big = chord > prevChord ? chord : prevChord;
-		double wAlt = (prevChord > 0 && abs(chord - prevChord) >= P[ALT_DIFF] && big >= 4) ? under(dt, P[ALT_GAP]) : 0;
 		stairCol = sc; stairDir = sdir;
 
 		// recent chordjack share and average chord size (memory CS_MEM s)
 		double ec = exp(-dt / P[CS_MEM]);
 		cjf = cjf * ec + wCj * (1 - ec);
 		cavg = cavg * ec + chord * (1 - ec);
+		// recent share of alternation rows: only a sustained alternation (most rows) counts ALT_W
+		altf = altf * ec + wAlt * (1 - ec);
+		double wAltS = wAlt * (1 - wCj) * (P[ALT_SHARE] > 0 ? over(altf, P[ALT_SHARE]) : 1.0);
 
 		// chordjack: a long run counts less, one mixed into other patterns more (up to
 		// CJ_MIXED_MAX notes, bigger blocks are palmed), a slow one is pumped with the wrist
@@ -186,8 +188,8 @@ static void note_diff(int n, const double* t, const int* col, double* d, int* la
 		double rf = apply(P[SWEEP_W], sSweep) * apply(delayW, sDelay) * apply(P[BURST_W], sBurst)
 			* apply(P[FAST_W], wFast) * apply(P[STEADY_W], wSteady) * apply(P[STAIR_W], wStair)
 			* (same ? P[SAME_DENS] : 1) * apply(P[CJ_DENS] * cjm, wCj) * csw * apply(P[MASH_W], wMash) * apply(P[CYC_W], wCyc)
-			* apply(P[ALT_W], wAlt * (1 - wCj));
-		double a = P[CHORD_EXP] - P[CS_EXPD] * (same ? 0 : (1 - wCj) * under(dt, P[CS_GAP]));
+			* apply(P[ALT_W], wAltS);
+		double a = P[CHORD_EXP];
 		double rw = pow(chord, a) * rf;
 		ds += rw; dl += rw;
 		if (hc[0] > 0) hs[0] += rf * pow(hc[0], a);
@@ -203,6 +205,8 @@ static void note_diff(int n, const double* t, const int* col, double* d, int* la
 			double jack = pow(jf / fmax(gap, jf), P[JACK_CURVE]) / jf;
 			// a roll / sweep row: the column comes back inside a rolling motion
 			jack *= apply(P[ROLL_JACK], wSweep);
+			// a one-hand block jack (see ohb above): speed, not control
+			if (c != 3 && ohb[c > 3]) jack *= apply(P[OHB_W], under(gap, P[OHB_GAP]));
 			// a minijack: the column's gap before was over MINI_RATIO times longer
 			double miniR = lastGap[c] / gap, wMini = over(miniR, P[MINI_RATIO]), wOh = 0;
 			jack *= apply(P[MINI_W], wMini);
@@ -214,7 +218,6 @@ static void note_diff(int n, const double* t, const int* col, double* d, int* la
 				wOh = under(gap, P[OH_GAP]);
 				jack *= apply(P[OH_ST_W] + (P[OH_CS_W] - P[OH_ST_W]) * inCs, wOh);
 			}
-			if (c != 3 && ohb[c > 3]) jack *= apply(P[OHB_W], under(gap, P[OHB_GAP]));
 			lastGap[c] = gap;
 			lastCol[c] = t[k];
 			double rest = base + P[HAND_W] * h / ts + P[CHORD_W] * (chord - 1);
@@ -222,7 +225,6 @@ static void note_diff(int n, const double* t, const int* col, double* d, int* la
 			if (jk > P[JACK_CAP] * rest) jk = P[JACK_CAP] * rest + P[JACK_OVER] * (jk - P[JACK_CAP] * rest);
 			d[k] = rest + jk;
 			rjn[k] = pmask > 0 && ((pmask >> c) & 1);
-			cjr[k] = wCj >= .5;
 			if (lab) {
 				// labels only, not the rating:
 				// chordjack: a chordjack row, or a column hit again in the very next row when either
@@ -261,8 +263,7 @@ static void note_diff(int n, const double* t, const int* col, double* d, int* la
 		i = j;
 	}
 	// luck: a note over LUCK_SPIKE x the chart's median note (LUCK_FLOW x for a note whose column
-	// was not in the row just before: a stream or trill note; LUCK_JACK x for a jack note outside a
-	// chordjack row: a minijack or lone jack) keeps LUCK_KEEP of the excess
+	// was not in the row just before: a stream or trill note) keeps LUCK_KEEP of the excess
 	if (n > 10) {
 		double* tmp = malloc(sizeof(double) * n);
 		memcpy(tmp, d, sizeof(double) * n);
@@ -270,7 +271,7 @@ static void note_diff(int n, const double* t, const int* col, double* d, int* la
 		double med = tmp[n / 2];
 		free(tmp);
 		for (int k = 0; k < n; k++) {
-			double cp = (P[LUCK_FLOW] > 0 && !rjn[k] ? P[LUCK_FLOW] : rjn[k] && !cjr[k] ? P[LUCK_JACK] : P[LUCK_SPIKE]) * med;
+			double cp = (P[LUCK_FLOW] > 0 && !rjn[k] ? P[LUCK_FLOW] : P[LUCK_SPIKE]) * med;
 			if (d[k] > cp) d[k] = cp + P[LUCK_KEEP] * (d[k] - cp);
 		}
 	}
@@ -280,7 +281,6 @@ static void note_diff(int n, const double* t, const int* col, double* d, int* la
 		for (int k = 0; k < n; k++) d[k] *= f;
 	}
 	free(rjn);
-	free(cjr);
 }
 
 // does the expected gauge clear with skill lnS. sum: the whole chart counted evenly (no cap)

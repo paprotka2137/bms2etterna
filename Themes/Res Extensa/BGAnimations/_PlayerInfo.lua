@@ -655,8 +655,10 @@ t[#t + 1] = Def.ActorFrame {
 		end,
 		MouseDownCommand = function(self, params)
 			if not self:IsVisible() then return end
-			if params.event == "DeviceButton_left mouse button" or params.event == "DeviceButton_right mouse button" then
-				toggleBMSAutoShift()
+			if params.event == "DeviceButton_left mouse button" then
+				cycleBMSAutoShift(1)
+			elseif params.event == "DeviceButton_right mouse button" then
+				cycleBMSAutoShift(-1)
 			end
 		end
 	},

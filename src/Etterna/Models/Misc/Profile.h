@@ -165,6 +165,11 @@ class Profile
 							 std::string& sModifiersOut) const -> bool;
 	void SetDefaultModifiers(const Game* pGameType,
 							 const std::string& sModifiers);
+	// res extensa: by key (a game's name, or "kb7-dp" etc. for a key mode)
+	auto GetDefaultModifiers(const std::string& sKey,
+							 std::string& sModifiersOut) const -> bool;
+	void SetDefaultModifiers(const std::string& sKey,
+							 const std::string& sModifiers);
 
 	void AddStepTotals(int iNumTapsAndHolds,
 					   int iNumJumps,

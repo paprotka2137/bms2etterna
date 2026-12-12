@@ -15,6 +15,8 @@ local bmsStepsTypes = {
 	StepsType_Kb7_Single = true,
 	StepsType_Kb7_Double14 = true,
 	StepsType_Kb7_Double10 = true,
+	-- r10: 9K
+	StepsType_Kb7_Nine = true,
 }
 function isBMSStepsType(stt)
 	return bmsStepsTypes[stt] == true
@@ -381,8 +383,57 @@ function toggleBMSAutoShift()
 	MESSAGEMAN:Broadcast("BMSOptionChanged", {kind = "AutoShift"})
 end
 
+-- minimum gauge: auto shift never drops below it (index into the Gauge
+-- values, 1 Easy = all the way down). Needs an engine with MinGaugeSetting.
+local bmsMinGaugeStops = 4 -- Easy, Groove, Hard, EX Hard
+function getBMSMinGauge()
+	local po = GAMESTATE:GetPlayerState():GetPlayerOptions("ModsLevel_Preferred")
+	if not po.MinGaugeSetting then
+		return 1
+	end
+	local cur = po:MinGaugeSetting()
+	for i, v in ipairs(bmsOptionValues.Gauge) do
+		if cur == "BMSGauge_" .. v then
+			return math.min(i, bmsMinGaugeStops)
+		end
+	end
+	return 1
+end
+
+local function setBMSMinGauge(i)
+	local ps = GAMESTATE:GetPlayerState()
+	for _, lvl in ipairs(modsLevels) do
+		local po = ps:GetPlayerOptions(lvl)
+		if po.MinGaugeSetting then
+			po:MinGaugeSetting("BMSGauge_" .. bmsOptionValues.Gauge[i])
+		end
+	end
+end
+
+-- the Auto Shift cell steps through Off, On, On (min GROOVE), On (min HARD),
+-- On (min EX HARD) and wraps around; delta 1 forward, -1 back
+function cycleBMSAutoShift(delta)
+	local stops = 1 + (GAMESTATE:GetPlayerState():GetPlayerOptions("ModsLevel_Preferred").MinGaugeSetting and bmsMinGaugeStops or 1)
+	local cur = getBMSAutoShift() and getBMSMinGauge() or 0
+	local nxt = (cur + (delta or 1)) % stops
+	local on = nxt > 0
+	local ps = GAMESTATE:GetPlayerState()
+	for _, lvl in ipairs(modsLevels) do
+		ps:GetPlayerOptions(lvl):BMSAutoShift(on)
+	end
+	if on then
+		setBMSMinGauge(nxt)
+	end
+	MESSAGEMAN:Broadcast("BMSOptionChanged", {kind = "AutoShift"})
+end
+
 function getBMSAutoShiftText()
-	return THEME:GetString("OptionNames", getBMSAutoShift() and "On" or "Off")
+	local text = THEME:GetString("OptionNames", getBMSAutoShift() and "On" or "Off")
+	local min = getBMSMinGauge()
+	if getBMSAutoShift() and min > 1 then
+		return string.format("%s (min %s)", text, getBMSOptionName("Gauge", min))
+	end
+	return text
 end
 
 -- LR2 judgment names on 7k

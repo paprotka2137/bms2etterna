@@ -2,6 +2,15 @@
 -- Pressing the key fills it and throws a short key beam toward the notes.
 -- Everything is quads, so it stays sharp at any resolution.
 local W, H = 64, 22
+-- DP scratch lanes are wider (metrics.ini ScratchWidth)
+if Var "Button" == "scratch" then
+	local ok, w = pcall(function()
+		return NOTESKIN:GetMetricF("NoteDisplay", "ScratchWidth")
+	end)
+	if ok and type(w) == "number" and w > 0 then
+		W = w
+	end
+end
 local BEAM = 150
 
 local function reverse()

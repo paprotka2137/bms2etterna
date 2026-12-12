@@ -85,6 +85,14 @@ BMSClearCalc::ToString(const BMSClearResult& r) -> std::string
 {
 	if (r.version == 0)
 		return "";
+	if (r.dp) {
+		char db[128];
+		if (r.rated)
+			snprintf(db, sizeof(db), "D%d;%.9g,%.9g,%.9g", r.version, r.skill[0], r.skill[1], r.skill[2]);
+		else
+			snprintf(db, sizeof(db), "D%d", r.version);
+		return db;
+	}
 	// the O2Jam level goes after a '|': "53|2;74.5"
 	char o2[64] = "";
 	if (r.o2Version != 0)
@@ -118,6 +126,20 @@ BMSClearCalc::FromString(const std::string& s) -> BMSClearResult
 	BMSClearResult r;
 	if (s.empty())
 		return r;
+	if (s[0] == 'D') {
+		r.dp = true;
+		int v = 0;
+		float a[3];
+		const auto got = sscanf(s.c_str() + 1, "%d;%f,%f,%f", &v, &a[0], &a[1], &a[2]);
+		if (got >= 1)
+			r.version = v;
+		if (got == 4) {
+			r.rated = true;
+			for (auto i = 0; i < 3; i++)
+				r.skill[i] = a[i];
+		}
+		return r;
+	}
 	const auto bar = s.find('|');
 	if (bar != std::string::npos) {
 		int ov = 0;

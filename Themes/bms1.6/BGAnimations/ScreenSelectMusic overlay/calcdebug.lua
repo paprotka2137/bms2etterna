@@ -204,10 +204,11 @@ t[#t + 1] = Text(m, 72, 26, 0, SW * 0.45, function()
 	end
 	local g = d.gauges
 	local pre = d.prefix or ""
-	local s = string.format("EASY %s%.1f    GROOVE %s%.1f    HARD %s%.1f", g[1].prefix or pre, g[1].star,
-		g[2].prefix or pre, g[2].star, g[3].prefix or pre, g[3].star)
+	-- ☆ under ★1, sr under sl0 (BMSLevelText, Scripts/BMSClearCalc.lua)
+	local s = "EASY " .. BMSLevelText(g[1].star, g[1].prefix or pre) .. "    GROOVE " .. BMSLevelText(g[2].star, g[2].prefix or pre)
+		.. "    HARD " .. BMSLevelText(g[3].star, g[3].prefix or pre)
 	if g[4] then
-		s = s .. string.format("    EX HARD %s%.1f", g[4].prefix or pre, math.max(g[4].star, g[3].star))
+		s = s .. "    EX HARD " .. BMSLevelText(math.max(g[4].star, g[3].star), g[4].prefix or pre)
 	end
 	return s
 end)

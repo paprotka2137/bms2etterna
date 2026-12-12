@@ -544,6 +544,8 @@ FillInHighScore(const PlayerStageStats& pss,
 		// a gauge auto shift clear is saved as a clear on the gauge that
 		// survived, the lamp is read from the modifiers
 		auto po = ps.m_PlayerOptions.GetStage();
+		// the auto shift floor is a song select setting, not part of a score
+		po.m_BMSMinGauge = BMSGauge_Easy;
 		if (pss.m_iBMSClearGauge >= 0 && pss.m_iBMSClearGauge < NUM_BMSGauge)
 			po.m_BMSGauge = static_cast<BMSGauge>(pss.m_iBMSClearGauge);
 		// a song of a dan course was played on the course gauge, not the

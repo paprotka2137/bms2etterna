@@ -151,6 +151,27 @@ Profile::GetDefaultModifiers(const Game* pGameType,
 	return true;
 }
 
+bool
+Profile::GetDefaultModifiers(const std::string& sKey,
+							 std::string& sModifiersOut) const
+{
+	const auto it = m_sDefaultModifiers.find(sKey);
+	if (it == m_sDefaultModifiers.end())
+		return false;
+	sModifiersOut = it->second;
+	return true;
+}
+
+void
+Profile::SetDefaultModifiers(const std::string& sKey,
+							 const std::string& sModifiers)
+{
+	if (sModifiers.empty())
+		m_sDefaultModifiers.erase(sKey);
+	else
+		m_sDefaultModifiers[sKey] = sModifiers;
+}
+
 void
 Profile::SetDefaultModifiers(const Game* pGameType,
 							 const std::string& sModifiers)

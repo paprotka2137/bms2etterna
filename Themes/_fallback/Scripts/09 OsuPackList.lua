@@ -7,6 +7,34 @@
 
 OsuPackList = {}
 
+-- the filter row on the osu! tab: each filter cycles through its choices
+-- (click: next, right click: back). The values go to the ranking site's
+-- /api/osu/search, which hands them to osu!'s search.
+OsuPackList.Filters = {
+	{ id = "keys", label = "Keys", choices = {
+		{ 7, "7K" }, { 4, "4K" }, { 5, "5K" }, { 6, "6K" }, { 8, "8K" }, { 9, "9K" }, { 10, "10K" }, { 0, "All" } } },
+	{ id = "status", label = "Status", choices = {
+		{ "leaderboard", "Ranked+Loved" }, { "rankedonly", "Ranked" }, { "loved", "Loved" }, { "qualified", "Qualified" },
+		{ "pending", "Pending" }, { "graveyard", "Graveyard" }, { "any", "All" } } },
+	{ id = "stars", label = "Stars", choices = {
+		{ false, "All" }, { { 0, 3 }, "0-3" }, { { 3, 4.5 }, "3-4.5" }, { { 4.5, 6 }, "4.5-6" }, { { 6, 7.5 }, "6-7.5" }, { { 7.5, 20 }, "7.5+" } } },
+	{ id = "bpm", label = "BPM", choices = {
+		{ false, "All" }, { { 1, 150 }, "<150" }, { { 150, 200 }, "150-200" }, { { 200, 1000 }, "200+" } } },
+	{ id = "length", label = "Length", choices = {
+		{ false, "All" }, { { 1, 120 }, "<2 min" }, { { 120, 240 }, "2-4 min" }, { { 240, 36000 }, "4 min+" } } },
+	{ id = "sort", label = "Sort", choices = {
+		{ "relevance", "Relevance" }, { "plays", "Most played" }, { "newest", "Newest" }, { "favourites", "Favourites" },
+		{ "stars_asc", "Easiest" }, { "stars_desc", "Hardest" }, { "title", "Title" } } },
+}
+-- the chosen choice of each filter, kept while the game runs
+OsuFilterState = OsuFilterState or { keys = 1, status = 1, stars = 1, bpm = 1, length = 1, sort = 1 }
+
+local function filterValue(id)
+	for _, f in ipairs(OsuPackList.Filters) do
+		if f.id == id then return f.choices[OsuFilterState[id] or 1][1] end
+	end
+end
+
 local function splitOn(s, sep)
 	local out = {}
 	local from = 1
@@ -41,8 +69,7 @@ function OsuPackList:new()
 		cursor = "",
 		more = false,
 		mirrors = {},
-		keys = 7,
-		rankedOnly = true,
+		keys = filterValue("keys"),
 		sortColumn = "relevance",
 		sortIsAscending = true,
 		loading = false,
@@ -63,10 +90,18 @@ function OsuPackList:Request()
 	local serial = self.serial
 	local params = {
 		q = self.query,
-		status = self.rankedOnly and "ranked" or "any",
+		status = filterValue("status"),
 		keys = tostring(self.keys),
+		sort = filterValue("sort"),
 		cursor = self.cursor,
 	}
+	for _, r in ipairs({ { "stars", "minstars", "maxstars" }, { "bpm", "minbpm", "maxbpm" }, { "length", "minlength", "maxlength" } }) do
+		local v = filterValue(r[1])
+		if v then
+			params[r[2]] = tostring(v[1])
+			params[r[3]] = tostring(v[2])
+		end
+	end
 	DLMAN:BMSRequest("GET", "/api/osu/search", params, function(status, body)
 		if serial ~= self.serial then return end -- an older search
 		self.loading = false
@@ -147,9 +182,23 @@ function OsuPackList:FilterAndSearch(name, tags, tagsMatchAny, perPage)
 	return self
 end
 
--- ranked/loved/qualified only, or every status (pending, graveyard too)
-function OsuPackList:ToggleRankedOnly()
-	self.rankedOnly = not self.rankedOnly
+-- "Keys: 7K" for filter i
+function OsuPackList:GetFilterText(i)
+	local f = OsuPackList.Filters[i]
+	return f.label .. ": " .. f.choices[OsuFilterState[f.id] or 1][2]
+end
+
+-- is filter i away from its first (default) choice
+function OsuPackList:IsFilterSet(i)
+	return (OsuFilterState[OsuPackList.Filters[i].id] or 1) ~= 1
+end
+
+-- filter i to its next (dir 1) or previous (dir -1) choice, then search again
+function OsuPackList:CycleFilter(i, dir)
+	local f = OsuPackList.Filters[i]
+	local n = #f.choices
+	OsuFilterState[f.id] = ((OsuFilterState[f.id] or 1) - 1 + (dir or 1)) % n + 1
+	self.keys = filterValue("keys")
 	local q = self.query
 	self.query = nil
 	self:FilterAndSearch(q, {}, true, self.perPage)

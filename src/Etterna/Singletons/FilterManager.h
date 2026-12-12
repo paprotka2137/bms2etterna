@@ -45,6 +45,12 @@ class FilterManager
 
 	auto AnyActiveFilter() -> bool;
 
+	// res extensa: the key mode shown in the song select (7K, 9K, 10K, DP);
+	// StepsType_Invalid shows every mode of the game. Only a StepsType of the
+	// current game filters.
+	StepsType KeyModeFilter = StepsType_Invalid;
+	[[nodiscard]] auto KeyModeAllows(StepsType st) const -> bool;
+
 	void savepos(std::string name, int x, int y);
 	auto loadpos(std::string name) -> std::pair<int, int>;
 

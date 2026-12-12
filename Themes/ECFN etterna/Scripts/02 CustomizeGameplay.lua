@@ -37,6 +37,8 @@ local function loadValuesTable()
 	MovableValues.NotefieldWidth = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).GameplaySizes[keymode].NotefieldWidth
 	MovableValues.NotefieldHeight = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).GameplaySizes[keymode].NotefieldHeight
 	MovableValues.NotefieldSpacing = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).GameplaySizes[keymode].NotefieldSpacing
+	-- DP / 10K: gap between the 1P and 2P halves, pixels (see NotefieldLayout)
+	MovableValues.NotefieldGap = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).GameplaySizes[keymode].NotefieldGap or 0
 	MovableValues.JudgeCounterX = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).GameplayXYCoordinates[keymode].JudgeCounterX
 	MovableValues.JudgeCounterY = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).GameplayXYCoordinates[keymode].JudgeCounterY
 	MovableValues.ReplayButtonsX = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).GameplayXYCoordinates[keymode].ReplayButtonsX
@@ -114,11 +116,13 @@ local propsFunctions = {
 	Rotation = Actor.rotationz,
 }
 
+-- the DeviceButton_* names are only ids now (other files use them), the
+-- keys themselves don't pick elements any more: see the panel below
 Movable = {
 	message = {},
 	current = "None",
 	pressed = false,
-	-- 7k: O2Jam pills (only in O2Jam play): position on g, size on \
+	-- 7k: O2Jam pills (only in O2Jam play)
 	DeviceButton_g = {
 		name = "O2JamPills",
 		textHeader = "O2Jam Pills Position:",
@@ -920,6 +924,19 @@ Movable = {
 			inc = -1
 		},
 	},
+	-- DP / 10K: gap between the 1P and the 2P half (only an id, no key);
+	-- NotefieldApplyLayout moves the columns and turns it on
+	DeviceButton_NotefieldGap = {
+		name = "Notefield",
+		textHeader = "Notefield Gap:",
+		properties = {"Gap"},
+		elementTree = "GameplaySizes",
+		noBorder = true,
+		DeviceButton_up = {property = "Gap", inc = 4, fineInc = 1, min = 0},
+		DeviceButton_down = {property = "Gap", inc = -4, fineInc = 1, min = 0},
+		DeviceButton_left = {property = "Gap", inc = -4, fineInc = 1, min = 0},
+		DeviceButton_right = {property = "Gap", inc = 4, fineInc = 1, min = 0}
+	},
 	DeviceButton_m = {
 		name = "DisplayMean",
 		textHeader = "Current Mean Position:",
@@ -1129,302 +1146,631 @@ Movable = {
 	}
 }
 
-local function updatetext(button)
-	local text = {Movable[button].textHeader}
-	for _, prop in ipairs(Movable[button].properties) do
-		local fullProp = Movable[button].name .. prop
-		text[#text + 1] = prop .. ": " .. MovableValues[fullProp]
-	end
-	Movable.message:settext(table.concat(text, "\n"))
-	Movable.message:visible(Movable.pressed)
-end
+-- Notefield layout (res extensa). The engine puts the columns 64 px apart
+-- and the Spacing moves them further apart; on top of that:
+--  * DP / 10K get a gap between the 1P and the 2P half (Customize Gameplay,
+--    Notefield > Gap, saved as GameplaySizes NotefieldGap, pixels)
+--  * a scratch column takes the noteskin's scratch width (noteskin metric
+--    NoteDisplay::ScratchWidth, 64 in common), the columns past it move out
+-- The board, lane cover, lane highlight and the things placed next to the
+-- notefield take their sizes from NotefieldLayout().
+local nfLayoutColumns = nil	-- the notefield's column actors
+local nfLayoutApplied = {}	-- how far each column was moved so far
 
--- Easier customizing (res extensa): Space / Shift+Space picks the next element
--- without remembering its key, the mouse wheel over an element (or on the
--- picked one) resizes it (Shift+wheel: the left/right size, e.g. width), and
--- dragging keeps the grab point under the mouse. It goes through the same
--- keys as before, so saved positions and sizes stay as they are.
-
--- the position key of every element shown now, in key order
-local function movableElementKeys()
-	local keys = {}
-	for k, v in pairs(Movable) do
-		if type(v) == "table" and v.name and v.properties and (v.properties[1] == "X" or v.properties[1] == "AddX") and v.condition then
-			keys[#keys + 1] = k
-		end
-	end
-	table.sort(keys, function(a, b)
-		return Movable[a].name < Movable[b].name
+local function noteskinScratchWidth()
+	local ok, w = pcall(function()
+		local skin = GAMESTATE:GetPlayerState():GetCurrentPlayerOptions():NoteSkin()
+		return NOTESKIN:GetMetricFForNoteSkin("NoteDisplay", "ScratchWidth", skin)
 	end)
-	return keys
+	if ok and type(w) == "number" and w > 0 then
+		return w
+	end
+	return 64
 end
 
--- the size key of an element (Zoom first, then Width / Height)
-local function sizeKeyOf(name)
-	local best
-	for k, v in pairs(Movable) do
-		if type(v) == "table" and v.name == name and v.properties and v.condition then
-			for _, p in ipairs(v.properties) do
-				if p == "Zoom" then
-					return k
-				elseif (p == "Width" or p == "Height") and best == nil then
-					best = k
+-- {cols, gap, shift[i], x[i], width[i], left, right, center, total, halves}
+-- in notefield pixels (before the notefield's own zoom), x relative to its
+-- middle; halves = {{left, right}, {left, right}} on double styles
+function NotefieldLayout()
+	local style = GAMESTATE:GetCurrentStyle()
+	local cols = style:ColumnsPerPlayer()
+	local mv = MovableValues or {}
+	local w = mv.NotefieldWidth or 1
+	local sp = mv.NotefieldSpacing or 0
+	local double = isBMSDoubleStyle ~= nil and isBMSDoubleStyle(style)
+	local gap = double and math.max(0, mv.NotefieldGap or 0) or 0
+	local sw = noteskinScratchWidth()
+	local hCols = math.floor(cols / 2)
+	local L = {cols = cols, gap = gap, double = double, scratchWidth = sw, shift = {}, x = {}, width = {}}
+	local info = {}
+	for i = 1, cols do
+		info[i] = style:GetColumnInfo(PLAYER_1, i) or {}
+		L.shift[i] = 0
+		L.width[i] = 64 * w
+	end
+	for i = 1, cols do
+		if info[i].Name == "scratch" and sw ~= 64 then
+			local d = (sw - 64) * w
+			L.width[i] = sw * w
+			if i <= hCols then
+				for j = 1, i - 1 do
+					L.shift[j] = L.shift[j] - d
 				end
+				L.shift[i] = L.shift[i] - d / 2
+			else
+				for j = i + 1, cols do
+					L.shift[j] = L.shift[j] + d
+				end
+				L.shift[i] = L.shift[i] + d / 2
 			end
 		end
 	end
-	return best
+	if gap ~= 0 then
+		for i = 1, cols do
+			L.shift[i] = L.shift[i] + (i <= hCols and -gap / 2 or gap / 2)
+		end
+	end
+	for i = 1, cols do
+		local xo = info[i].XOffset or (i - (cols + 1) / 2) * 64
+		L.x[i] = xo * w + (i - hCols - 1) * sp + L.shift[i]
+	end
+	L.left = L.x[1] - L.width[1] / 2
+	L.right = L.x[cols] + L.width[cols] / 2
+	L.center = (L.left + L.right) / 2
+	L.total = L.right - L.left
+	if double then
+		L.halves = {
+			{left = L.left, right = L.x[hCols] + L.width[hCols] / 2},
+			{left = L.x[hCols + 1] - L.width[hCols + 1] / 2, right = L.right}
+		}
+	end
+	return L
+end
+
+-- move the column actors to the layout; with columns (gameplay start) it
+-- remembers them, without (a Width / Gap change) it moves them again
+function NotefieldApplyLayout(columns)
+	if columns ~= nil then
+		nfLayoutColumns = columns
+		nfLayoutApplied = {}
+		local gapEntry = Movable.DeviceButton_NotefieldGap
+		if gapEntry then
+			local style = GAMESTATE:GetCurrentStyle()
+			gapEntry.condition = isBMSDoubleStyle ~= nil and isBMSDoubleStyle(style) or false
+		end
+	end
+	if nfLayoutColumns == nil then
+		return
+	end
+	local L = NotefieldLayout()
+	for i, col in ipairs(nfLayoutColumns) do
+		local s = L.shift[i] or 0
+		local d = s - (nfLayoutApplied[i] or 0)
+		if d ~= 0 then
+			col:addx(d)
+		end
+		nfLayoutApplied[i] = s
+	end
+end
+
+-- Customize Gameplay (res extensa): elements are picked from the panel
+-- (BGAnimations/ScreenGameplay overlay/messagebox.lua), with Tab or by
+-- clicking them, instead of one key per element. The Movable entries above
+-- keep their old DeviceButton_* names only as ids (other files fill in their
+-- .element/.condition/.Border), and the values go to the same
+-- GameplayXYCoordinates / GameplaySizes fields as before, so saved positions
+-- and sizes stay as they are.
+
+-- the panel's groups and the elements in them, in display order; an element
+-- that is in no group goes into the last one
+MovableGroups = {
+	{id = "GroupJudgment", names = {"Judge", "Combo", "ErrorBar", "JudgeCounter"}},
+	{id = "GroupLife", names = {"LifeP1", "FullProgressBar", "MiniProgressBar", "BMSProgress", "BMSSongInfo"}},
+	{id = "GroupStats", names = {"DisplayPercent", "DisplayMean", "TargetTracker", "NPSDisplay", "NPSGraph", "BPMText", "MusicRate", "Leaderboard"}},
+	{id = "Group7k", names = {"LaneOrder", "Pacemaker", "O2JamPills"}},
+	{id = "GroupNotefield", names = {"Notefield"}},
+	{id = "GroupOther", names = {"PracticeCDGraph", "ReplayButtons"}},
+}
+
+Movable.selName = nil	-- the picked element (its name), nil = none
+Movable.selMode = 1	-- which of its modes (position, size...) the arrows change
+Movable.panelHidden = false
+
+local function isEntry(v)
+	return type(v) == "table" and v.name ~= nil and v.properties ~= nil
+end
+
+local positionProps = {X = true, Y = true, AddX = true, AddY = true}
+local sizeProps = {Zoom = true, Width = true, Height = true}
+
+-- 1 position, 2 size, 3 spacing, 4 rotation
+local function entryKind(v)
+	local p = v.properties[1]
+	if positionProps[p] then
+		return 1, "Position"
+	elseif sizeProps[p] then
+		return 2, "Size"
+	elseif p == "Spacing" then
+		return 3, "Spacing"
+	elseif p == "Rotation" then
+		return 4, "Rotation"
+	end
+	return 5, p
+end
+
+local function panelRefresh(full)
+	MESSAGEMAN:Broadcast("MovablePanelUpdate", {full = full})
+end
+
+-- the modes of an element shown now: {{key, kind, label}, ...} by kind
+function MovableModes(name)
+	local modes = {}
+	for k, v in pairs(Movable) do
+		if isEntry(v) and v.name == name and v.condition then
+			local kind, label = entryKind(v)
+			modes[#modes + 1] = {key = k, kind = kind, label = label}
+		end
+	end
+	table.sort(modes, function(a, b)
+		if a.kind ~= b.kind then
+			return a.kind < b.kind
+		end
+		return a.key < b.key
+	end)
+	return modes
+end
+
+-- the groups with the elements shown now: {{id = , names = {...}}, ...}
+function MovableShownGroups()
+	local shown = {}
+	for _, v in pairs(Movable) do
+		if isEntry(v) and v.condition then
+			shown[v.name] = true
+		end
+	end
+	local listed = {}
+	local groups = {}
+	for _, g in ipairs(MovableGroups) do
+		local names = {}
+		for _, n in ipairs(g.names) do
+			listed[n] = true
+			if shown[n] then
+				names[#names + 1] = n
+			end
+		end
+		groups[#groups + 1] = {id = g.id, names = names}
+	end
+	local extra = {}
+	for n in pairs(shown) do
+		if not listed[n] then
+			extra[#extra + 1] = n
+		end
+	end
+	table.sort(extra)
+	for _, n in ipairs(extra) do
+		table.insert(groups[#groups].names, n)
+	end
+	local out = {}
+	for _, g in ipairs(groups) do
+		if #g.names > 0 then
+			out[#out + 1] = g
+		end
+	end
+	return out
+end
+
+-- every shown element in panel order
+local function shownNames()
+	local names = {}
+	for _, g in ipairs(MovableShownGroups()) do
+		for _, n in ipairs(g.names) do
+			names[#names + 1] = n
+		end
+	end
+	return names
+end
+
+-- pick an element (nil drops the pick) and one of its modes
+function MovableSelect(name, modeIndex)
+	local modes = name and MovableModes(name) or {}
+	if #modes == 0 then
+		Movable.selName = nil
+		Movable.selMode = 1
+		Movable.current = "None"
+		Movable.pressed = false
+	else
+		modeIndex = modeIndex or 1
+		if modeIndex < 1 then
+			modeIndex = #modes
+		elseif modeIndex > #modes then
+			modeIndex = 1
+		end
+		Movable.selName = name
+		Movable.selMode = modeIndex
+		Movable.current = modes[modeIndex].key
+		Movable.pressed = true
+	end
+	panelRefresh(true)
+end
+
+-- the mode index of the first mode of that kind, or nil
+local function modeOfKind(name, kind)
+	for i, m in ipairs(MovableModes(name)) do
+		if m.kind == kind then
+			return i
+		end
+	end
+	return nil
 end
 
 local function shiftHeld()
 	return INPUTFILTER:IsBeingPressed("left shift") or INPUTFILTER:IsBeingPressed("right shift")
 end
 
-local function selectMovable(key)
-	Movable.current = key
-	Movable.pressed = true
-	updatetext(key)
+local function ctrlHeld()
+	return INPUTFILTER:IsBeingPressed("left ctrl") or INPUTFILTER:IsBeingPressed("right ctrl")
 end
 
--- Space: next element, Shift+Space: previous one
-local function cycleMovable()
-	local keys = movableElementKeys()
-	if #keys == 0 then
+-- the arrow entries of an element entry (the property each arrow changes),
+-- one per property: left/right first, then up/down
+local function propertyKeys(entry)
+	local out = {}
+	for _, dir in ipairs({"DeviceButton_left", "DeviceButton_up"}) do
+		if entry[dir] then
+			out[#out + 1] = entry[dir]
+		end
+	end
+	return out
+end
+
+local function round4(x)
+	return math.floor(x * 10000 + 0.5) / 10000
+end
+
+-- undo: a stack of groups of {key, curKey, prop, old}; changes to the same
+-- value close together (a held arrow, wheel ticks) share one step
+local undoStack = {}
+local lastUndo = {}
+
+local function pushUndo(items, mergeId)
+	local now = GetTimeSinceStart()
+	if mergeId and lastUndo.id == mergeId and now - lastUndo.time < 1 and #undoStack > 0 then
+		lastUndo.time = now
 		return
 	end
-	local curName = Movable[Movable.current] and Movable[Movable.current].name
+	undoStack[#undoStack + 1] = items
+	if #undoStack > 200 then
+		table.remove(undoStack, 1)
+	end
+	lastUndo = {id = mergeId, time = now}
+end
+
+-- set one property of an element to newVal, move/resize its actors and save it
+local function applyProperty(key, curKey, newVal)
+	local current = Movable[key]
+	local keyProperty = curKey.property
+	local prop = current.name .. string.gsub(keyProperty, "Add", "")
+	local oldVal = MovableValues[prop]
+	if oldVal == nil or newVal == nil or newVal == oldVal then
+		return
+	end
+	local diff = newVal - oldVal
+	MovableValues[prop] = newVal
+	if curKey.arbitraryFunction then
+		if curKey.arbitraryInc then
+			curKey.arbitraryFunction(diff)
+		else
+			curKey.arbitraryFunction(newVal)
+		end
+	elseif current.children then
+		for _, attribute in ipairs(current.children) do
+			if current.element[attribute] then
+				propsFunctions[keyProperty](current.element[attribute], newVal)
+			end
+		end
+	elseif current.elementList then
+		for _, elem in ipairs(current.element) do
+			propsFunctions[keyProperty](elem, newVal)
+		end
+	elseif keyProperty == "AddX" then
+		current.element:addx(diff)
+	elseif keyProperty == "AddY" then
+		-- the notefield's saved Y counts up unless reverse
+		current.element:addy(diff * ((curKey.notefieldY and not usingReverse) and -1 or 1))
+	elseif current.element and current.element.GetName then
+		propsFunctions[keyProperty](current.element, newVal)
+	end
+
+	if not current.noBorder and current.Border and sizeProps[keyProperty] then
+		current.Border:playcommand("Change" .. keyProperty, {val = newVal})
+	end
+
+	playerConfig:get_data(pn_to_profile_slot(PLAYER_1))[current.elementTree][keymode][prop] = newVal
+	playerConfig:set_dirty(pn_to_profile_slot(PLAYER_1))
+	-- saved when the screen is left (messagebox.lua), not on every change
+	-- the scratch's extra width follows the notefield width, the gap moves the halves
+	if current.name == "Notefield" and (keyProperty == "Width" or keyProperty == "Gap") then
+		NotefieldApplyLayout()
+	end
+	MESSAGEMAN:Broadcast("MovableChanged", {name = current.name, prop = string.gsub(keyProperty, "Add", "")})
+end
+
+-- 7k: an element whose default is "next to the notefield" (-1) goes back
+-- there instead of to the screen's corner
+local function autoPlaceIfNeeded(key)
+	local current = Movable[key]
+	if current.autoPlace and current.properties[1] == "X" then
+		local x = MovableValues[current.name .. "X"]
+		local y = MovableValues[current.name .. "Y"]
+		if (x and x < 0) or (y and y < 0) then
+			current.autoPlace(current.element)
+		end
+	end
+end
+
+local function valueOf(key, curKey)
+	return MovableValues[Movable[key].name .. string.gsub(curKey.property, "Add", "")]
+end
+
+-- one arrow press on the picked mode (dir = DeviceButton_up/down/left/right)
+local function stepMode(key, dir, fine, repeated)
+	local current = Movable[key]
+	local curKey = current and current[dir]
+	if curKey == nil or not current.condition or current.external ~= nil then
+		return
+	end
+	local old = valueOf(key, curKey)
+	if old == nil then
+		return
+	end
+	local inc = curKey.inc
+	if fine then
+		if curKey.fineInc then
+			inc = inc > 0 and curKey.fineInc or -curKey.fineInc
+		elseif positionProps[curKey.property] then
+			inc = inc > 0 and 1 or -1
+		else
+			inc = inc / 5
+		end
+	end
+	local newVal = old + inc * ((curKey.notefieldY and not usingReverse) and -1 or 1)
+	if not positionProps[curKey.property] then
+		newVal = round4(newVal)
+	end
+	if curKey.min and newVal < curKey.min then
+		newVal = curKey.min
+	end
+	if newVal == old then
+		return
+	end
+	pushUndo({{key = key, curKey = curKey, old = old}}, key .. curKey.property)
+	applyProperty(key, curKey, newVal)
+	panelRefresh(false)
+end
+
+-- Backspace: the picked mode back to default; Shift+Backspace: the whole element
+local function resetEntry(key, items)
+	local current = Movable[key]
+	if current == nil or not current.condition or current.external ~= nil then
+		return
+	end
+	for _, curKey in ipairs(propertyKeys(current)) do
+		local prop = current.name .. string.gsub(curKey.property, "Add", "")
+		local def
+		if positionProps[curKey.property] then
+			def = getDefaultGameplayCoordinate(prop)
+		else
+			def = getDefaultGameplaySize(prop)
+		end
+		local old = MovableValues[prop]
+		if def ~= nil and old ~= nil and def ~= old then
+			items[#items + 1] = {key = key, curKey = curKey, old = old}
+			applyProperty(key, curKey, def)
+		end
+	end
+	autoPlaceIfNeeded(key)
+end
+
+local function resetPicked(whole)
+	if Movable.selName == nil then
+		return
+	end
+	local items = {}
+	if whole then
+		for _, m in ipairs(MovableModes(Movable.selName)) do
+			resetEntry(m.key, items)
+		end
+	else
+		resetEntry(Movable.current, items)
+	end
+	if #items > 0 then
+		pushUndo(items)
+	end
+	panelRefresh(false)
+end
+
+-- Ctrl+Z
+local function undo()
+	local items = table.remove(undoStack)
+	lastUndo = {}
+	if items == nil then
+		return
+	end
+	for i = #items, 1, -1 do
+		local it = items[i]
+		applyProperty(it.key, it.curKey, it.old)
+		autoPlaceIfNeeded(it.key)
+	end
+	local name = Movable[items[1].key].name
+	if Movable.selName ~= name then
+		MovableSelect(name)
+	else
+		panelRefresh(false)
+	end
+end
+
+-- Tab / Space: next element, with Shift the previous one
+local function cycleElement(back)
+	local names = shownNames()
+	if #names == 0 then
+		return
+	end
 	local idx = 0
-	for i, k in ipairs(keys) do
-		if Movable[k].name == curName then
+	for i, n in ipairs(names) do
+		if n == Movable.selName then
 			idx = i
 		end
 	end
-	idx = idx + (shiftHeld() and -1 or 1)
-	if idx < 1 then
-		idx = #keys
-	elseif idx > #keys then
+	if idx == 0 and back then
 		idx = 1
 	end
-	selectMovable(keys[idx])
+	idx = idx + (back and -1 or 1)
+	if idx < 1 then
+		idx = #names
+	elseif idx > #names then
+		idx = 1
+	end
+	MovableSelect(names[idx])
 end
 
--- wheel: grow / shrink the element under the mouse, or the picked one
-local function wheelResize(up)
-	local name = Movable.hovered
-	if name == nil and Movable.pressed and Movable[Movable.current] then
-		name = Movable[Movable.current].name
-	end
+-- wheel / Ctrl+arrows: the size of the element under the mouse or the picked one
+local function resizeElement(name, dir, fine, repeated)
 	if name == nil then
 		return
 	end
-	local key = sizeKeyOf(name)
-	if key == nil then
+	local idx = modeOfKind(name, 2)
+	if idx == nil then
 		return
 	end
-	selectMovable(key)
-	local dir
-	if shiftHeld() then
-		dir = up and "DeviceButton_right" or "DeviceButton_left"
-	else
-		dir = up and "DeviceButton_up" or "DeviceButton_down"
+	if Movable.selName ~= name or Movable.selMode ~= idx then
+		MovableSelect(name, idx)
 	end
-	if Movable[key][dir] then
-		MovableInput({DeviceInput = {button = dir}, type = "InputEventType_FirstPress"})
-	end
+	stepMode(Movable.current, dir, fine, repeated)
 end
 
+-- the panel (messagebox.lua) handles clicks on itself with this
+Movable.panelClick = nil
+Movable.panelOver = nil
+
+local arrows = {
+	DeviceButton_up = true,
+	DeviceButton_down = true,
+	DeviceButton_left = true,
+	DeviceButton_right = true,
+}
+
 function MovableInput(event)
-	if SCREENMAN:GetTopScreen():GetName() == "ScreenGameplaySyncMachine" then return end
-	if getAutoplay() ~= 0 then
-		-- this will eat any other mouse input than a right click (toggle)
-		-- so we don't have to worry about anything weird happening with the ersatz inputs -mina
-		if event.DeviceInput.is_mouse then	
-			if event.type ~= "InputEventType_Release" then
-				if event.DeviceInput.button == "DeviceButton_mousewheel up" then
-					wheelResize(true)
-				elseif event.DeviceInput.button == "DeviceButton_mousewheel down" then
-					wheelResize(false)
+	if SCREENMAN:GetTopScreen():GetName() == "ScreenGameplaySyncMachine" then
+		return false
+	end
+	if getAutoplay() == 0 then
+		return false
+	end
+	local button = event.DeviceInput.button
+	local press = event.type ~= "InputEventType_Release"
+	local first = event.type == "InputEventType_FirstPress"
+
+	if event.DeviceInput.is_mouse then
+		if button == "DeviceButton_left mouse button" then
+			if first then
+				if Movable.panelClick and Movable.panelClick() then
+					return false
 				end
-			end
-			if event.DeviceInput.button == "DeviceButton_right mouse button" then
-				Movable.current = "None"
-				Movable.pressed = false
-				Movable.message:visible(Movable.pressed)
-			end
-			return 
-		end
-
-		local button = event.DeviceInput.button	
-		if button == "DeviceButton_space" and not event.hellothisismouse then
-			if event.type == "InputEventType_FirstPress" then
-				cycleMovable()
-			end
-			return false
-		end
-		event.hellothisismouse = event.hellothisismouse and true or false -- so that's why bools kept getting set to nil -mina
-		local notReleased = not (event.type == "InputEventType_Release")
-		-- changed to toggle rather than hold down -mina
-		if (Movable[button] and Movable[button].condition and notReleased) or event.hellothisismouse then
-			Movable.pressed = not Movable.pressed or event.hellothisismouse	-- this stuff is getting pretty hacky now -mina
-			if Movable.current ~= event.DeviceInput.button and not event.hellothisismouse then
-				Movable.pressed = true	-- allow toggling using the kb to directly move to a different key rather than forcing an untoggle first -mina
-			end
-			Movable.current = button
-			if not Movable.pressed then 
-				Movable.current = "None"
-			end
-			updatetext(button)	-- this will only update the text when the toggles occur
-		end
-		
-		local current = Movable[Movable.current]
-
-		-- left/right move along the x axis and up/down along the y; set them directly here -mina
-		if event.hellothisismouse then
-			if event.axis == "x" then
-				button = "DeviceButton_left"
-			else
-				button = "DeviceButton_up"
-			end
-			Movable.pressed = true	-- we need to do this or the mouse input facsimile will toggle on when moving x, and off when moving y
-		end
-
-		if button == "DeviceButton_backspace" then
-			event.defaultreset = true
-		else
-			event.defaultreset = false
-		end
-
-		-- reset to default
-		if event.defaultreset then
-			Movable.pressed = true
-			if current ~= nil and current.condition and notReleased and current.external == nil then
-				local sizevals = {
-					Height = true,
-					Width = true,
-					Zoom = true,
-					Spacing = true,
-				}
-				local posvals = {
-					X = true,
-					Y = true,
-				}
-				local keys = {
-					"DeviceButton_left", -- right redundant
-					"DeviceButton_up", -- down redundant
-				}
-				-- run update functions for "all keys"
-				for _, b in ipairs(keys) do
-					local curKey = current[b]
-					if curKey ~= nil then
-						local keyProperty = curKey.property
-						local prop = current.name .. string.gsub(keyProperty, "Add", "")
-						local newVal = 0
-						if posvals[keyProperty] then
-							newVal = getDefaultGameplayCoordinate(prop)
-						elseif sizevals[keyProperty] then
-							newVal = getDefaultGameplaySize(prop)
+				local name = Movable.hovered
+				if name then
+					local idx = modeOfKind(name, 1)
+					if Movable.selName ~= name then
+						MovableSelect(name, idx)
+					end
+					-- start dragging, keeping the grab point under the mouse
+					local px = MovableValues[name .. "X"]
+					local py = MovableValues[name .. "Y"]
+					local key = idx and MovableModes(name)[idx].key
+					if key and px and py then
+						local mx, my = INPUTFILTER:GetMouseX(), INPUTFILTER:GetMouseY()
+						Movable.dragKey = key
+						Movable.dragOffset = {mx - px, my - py}
+						local items = {}
+						for _, curKey in ipairs(propertyKeys(Movable[key])) do
+							items[#items + 1] = {key = key, curKey = curKey, old = valueOf(key, curKey)}
 						end
-						local diff = newVal - MovableValues[prop]
-						MovableValues[prop] = newVal
-						if curKey.arbitraryFunction then
-							if curKey.arbitraryInc then
-								-- this definitely breaks for something probably maybe
-								-- this is just for visuals anyways
-								-- pressing the default button and restarting gameplay fixes it
-								curKey.arbitraryFunction(diff)
-							else
-								curKey.arbitraryFunction(newVal)
-							end
-						elseif current.children then
-							for _, attribute in ipairs(current.children) do
-								propsFunctions[keyProperty](current.element[attribute], newVal)
-							end
-						elseif current.elementList then
-							for _, elem in ipairs(current.element) do
-								propsFunctions[keyProperty](elem, newVal)
-							end
-						elseif keyProperty == "AddX" or keyProperty == "AddY" then
-							if keyProperty == "AddY" then
-								diff = -diff -- sigh
-							end
-							propsFunctions[keyProperty](current.element, diff)
-						else
-							propsFunctions[keyProperty](current.element, newVal)
-						end
-			
-						if not current.noBorder then
-							local border = Movable[Movable.current]["Border"]
-							if keyProperty == "Height" or keyProperty == "Width" or keyProperty == "Zoom" then
-								border:playcommand("Change" .. keyProperty, {val = newVal} )
-							end
-						end
-						updatetext(Movable.current)
-						playerConfig:get_data(pn_to_profile_slot(PLAYER_1))[current.elementTree][keymode][prop] = MovableValues[prop]
-						playerConfig:set_dirty(pn_to_profile_slot(PLAYER_1))
-						-- 7k: an element whose default is "next to the notefield" (-1)
-						-- goes back there now instead of to the screen's corner
-						if current.autoPlace and posvals[keyProperty] and newVal < 0 then
-							current.autoPlace(current.element)
-						end
+						pushUndo(items)
 					end
 				end
+			elseif not press then
+				Movable.dragKey = nil
+			end
+		elseif button == "DeviceButton_right mouse button" and first then
+			Movable.dragKey = nil
+			MovableSelect(nil)
+		elseif press and (button == "DeviceButton_mousewheel up" or button == "DeviceButton_mousewheel down") then
+			if Movable.panelOver and Movable.panelOver() then
 				return false
 			end
+			local up = button == "DeviceButton_mousewheel up"
+			local dir
+			if shiftHeld() then
+				dir = up and "DeviceButton_right" or "DeviceButton_left"
+			else
+				dir = up and "DeviceButton_up" or "DeviceButton_down"
+			end
+			resizeElement(Movable.hovered or Movable.selName, dir, ctrlHeld(), false)
 		end
-		
-		if Movable.pressed and current[button] and current.condition and notReleased and current.external == nil then
-			local curKey = current[button]
-			local keyProperty = curKey.property
-			local prop = current.name .. string.gsub(keyProperty, "Add", "")
-			local newVal
+		return false
+	end
 
-			-- directly set newval if we're using the mouse -mina
-			if event.hellothisismouse then
-				newVal = event.val
-			else
-				newVal = MovableValues[prop] + (curKey.inc * ((curKey.notefieldY and not usingReverse) and -1 or 1))
-			end
-			
-			MovableValues[prop] = newVal
-			if curKey.arbitraryFunction then
-				if curKey.arbitraryInc then
-					curKey.arbitraryFunction(curKey.inc)
-				else
-					curKey.arbitraryFunction(newVal)
-				end
-			elseif current.children then
-				for _, attribute in ipairs(current.children) do
-					propsFunctions[curKey.property](current.element[attribute], newVal)
-				end
-			elseif current.elementList then
-				for _, elem in ipairs(current.element) do
-					propsFunctions[keyProperty](elem, newVal)
-				end
-			elseif keyProperty == "AddX" or keyProperty == "AddY" then
-				propsFunctions[keyProperty](current.element, curKey.inc)
-			else
-				propsFunctions[keyProperty](current.element, newVal)
-			end
+	if not press then
+		return false
+	end
+	local repeated = not first
 
-			if not current.noBorder then
-				local border = Movable[Movable.current]["Border"]
-				if keyProperty == "Height" or keyProperty == "Width" or keyProperty == "Zoom" then
-					border:playcommand("Change" .. keyProperty, {val = newVal} )
-				end
-			end
-
-			if not event.hellothisismouse then
-				updatetext(Movable.current)	-- updates text when keyboard movements are made (mouse already updated)
-			end
-			playerConfig:get_data(pn_to_profile_slot(PLAYER_1))[current.elementTree][keymode][prop] = newVal
-			playerConfig:set_dirty(pn_to_profile_slot(PLAYER_1))
-			-- commented this to save I/O time and reduce lag
-			-- just make sure to call this somewhere else to make sure stuff saves.
-			-- (like when the screen changes....)
-			--playerConfig:save(pn_to_profile_slot(PLAYER_1))
+	if button == "DeviceButton_tab" or button == "DeviceButton_space" then
+		if first then
+			cycleElement(shiftHeld())
+		end
+	elseif button == "DeviceButton_pgup" or button == "DeviceButton_pgdn" then
+		if first and Movable.selName then
+			MovableSelect(Movable.selName, Movable.selMode + (button == "DeviceButton_pgup" and -1 or 1))
+		end
+	elseif button == "DeviceButton_h" then
+		if first then
+			Movable.panelHidden = not Movable.panelHidden
+			panelRefresh(true)
+		end
+	elseif button == "DeviceButton_z" and ctrlHeld() then
+		undo()
+	elseif button == "DeviceButton_backspace" then
+		if first then
+			resetPicked(shiftHeld())
+		end
+	elseif arrows[button] and Movable.selName then
+		if ctrlHeld() then
+			resizeElement(Movable.selName, button, shiftHeld(), repeated)
+		else
+			stepMode(Movable.current, button, shiftHeld(), repeated)
 		end
 	end
 	return false
+end
+
+-- the panel's text for an element/mode
+function MovableValueText(key)
+	local current = Movable[key]
+	local parts = {}
+	for _, p in ipairs(current.properties) do
+		local v = MovableValues[current.name .. p]
+		local s
+		if v == nil then
+			s = "-"
+		elseif positionProps[p] or p == "Rotation" or p == "Gap" or math.abs(v) >= 10 then
+			s = string.format("%d", Round(v))
+		else
+			s = string.format("%.2f", v)
+		end
+		-- one value (spacing, rotation): the mode's name says what it is
+		parts[#parts + 1] = #current.properties == 1 and s or (p .. " " .. s)
+	end
+	return table.concat(parts, "  ")
 end
 
 function setBorderAlignment(self, h, v)
@@ -1444,10 +1790,11 @@ function setBorderToText(b, t)
 end
 
 -- this is supreme lazy -mina
+-- the position entry of an element
 local function elementtobutton(name)
 	name = name == "Judgment" and "Judge" or name
-	for k,v in pairs(Movable) do
-		if type(v) == 'table' and v.name == name and v.properties[1] == "X" then
+	for k, v in pairs(Movable) do
+		if isEntry(v) and v.name == name and v.properties[1] == "X" then
 			return k
 		end
 	end
@@ -1457,54 +1804,51 @@ local function bordermousereact(self)
 	self:queuecommand("mousereact")
 end
 
+-- every frame for each element's border: hover, dragging and the highlight
 local function movewhendragged(self)
-	if not INPUTFILTER:IsBeingPressed("Mouse 0", "Mouse") then
-		Movable.dragKey = nil
-	end
 	-- this is a somewhat dangerous hierarchical assumption but it should help us get organied in the short term -mina
 	local b = elementtobutton(self:GetParent():GetParent():GetName())
-	-- the element under the mouse, for the wheel
-	if isOver(self) and b then
-		Movable.hovered = Movable[b].name
+	if b == nil then
+		return
+	end
+	local name = Movable[b].name
+	local over = isOver(self) and not (Movable.panelOver and Movable.panelOver())
+	if over then
+		Movable.hovered = name
 		Movable.hoverBorder = self
 	elseif Movable.hoverBorder == self then
 		Movable.hovered = nil
 		Movable.hoverBorder = nil
 	end
-	if isOver(self) or (Movable.pressed and Movable.current == b) then
-		if Movable.pressed and Movable.current == b then
-			self:GetParent():diffusealpha(0.75)	-- this is active
+
+	if Movable.dragKey == b then
+		if INPUTFILTER:IsBeingPressed("Mouse 0", "Mouse") and Movable.dragOffset then
+			local nx = Round(INPUTFILTER:GetMouseX()) - Movable.dragOffset[1]
+			local ny = Round(INPUTFILTER:GetMouseY()) - Movable.dragOffset[2]
+			local moved = false
+			for _, curKey in ipairs(propertyKeys(Movable[b])) do
+				local v = curKey.property == "X" and nx or ny
+				if valueOf(b, curKey) ~= v then
+					applyProperty(b, curKey, v)
+					moved = true
+				end
+			end
+			if moved then
+				panelRefresh(false)
+			end
 		else
-			self:GetParent():diffusealpha(0.35)	-- this has been moused over
+			Movable.dragKey = nil
 		end
-		
-		-- second half of the expr stops elements from being activated if you mouse over them while moving something else
-		if INPUTFILTER:IsBeingPressed("Mouse 0", "Mouse") and (Movable.current == b or Movable.current == "None") then
-			local nx = Round(INPUTFILTER:GetMouseX())
-			local ny = Round(INPUTFILTER:GetMouseY())
-			-- keep the point it was grabbed at under the mouse instead of
-			-- jumping the element's anchor to it
-			local name = Movable[b].name
-			local px = MovableValues[name .. "X"]
-			local py = MovableValues[name .. "Y"]
-			if Movable.dragKey ~= b and px and py then
-				Movable.dragKey = b
-				Movable.dragOffset = {nx - px, ny - py}
-			end
-			if Movable.dragKey == b and Movable.dragOffset then
-				nx = nx - Movable.dragOffset[1]
-				ny = ny - Movable.dragOffset[2]
-			elseif Movable[b].propertyOffsets ~= nil then
-				nx = nx - Movable[b].propertyOffsets[1]
-				ny = ny - Movable[b].propertyOffsets[2]
-			end
-			MovableInput({DeviceInput = {button = b}, hellothisismouse = true, axis = "x", val = nx})
-			MovableInput({DeviceInput = {button = b}, hellothisismouse = true, axis = "y", val = ny})
-		end
-	elseif Movable.pressed then 
-		self:GetParent():diffusealpha(0.35)		-- something is active, but not this
+	end
+
+	if Movable.selName == name then
+		self:GetParent():diffusealpha(0.75)	-- picked
+	elseif over then
+		self:GetParent():diffusealpha(0.4)	-- under the mouse
+	elseif Movable.selName ~= nil then
+		self:GetParent():diffusealpha(0.2)	-- something else is picked
 	else
-		self:GetParent():diffusealpha(0.1)		-- nothing is active and this is not moused over
+		self:GetParent():diffusealpha(0.1)
 	end
 end
 

@@ -1,7 +1,7 @@
 -- 7k: the res extensa top bar in place of the Til Death title and sort
 -- display: "res extensa <version>" on the left (clicking it picks a random
--- song, see default.lua), the search box, the sort and links to the
--- playlists, the profile and the options over the wheel. 1920x1080 space.
+-- song, see default.lua), the options button, the sort and the search box
+-- over the song list. 1920x1080 space.
 local s = ecfnScale()
 local H = 72
 
@@ -55,7 +55,36 @@ local function nextSort()
 	wheel:ChangeSort(sorts[i % #sorts + 1])
 end
 
-local SX, SW = 1000, 440
+-- bms1.6: the search over the song list (as wide as the list's field), the
+-- sort left of it and the options button left of the sort, like res extensa
+local SX, SW = 1366, 534
+local SOX = 1150 -- the sort
+local OX = 1094 -- the options button
+
+-- a small gear for the options button: four bars make eight teeth, two
+-- squares turned 45 degrees make the wheel, two smaller ones its hole
+local function gear(cx, cy)
+	local f = Def.ActorFrame {
+		InitCommand = function(self)
+			self:xy(cx, cy)
+		end,
+	}
+	local function sq(w, h, rot, c)
+		return Def.Quad {
+			InitCommand = function(self)
+				self:zoomto(w, h):rotationz(rot):diffuse(c)
+			end,
+		}
+	end
+	for _, r in ipairs({0, 45, 90, 135}) do
+		f[#f + 1] = sq(24, 6, r, rxColor("text"))
+	end
+	f[#f + 1] = sq(16, 16, 0, rxColor("text"))
+	f[#f + 1] = sq(16, 16, 45, rxColor("text"))
+	f[#f + 1] = sq(7, 7, 0, rxColor("face"))
+	f[#f + 1] = sq(7, 7, 45, rxColor("face"))
+	return f
+end
 
 local t = Def.ActorFrame {
 	InitCommand = function(self)
@@ -165,12 +194,12 @@ local t = Def.ActorFrame {
 	-- the sort: label and value, a click goes to the next one
 	LoadFont(rxFont.normal) .. {
 		InitCommand = function(self)
-			self:halign(0):xy(1468, 36):zoom(rxZoom(rxFont.normal, 13)):settext("SORT"):diffuse(rxColor("muted"))
+			self:halign(0):xy(SOX + 8, 36):zoom(rxZoom(rxFont.normal, 13)):settext("SORT"):diffuse(rxColor("muted"))
 		end,
 	},
 	LoadFont(rxFont.semibold) .. {
 		InitCommand = function(self)
-			self:halign(0):xy(1516, 36):zoom(rxZoom(rxFont.semibold, 18)):maxwidth(130 / rxZoom(rxFont.semibold, 18))
+			self:halign(0):xy(SOX + 56, 36):zoom(rxZoom(rxFont.semibold, 18)):maxwidth(140 / rxZoom(rxFont.semibold, 18))
 		end,
 		BeginCommand = function(self)
 			self:queuecommand("Sort")
@@ -191,7 +220,7 @@ local t = Def.ActorFrame {
 	},
 	UIElements.QuadButton(1, 1) .. {
 		InitCommand = function(self)
-			self:halign(0):valign(0):xy(1460, 16):zoomto(190, 40):diffusealpha(0)
+			self:halign(0):valign(0):xy(SOX, 16):zoomto(200, 40):diffusealpha(0)
 		end,
 		MouseDownCommand = function(self, params)
 			if params.event == "DeviceButton_left mouse button" then
@@ -200,11 +229,34 @@ local t = Def.ActorFrame {
 		end,
 	},
 
-	Link("Lists", 1672, H / 2, 16, 0, function() setTab(7) end),
-	Link("Profile", 1740, H / 2, 16, 0, function() setTab(4) end),
-	Link("Options", 1880, H / 2, 16, 1, function()
-		SCREENMAN:GetTopScreen():OpenOptions()
-	end),
+	-- the options button: a raised square with a gear, lit under the mouse
+	Def.ActorFrame {
+		Name = "OptionsButton",
+		vgButtonFace(OX, 16, 40, 40),
+		Def.Quad {
+			Name = "Hover",
+			InitCommand = function(self)
+				self:halign(0):valign(0):xy(OX + 1, 17):zoomto(38, 38):diffuse(rxColor("faceHi")):visible(false)
+			end,
+		},
+		gear(OX + 20, 36),
+		UIElements.QuadButton(1, 1) .. {
+			InitCommand = function(self)
+				self:halign(0):valign(0):xy(OX, 16):zoomto(40, 40):diffusealpha(0)
+			end,
+			MouseOverCommand = function(self)
+				self:GetParent():GetChild("Hover"):visible(true)
+			end,
+			MouseOutCommand = function(self)
+				self:GetParent():GetChild("Hover"):visible(false)
+			end,
+			MouseDownCommand = function(self, params)
+				if params.event == "DeviceButton_left mouse button" then
+					SCREENMAN:GetTopScreen():OpenOptions()
+				end
+			end,
+		},
+	},
 }
 
 return t

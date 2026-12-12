@@ -1660,6 +1660,9 @@ Song::GetChartsOfCurrentGameMode() const
 
 	std::vector<Steps*> steps;
 	for (auto type : types) {
+		// res extensa: the key mode picked in the song select
+		if (!FILTERMAN->KeyModeAllows(type))
+			continue;
 		auto tmp = GetStepsByStepsType(type);
 
 		auto comp = [](const Steps* a, const Steps* b) {

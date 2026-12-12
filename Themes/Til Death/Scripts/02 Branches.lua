@@ -9,8 +9,9 @@ function SMOnlineScreen() -- used for various SMOnline-enabled screens:
 end
 Branch.StartGame = function()
 	multiplayer = false
+	-- no songs yet (a fresh install): our pack downloader, not Etterna's bundles
 	if SONGMAN:GetNumSongs() == 0 and SONGMAN:GetNumAdditionalSongs() == 0 and #DLMAN:GetDownloads() == 0 then
-		return "ScreenCoreBundleSelect"
+		return "ScreenPackDownloader"
 	end
 	if PROFILEMAN:GetNumLocalProfiles() >= 2 then
 		return "ScreenSelectProfile"
@@ -39,7 +40,7 @@ end
 Branch.OptionsEdit = function()
 	-- Similar to above, don't let anyone in here with 0 songs.
 	if SONGMAN:GetNumSongs() == 0 and SONGMAN:GetNumAdditionalSongs() == 0 then
-		return "ScreenCoreBundleSelect"
+		return "ScreenPackDownloader"
 	end
 	return "ScreenOptionsEdit"
 end
@@ -54,6 +55,11 @@ Branch.AfterSelectProfile = function()
 end
 
 Branch.LeavePackDownloader = function()
+	-- still no songs (first run, nothing downloaded or still downloading):
+	-- back to the title menu, Start comes here again until there are songs
+	if SONGMAN:GetNumSongs() == 0 and SONGMAN:GetNumAdditionalSongs() == 0 then
+		return "ScreenTitleMenu"
+	end
 	if PROFILEMAN:GetProfile(1):GetDisplayName() == "" then	-- this is suuuuper hacky and will mess with people using "" as display names, but they're idiots anyway -mina
 		return "ScreenTitleMenu"
 	end

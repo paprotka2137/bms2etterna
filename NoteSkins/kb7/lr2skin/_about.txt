@@ -2,11 +2,17 @@ lr2skin (kb7)
 
 Built from the LR2beta3 default play skin that ships with Lunatic Rave 2
 (LR2files/Theme/LR2/Play, "LR2 default" frame and bomb textures, skin by cyclia).
-Source coordinates come from Play/7keys/7_LL0.csv.
+Source coordinates come from Play/7keys/7_LL0.csv, 9keys/9_0.csv, 10keys/10_LR0.csv
+and 14keys/14_LR0.csv.
 
-- notes, LN head/body/tail and mines: white for keys 1,3,5,7, blue for 2,4,6
+- 7K: white notes for keys 1,3,5,7, blue for 2,4,6 (no scratch: converted charts drop it)
+- 10K: per side keys 1,3,5 white, 2,4 blue (LR2 10KEYS)
+- DP 14K: each side as 7K, LR2's red scratch note, LN and mine and its scratch key beam
+  on the outer lanes (LR2 14KEYS)
+  (scratch lanes 96 wide, metrics.ini ScratchWidth; the res extensa themes make room)
+- 9K: LR2 9KEYS "POP" notes (white yellow green blue red blue green yellow white);
+  LNs, mines and key beams alternate white/blue, as in LR2
 - judge line and LR2 key beams on key press
 - LR2 bomb on PGREAT/GREAT/GOOD and LN release, LN flame while holding
-- no scratch lane: kb7 is 7 keys, converted charts drop the turntable
 
 Tweaks: bomb and LN flame size at the top of "Fallback Explosion.lua".

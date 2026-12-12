@@ -51,8 +51,11 @@ if hideMSD() then
     local s = ecfnScale()
     local BW, BH = 640, 76
 
-    local function barInfo(song)
-        local key = song:GetSongDir()
+    -- folder: the wheel folder the row sits in (params.Text); its own table
+    -- is left out of the row's tables ("st6 dy1" in dy1 shows "st6")
+    local function barInfo(song, folder)
+        local skip = folder and rxFolderTables and rxFolderTables(folder)
+        local key = song:GetSongDir() .. (skip and ("|" .. folder) or "")
         local cache = ecfnBarCache
         local info = cache and cache[key]
         if info == nil then
@@ -64,8 +67,15 @@ if hideMSD() then
                 holds = rv:GetValue("RadarCategory_Holds") + rv:GetValue("RadarCategory_Rolls")
             end
             local tables
+            -- in a table's own folder: a chart in no other table shows nothing
+            -- (no rating, no O2Jam level, no DP folder text)
+            local onlyFolder = false
             if st and rxChartTablesText then
-                local ok, txt = pcall(rxChartTablesText, st, song)
+                local ok, txt = pcall(rxChartTablesText, st, song, skip)
+                if skip and ok and not txt then
+                    local ok2, all = pcall(rxChartTablesText, st, song)
+                    onlyFolder = ok2 and all ~= nil
+                end
                 if ok and txt and txt ~= "" then
                     -- the first two tables, the row is narrow
                     local parts = {}
@@ -82,7 +92,22 @@ if hideMSD() then
             -- insane star, the game's own cached numbers) or its O2Jam level
             local rating, ratingLater
             local o2File = st ~= nil and isO2JamSteps ~= nil and isO2JamSteps(st)
-            if st and not tables then
+            -- a DP 14K chart: its DP table (δ / ★ folder) and the DP calc's EASY
+            -- (Scripts/DPClearCalc.lua, cached by the game)
+            if st and isDPSteps and isDPSteps(st) then
+                local _, name = getBMSLevel(song, st)
+                local inTable = name and (name:find("\206\180", 1, true) or name:find("\226\152\133", 1, true))
+                if getDPSiteRating then
+                    local ok, e = pcall(getDPSiteRating, st)
+                    if ok and e then
+                        rating = DPLevelText(e, "%.1f", name and name:find("\206\180", 1, true) ~= nil)
+                    end
+                end
+                -- "δ5  δ5.3": the folder's level, then the calc's
+                if not tables and inTable and not onlyFolder then
+                    tables = rating and (name .. "  " .. rating) or name
+                end
+            elseif st and not tables and not onlyFolder then
                 if o2File and getO2JamCalcLevel then
                     local v = getO2JamCalcLevel(st, 1)
                     if v then
@@ -93,7 +118,7 @@ if hideMSD() then
                     -- r8: from the game's cached numbers right away
                     local ok, e = pcall(getBMSSiteRating, st)
                     if ok and e then
-                        rating = string.format("★%.1f", e)
+                        rating = BMSStarText(e, "%.1f")
                     end
                 end
                 -- (r9 tried working the uncached ones out by the row: the
@@ -102,7 +127,7 @@ if hideMSD() then
             -- r9: a BMS chart in no table also shows its O2Jam level (worked out
             -- later, by the row, so scrolling doesn't wait for it)
             -- (r9: in any play mode, every chart that isn't an O2Jam file)
-            local wantO2 = st ~= nil and not tables and not o2File and getO2JamCalcLevel ~= nil
+            local wantO2 = st ~= nil and not tables and not onlyFolder and not o2File and getO2JamCalcLevel ~= nil
             info = {level = level, row = row, ln = holds > 0, tables = tables, rating = rating,
                 ratingLater = ratingLater, wantO2 = wantO2, steps = st}
             if cache then
@@ -271,7 +296,7 @@ if hideMSD() then
                 -- no level numbers on the wheel: the table line shows them
                 self:visible(false)
                 do return end
-                local info = barInfo(params.Song)
+                local info = barInfo(params.Song, params.Text)
                 if info.level == nil then
                     self:settext("?"):diffuse(rxLevelColor(5))
                 else
@@ -313,7 +338,7 @@ if hideMSD() then
                 self:halign(1):xy((BW - 22) * s, -11 * s):zoom(z):maxwidth(140 * s / z)
             end,
             SetCommand = function(self, params)
-                local info = params.Type == "Song" and params.Song and barInfo(params.Song)
+                local info = params.Type == "Song" and params.Song and barInfo(params.Song, params.Text)
                 local txt = info and (info.tables or info.rating)
                 self:visible(txt ~= nil)
                 self:settext(txt or ""):diffuse(info and info.tables and rxColor("lime") or rxColor("text"))
@@ -331,7 +356,7 @@ if hideMSD() then
             end,
             SetCommand = function(self, params)
                 -- r9b: the level is in the song cache (engine), read it right away
-                local info = params.Type == "Song" and params.Song and barInfo(params.Song)
+                local info = params.Type == "Song" and params.Song and barInfo(params.Song, params.Text)
                 if not (info and info.wantO2) then
                     self:visible(false)
                     return
@@ -403,7 +428,7 @@ if hideMSD() then
                 self:halign(1):xy((BW - 170) * s, -11 * s):zoom(rxZoom("RX SemiBold", 13 * s)):settext("LN"):diffuse(rxColor("muted"))
             end,
             SetCommand = function(self, params)
-                self:visible(params.Type == "Song" and params.Song and barInfo(params.Song).ln or false)
+                self:visible(params.Type == "Song" and params.Song and barInfo(params.Song, params.Text).ln or false)
             end,
         },
         LoadFont("RX SemiBold") .. {

@@ -1,7 +1,10 @@
 res-extensa (kb7)
 
 The gameplay noteskin of the Res Extensa theme, original art by Paprotka's build.
-- plain solid notes, full column width: keys 1 3 5 7 white (#ededed), keys 2 4 6 blue (#4aa8ff)
+- plain solid notes, full column width: keys 1 3 5 7 white (#ededed), keys 2 4 6 lime (#d4ff3a, the "Blue" files)
+- 9K: keys 1-9 alternate white and lime; 10K: per side keys 1 3 5 white, 2 4 lime
+- DP 14K: each side as 7K, red scratch notes and LNs (#ff5050) on the outer lanes
+  (scratch lanes 96 wide, metrics.ini ScratchWidth; the res extensa themes make room)
 - square LN bars with a square end cap, brighter while held
 - hollow frame receptor on the judgment line, key beam while pressed
 - hit flashes tinted with the theme's judgment colours (PG, GR, GD, BD)

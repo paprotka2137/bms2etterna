@@ -103,6 +103,8 @@ static const StepsTypeInfo g_StepsTypeInfos[] = {
 	// (16 lanes) and 10K without (5+5)
 	{ "kb7-double14", 16, true, StepsTypeCategory_Double },
 	{ "kb7-double10", 10, true, StepsTypeCategory_Double },
+	// res extensa 9K
+	{ "kb7-nine", 9, true, StepsTypeCategory_Single },
 };
 
 // Important:  Every game must define the buttons: "Start", "Back", "MenuLeft",
@@ -585,6 +587,16 @@ static const AutoMappings g_AutoKeyMappings_KB7 =
 			   // scratch: left shift on the 1P side, right shift on the 2P side
 			   AutoMappingEntry(0, KEY_LSHIFT, KB7_BUTTON_DPSCRATCH, false),
 			   AutoMappingEntry(0, KEY_RSHIFT, KB7_BUTTON_DPSCRATCH, true),
+			   // 9K: A S D F Space J K L ;
+			   AutoMappingEntry(0, KEY_Ca, KB7_BUTTON_NINEKEY1, false),
+			   AutoMappingEntry(0, KEY_Cs, KB7_BUTTON_NINEKEY2, false),
+			   AutoMappingEntry(0, KEY_Cd, KB7_BUTTON_NINEKEY3, false),
+			   AutoMappingEntry(0, KEY_Cf, KB7_BUTTON_NINEKEY4, false),
+			   AutoMappingEntry(0, KEY_SPACE, KB7_BUTTON_NINEKEY5, false),
+			   AutoMappingEntry(0, KEY_Cj, KB7_BUTTON_NINEKEY6, false),
+			   AutoMappingEntry(0, KEY_Ck, KB7_BUTTON_NINEKEY7, false),
+			   AutoMappingEntry(0, KEY_Cl, KB7_BUTTON_NINEKEY8, false),
+			   AutoMappingEntry(0, KEY_SEMICOLON, KB7_BUTTON_NINEKEY9, false),
 			   AutoMappingEntry(0, KEY_EQUAL, GAME_BUTTON_EFFECT_UP, false),
 			   AutoMappingEntry(0, KEY_HYPHEN, GAME_BUTTON_EFFECT_DOWN, false));
 
@@ -732,11 +744,51 @@ static const Style g_Style_KB7_Double10 = {
 	  8,
 	  9 },
 };
+// res extensa 9K: nine lanes in a row, the NineKey1-9 buttons (22-30) of
+// controller 1. Columns are named Key1-9 for the noteskins.
+static const Style g_Style_KB7_Nine = {
+	true,						// m_bUsedForGameplay
+	true,						// m_bUsedForEdit
+	false,						// m_bUsedForDemonstration
+	false,						// m_bUsedForHowToPlay
+	"nine",						// m_szName
+	StepsType_kb7_nine,			// m_StepsType
+	StyleType_OnePlayerOneSide, // m_StyleType
+	9,							// m_iColsPerPlayer
+	{
+	  { TRACK_1, -KB7_COL_SPACING * 4.0f, "Key1" },
+	  { TRACK_2, -KB7_COL_SPACING * 3.0f, "Key2" },
+	  { TRACK_3, -KB7_COL_SPACING * 2.0f, "Key3" },
+	  { TRACK_4, -KB7_COL_SPACING * 1.0f, "Key4" },
+	  { TRACK_5, +KB7_COL_SPACING * 0.0f, "Key5" },
+	  { TRACK_6, +KB7_COL_SPACING * 1.0f, "Key6" },
+	  { TRACK_7, +KB7_COL_SPACING * 2.0f, "Key7" },
+	  { TRACK_8, +KB7_COL_SPACING * 3.0f, "Key8" },
+	  { TRACK_9, +KB7_COL_SPACING * 4.0f, "Key9" },
+	},
+	{
+	  // m_iInputColumn[NUM_GameController][NUM_GameButton]
+	  { NM, NM, NM, NM, NM, NM, NM, NM, NM, NM, NM, NM, NM, NM, NM, NM, NM, NM, NM, NM, NM,
+		0, 1, 2, 3, 4, 5, 6, 7, 8, Style::END_MAPPING },
+	  { Style::END_MAPPING },
+	},
+	{ // m_iColumnDrawOrder[MAX_COLS_PER_PLAYER];
+	  0,
+	  1,
+	  2,
+	  3,
+	  4,
+	  5,
+	  6,
+	  7,
+	  8 },
+};
 #undef NM
 
 static const Style* g_apGame_KB7_Styles[] = { &g_Style_KB7_Single,
 											  &g_Style_KB7_Double14,
 											  &g_Style_KB7_Double10,
+											  &g_Style_KB7_Nine,
 											  nullptr };
 
 static const Game g_Game_KB7 = {
@@ -771,9 +823,27 @@ static const Game g_Game_KB7 = {
 		{ "TenKey5", GameButton_Invalid },
 		{ "DPScratch", GameButton_Invalid },
 		{ "TenScratch", GameButton_Invalid },
+		{ "NineKey1", GameButton_Invalid },
+		{ "NineKey2", GameButton_Invalid },
+		{ "NineKey3", GameButton_Invalid },
+		{ "NineKey4", GameButton_Invalid },
+		{ "NineKey5", GameButton_Invalid },
+		{ "NineKey6", GameButton_Invalid },
+		{ "NineKey7", GameButton_Invalid },
+		{ "NineKey8", GameButton_Invalid },
+		{ "NineKey9", GameButton_Invalid },
 	  },
 	  &g_AutoKeyMappings_KB7 },
 	{
+	  { GameButtonType_Step },
+	  { GameButtonType_Step },
+	  { GameButtonType_Step },
+	  { GameButtonType_Step },
+	  { GameButtonType_Step },
+	  { GameButtonType_Step },
+	  { GameButtonType_Step },
+	  { GameButtonType_Step },
+	  { GameButtonType_Step },
 	  { GameButtonType_Step },
 	  { GameButtonType_Step },
 	  { GameButtonType_Step },
@@ -1834,7 +1904,8 @@ GameManager::GetGameFromIndex(int index)
 bool
 GameManager::IsGameEnabled(const Game* pGame)
 {
-	return NOTESKIN->DoNoteSkinsExistForGame(pGame);
+	// Res Extensa: kb7 ("res extensa": 7K, 9K, 10K, DP) is the only game.
+	return pGame == &g_Game_KB7 && NOTESKIN->DoNoteSkinsExistForGame(pGame);
 }
 
 const StepsTypeInfo&
@@ -1960,7 +2031,7 @@ class LunaGameManager : public Luna<GameManager>
 	{
 		std::string game_name = SArg(1);
 		const Game* pGame = p->StringToGame(game_name);
-		if (pGame == nullptr) {
+		if (pGame == nullptr || !p->IsGameEnabled(pGame)) {
 			luaL_error(L, "SetGame: Invalid Game: '%s'", game_name.c_str());
 		}
 		std::string theme;

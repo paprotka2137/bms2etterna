@@ -18,32 +18,17 @@ if noteFieldWidth == nil then
 	return Def.ActorFrame {}
 end
 
-local function input(event)
-	if getAutoplay() ~= 0 then -- not touching this currently, its fully bound with the notefield ones and doesnt have a message
-		if Movable.current == "DeviceButton_t" and event.type ~= "InputEventType_Release" then
-			if event.DeviceInput.button == "DeviceButton_left" then
-				oldWidth = noteFieldWidth
-				noteFieldWidth = noteFieldWidth - 0.01
-				filter:playcommand("Update")
-				cbContainer:playcommand("Update")
-			end
-			if event.DeviceInput.button == "DeviceButton_right" then
-				oldWidth = noteFieldWidth
-				noteFieldWidth = noteFieldWidth + 0.01
-				filter:playcommand("Update")
-				cbContainer:playcommand("Update")
-			end
-		end
-
-		if Movable.current == "DeviceButton_n" and event.type ~= "InputEventType_Release" then
-			if event.DeviceInput.button == "DeviceButton_up" or event.DeviceInput.button == "DeviceButton_down" then
-				filter:playcommand("Update")
-				cbContainer:playcommand("Update")
-				oldspacing = MovableValues.NotefieldSpacing
-			end
-		end
+-- customize: follow notefield width / column spacing changes (sent by
+-- Scripts/02 CustomizeGameplay.lua after each change)
+local function movableChanged(self, params)
+	if params == nil or params.name ~= "Notefield" then
+		return
 	end
-	return false
+	if params.prop == "Width" or params.prop == "Spacing" or params.prop == "Gap" then
+		self:playcommand("Update")
+		oldWidth = noteFieldWidth
+		oldspacing = MovableValues.NotefieldSpacing
+	end
 end
 
 local style = GAMESTATE:GetCurrentStyle()
@@ -74,25 +59,14 @@ local function laneHighlight()
 	for i=1,cols do
 		r[#r+1] = Def.Quad{
 			InitCommand = function(self)
-				self:zoomto((arrowWidth - 4) * noteFieldWidth, SCREEN_HEIGHT * 2)
-				
 				local reverse = GAMESTATE:GetPlayerState():GetCurrentPlayerOptions():UsingReverse()
 				local receptor = reverse and THEME:GetMetric("Player", "ReceptorArrowsYStandard") or THEME:GetMetric("Player", "ReceptorArrowsYReverse")
-
+				-- column centre and width from the notefield layout (spacing,
+				-- DP gap, wide scratch: Scripts/02 CustomizeGameplay.lua)
+				local L = NotefieldLayout()
+				self:zoomto(L.width[i] - border * noteFieldWidth, SCREEN_HEIGHT * 2)
+				self:xy(L.x[i], -receptor)
 				self:diffusealpha(alpha)
-				local thewidth
-				if noteFieldWidth >= 1 then
-					thewidth = math.abs(1-noteFieldWidth)
-				else
-					thewidth = noteFieldWidth - 1
-				end
-				-- x position is relative to the center of the notefield
-				-- account for the column width and also the number of columns
-				-- consider that we are also setting positions without aligns so the coordinate is the center of the column
-				self:xy((-(arrowWidth * (cols / 2)) + ((i - 1) * arrowWidth) + (arrowWidth / 2)) + (i-(cols/2)-(1/2))*colWidth*(thewidth),-receptor)
-				-- mimic the behavior of the moving function for spacing to set the last bit of x position
-				-- this moves all columns except "the middle" by however much the spacing requires
-				self:addx((i - hCols - 1) * (MovableValues.NotefieldSpacing and MovableValues.NotefieldSpacing or 0))
 				self:fadebottom(0.6):fadetop(0.6)
 				self:visible(false)
 			end,
@@ -114,9 +88,9 @@ local function laneHighlight()
 			end,
 			UpdateCommand = function(self)
 				noteFieldWidth = MovableValues.NotefieldWidth
-				self:zoomtowidth((colWidth-border) * noteFieldWidth)
-				-- add x here, accounting for the difference in the width of the notefield and the difference in the spacing
-				self:addx((i-(cols/2)-(1/2))*colWidth * (noteFieldWidth - oldWidth) + (i - hCols - 1) * (MovableValues.NotefieldSpacing - oldspacing))
+				local L = NotefieldLayout()
+				self:zoomtowidth(L.width[i] - border * noteFieldWidth)
+				self:x(L.x[i])
 			end
 		}
 	end
@@ -134,7 +108,11 @@ local t =
 			-- but it doesnt break anything when it happens
 			-- so this just stops the lua error and breaks nothing else
 			if SCREENMAN:GetTopScreen() == nil then return end
-			SCREENMAN:GetTopScreen():AddInputCallback(input)
+		end
+	end,
+	MovableChangedMessageCommand = function(self, params)
+		if allowedCustomization then
+			movableChanged(self, params)
 		end
 	end
 }
@@ -147,24 +125,49 @@ else
 	filterAlphas = tonumber(filterAlphas)
 end
 
-t[#t + 1] =
-	Def.Quad {
-	Name = "SinglePlayerFilter",
-	InitCommand = function(self)
-		self:zoomto(filterWidth * noteFieldWidth + (MovableValues.NotefieldSpacing and MovableValues.NotefieldSpacing or 0) * evenCols, SCREEN_HEIGHT * 2)
-		-- offset the filter by this much for even column counts
-		self:addx(cols % 2 == 0 and -(MovableValues.NotefieldSpacing and MovableValues.NotefieldSpacing or 0) / 2 or 0)
-		self:diffusecolor(filterColor)
-		self:diffusealpha(filterAlphas)
-		filter = self
-	end,
-	UpdateCommand = function(self)
-		noteFieldWidth = MovableValues.NotefieldWidth
-		-- offset the filter by the difference in spacing for even column counts
-		self:addx(cols % 2 == 0 and -(MovableValues.NotefieldSpacing - oldspacing) / (cols-1) or 0)
-		self:zoomto(filterWidth * noteFieldWidth + MovableValues.NotefieldSpacing * evenCols, SCREEN_HEIGHT * 2)
+-- the screen filter behind the columns: one quad, or one per half on DP /
+-- 10K so the gap between the halves stays clear
+local function filterRects()
+	local L = NotefieldLayout()
+	local pad = padding / 2 * noteFieldWidth
+	if not L.halves then
+		return {{L.left - pad, L.right + pad}}
 	end
-}
+	-- inner edges: padding only as far as the gap allows
+	local inner = math.min(pad, L.gap / 2)
+	return {
+		{L.left - pad, L.halves[1].right + inner},
+		{L.halves[2].left - inner, L.right + pad}
+	}
+end
+
+local function placeFilter(self, k)
+	local r = filterRects()[k]
+	self:visible(r ~= nil)
+	if r then
+		self:x((r[1] + r[2]) / 2)
+		self:zoomto(r[2] - r[1], SCREEN_HEIGHT * 2)
+	end
+end
+
+for k = 1, 2 do
+	t[#t + 1] =
+		Def.Quad {
+		Name = k == 1 and "SinglePlayerFilter" or "SinglePlayerFilter2",
+		InitCommand = function(self)
+			self:diffusecolor(filterColor)
+			self:diffusealpha(filterAlphas)
+			placeFilter(self, k)
+			if k == 1 then
+				filter = self
+			end
+		end,
+		UpdateCommand = function(self)
+			noteFieldWidth = MovableValues.NotefieldWidth
+			placeFilter(self, k)
+		end
+	}
+end
 
 t[#t+1] = laneHighlight()
 
@@ -174,11 +177,16 @@ if isBMSDoubleStyle and isBMSDoubleStyle(style) then
 		Name = "DPDivider",
 		InitCommand = function(self)
 			self:zoomto(3, SCREEN_HEIGHT * 2)
-			self:addx(-(MovableValues.NotefieldSpacing or 0) / 2)
 			self:diffuse(color("0.85,0.88,0.95,0.55"))
+			self:playcommand("Update")
 		end,
+		-- in the middle between the halves; a gap already parts them
 		UpdateCommand = function(self)
-			self:x(-(MovableValues.NotefieldSpacing or 0) / 2)
+			local L = NotefieldLayout()
+			if L.halves then
+				self:x((L.halves[1].right + L.halves[2].left) / 2)
+			end
+			self:visible(L.gap < 1)
 		end
 	}
 end

@@ -102,7 +102,8 @@ class Style
 	{
 		return m_StepsType == StepsType_kb7_single ||
 			   m_StepsType == StepsType_kb7_double14 ||
-			   m_StepsType == StepsType_kb7_double10;
+			   m_StepsType == StepsType_kb7_double10 ||
+			   m_StepsType == StepsType_kb7_nine;
 	}
 	[[nodiscard]] auto IsBMSDouble() const -> bool
 	{

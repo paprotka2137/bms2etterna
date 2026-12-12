@@ -37,7 +37,7 @@ local function notefield()
 	local mv = mvals()
 	local cols = GAMESTATE:GetCurrentStyle():ColumnsPerPlayer()
 	local scale = getNoteFieldScale and getNoteFieldScale(PLAYER_1) or 1
-	local width = (64 * cols * (mv.NotefieldWidth or 1) + (mv.NotefieldSpacing or 0) * (cols - 1)) * scale
+	local width = NotefieldLayout().total * scale
 	local x = SCREEN_CENTER_X
 	local screen = SCREENMAN:GetTopScreen()
 	local player = screen and screen:GetChild("PlayerP1")

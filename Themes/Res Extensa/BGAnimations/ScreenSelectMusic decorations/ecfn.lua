@@ -832,6 +832,8 @@ local function dpHeader()
 		return "14KEYS  DOUBLE PLAY"
 	elseif st == "StepsType_Kb7_Double10" then
 		return "10KEYS  DOUBLE PLAY"
+	elseif st == "StepsType_Kb7_Nine" then
+		return "9KEYS"
 	end
 	return nil
 end
@@ -964,8 +966,10 @@ do
 					end
 					return
 				end
-				if event == "DeviceButton_left mouse button" or event == "DeviceButton_right mouse button" then
-					toggleBMSAutoShift()
+				if event == "DeviceButton_left mouse button" then
+					cycleBMSAutoShift(1)
+				elseif event == "DeviceButton_right mouse button" then
+					cycleBMSAutoShift(-1)
 				end
 			end,
 		},
@@ -1113,7 +1117,7 @@ do
 		if v == nil then
 			return nil
 		end
-		return (prefix or "") .. string.format("%.1f", math.max(v, -9.9))
+		return BMSLevelText(v, prefix)
 	end
 	local clears = {
 		{label = "EASY", c = color("#80ff60"), get = function() if data.o2jam then return data.o2Level end return data.easyClear, data.clearPrefix end},

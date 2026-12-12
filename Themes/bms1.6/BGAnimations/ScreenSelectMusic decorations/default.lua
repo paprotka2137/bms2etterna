@@ -27,7 +27,8 @@ else
 	t[#t + 1] = LoadActor("playlists.lua")
 	t[#t + 1] = LoadActor("tags")
 end
-t[#t + 1] = LoadActor("stepsdisplay")
+-- bms1.6: 7k gets its own chart list in the theme's list box look
+t[#t + 1] = LoadActor(hideMSD() and "stepsdisplay7k.lua" or "stepsdisplay")
 
 t[#t + 1] = LoadActor("../_mousewheelscroll")
 collectgarbage()

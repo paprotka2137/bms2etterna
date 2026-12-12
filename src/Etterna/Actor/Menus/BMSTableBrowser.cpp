@@ -2,6 +2,7 @@
 #include "BMSTableBrowser.h"
 #include "Core/Services/Locator.hpp"
 #include "Etterna/Models/Songs/Song.h"
+#include "Etterna/Models/StepsAndStyles/Steps.h"
 #include "RageUtil/File/RageFileManager.h"
 #include "RageUtil/Utils/RageUtil.h"
 
@@ -22,6 +23,7 @@ struct ChartDef
 	std::string level;
 	std::string title;
 	std::string artist;
+	std::string key; // the chart's hash (chart key), when the file has one
 };
 struct TableDef
 {
@@ -54,6 +56,8 @@ BuiltinTables() -> std::vector<TableDef>
 		return d;
 	};
 	return {
+		// "BMS2SM - Normal05" is the normal table's ☆5
+		t("normal", "Normal", "\xE2\x98\x86", 0, { "normal" }),
 		t("insane", "Insane", "\xE2\x98\x85", 1, { "sp" }),
 		t("satellite", "Satellite", "sl", 2, { "sl" }),
 		t("stella", "Stella", "st", 3, { "st" }),
@@ -63,6 +67,11 @@ BuiltinTables() -> std::vector<TableDef>
 		t("dystopia", "Dystopia", "dy", 7, { "dy" }),
 		t("ude", "Ude", "Ude", 8, { "ude" }),
 		t("gachimijoy", "Gachimijoy", "\xE5\x8F\x8C", 9, { "gachi" }),
+		// res extensa DP: "BMS2SM - DPDelta05" is δ5, "BMS2SM - DPInsane03" DP insane ★3
+		t("dpdelta", "DP Delta", "\xCE\xB4", 10, { "dpdelta" }),
+		t("dpinsane", "DP Insane", "\xE2\x98\x85", 11, { "dpinsane" }),
+		// "BMS2SM - sr05" is Starlight sr5
+		t("starlight", "Starlight", "sr", 12, { "sr" }),
 	};
 }
 
@@ -241,7 +250,8 @@ LoadJson()
 		for (const auto& c : doc["charts"].GetArray()) {
 			ChartDef ch;
 			ch.title = JsonString(c, "title");
-			if (ch.title.empty()) {
+			ch.key = JsonString(c, "chartkey");
+			if (ch.title.empty() && ch.key.empty()) {
 				continue;
 			}
 			ch.level = NormLevel(JsonString(c, "level"));
@@ -376,7 +386,15 @@ Build(const std::vector<Song*>& songs) -> std::vector<Table>
 	std::vector<std::map<std::string, std::vector<Song*>>> packSongs(
 	  defs.size());
 	std::vector<std::set<const Song*>> inTablePacks(defs.size());
+	// songs by chart hash (chart key): a table entry with "chartkey" is that
+	// chart, even when another song has the same title ("G a i a" / "G A I A")
+	std::unordered_map<std::string, Song*> byKey;
 	for (auto* s : songs) {
+		for (const auto* st : s->GetAllSteps()) {
+			if (st != nullptr && !st->GetChartKey().empty()) {
+				byKey.emplace(st->GetChartKey(), s);
+			}
+		}
 		for (const auto& k :
 			 { Norm(s->GetDisplayMainTitle() + s->GetDisplaySubTitle()),
 			   Norm(s->GetTranslitMainTitle() + s->GetTranslitSubTitle()),
@@ -413,8 +431,17 @@ Build(const std::vector<Song*>& songs) -> std::vector<Table>
 			Entry e;
 			e.title = ch.title;
 			e.artist = ch.artist;
-			const auto it = byTitle.find(Norm(ch.title));
-			if (it != byTitle.end()) {
+			const auto byHash =
+			  ch.key.empty() ? byKey.end() : byKey.find(ch.key);
+			const auto it = byHash != byKey.end() || ch.title.empty()
+							  ? byTitle.end()
+							  : byTitle.find(Norm(ch.title));
+			if (byHash != byKey.end()) {
+				e.song = byHash->second;
+				if (e.title.empty()) {
+					e.title = e.song->GetDisplayFullTitle();
+				}
+			} else if (it != byTitle.end()) {
 				// prefer the song from this level's pack, then any of this
 				// table's packs, then any song with that title
 				const auto& lv = packSongs[ti][ch.level];

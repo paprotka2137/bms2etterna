@@ -352,6 +352,9 @@ class PlayerOptions
 	// gauge auto shift: lower gauges run alongside the chosen one and the
 	// best one that survives decides the clear, only used on 7k
 	bool m_bBMSAutoShift{ false };
+	// the lowest gauge auto shift drops to (Easy = all the way down); gauges
+	// below it don't run, the shown gauge stays on it once all above fail
+	BMSGauge m_BMSMinGauge{ BMSGauge_Easy };
 	// 7k: judge on each chart's own #RANK (m_BMSJudgeRank for charts
 	// without one); ScreenGameplay turns it into the rank for the stage
 	bool m_bBMSJudgeAuto{ false };

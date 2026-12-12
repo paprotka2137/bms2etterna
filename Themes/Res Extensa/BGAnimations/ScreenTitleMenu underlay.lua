@@ -235,6 +235,18 @@ for i = 1, choiceCount do
 	}
 end
 
+-- r10: the song select starts on 7K (the key mode button there picks 9K,
+-- 10K, DP or every mode), once per game start
+t[#t + 1] = Def.Actor {
+	InitCommand = function(self)
+		if RXKeyModeDefaulted or not (FILTERMAN and FILTERMAN.SetKeyModeFilter) then
+			return
+		end
+		RXKeyModeDefaulted = true
+		pcall(FILTERMAN.SetKeyModeFilter, FILTERMAN, "StepsType_Kb7_Single")
+	end,
+}
+
 -- r4: the difficulty "sort" tables (Scripts/RXDiffTables.lua), once per game
 -- start, before the song select reads the tables
 t[#t + 1] = Def.Actor {

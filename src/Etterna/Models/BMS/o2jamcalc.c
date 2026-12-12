@@ -26,6 +26,7 @@ enum {
 	LUCK_KEEP, LUCK_FLOW, CYC_GAP, CYC_W, CYC_REPS, ALT_GAP, ALT_DIFF, ALT_W,
 	OHB_W, OHB_GAP, CS_EXPD, LUCK_JACK,
 	LN_TAIL_D, LN_HOLD_W, LN_HOLD_X, O2_GAIN, O2_MISS, O2_Z, O2_RATE, O2_MIX, LN_HEAD_W,
+	LN_SHORT, LN_SHORT_EXP, TAP_D, FULL_CHORD, FULL_W, LN_SHORT_MIN, LN_TAIL_MIN, TAP_EXP, SLAM_GAP, SLAM_W, SLAM_TAILS, TAP_LN, SLAM_TGAP,
 	NPARAM
 };
 static const char* PARAM_NAMES[NPARAM] = {
@@ -41,6 +42,7 @@ static const char* PARAM_NAMES[NPARAM] = {
 	"LUCK_KEEP", "LUCK_FLOW", "CYC_GAP", "CYC_W", "CYC_REPS", "ALT_GAP", "ALT_DIFF", "ALT_W",
 	"OHB_W", "OHB_GAP", "CS_EXPD", "LUCK_JACK",
 	"LN_TAIL_D", "LN_HOLD_W", "LN_HOLD_X", "O2_GAIN", "O2_MISS", "O2_Z", "O2_RATE", "O2_MIX", "LN_HEAD_W",
+	"LN_SHORT", "LN_SHORT_EXP", "TAP_D", "FULL_CHORD", "FULL_W", "LN_SHORT_MIN", "LN_TAIL_MIN", "TAP_EXP", "SLAM_GAP", "SLAM_W", "SLAM_TAILS", "TAP_LN", "SLAM_TGAP",
 };
 // END PARAMS
 
@@ -193,7 +195,9 @@ static void note_diff(int n, const double* t, const int* col, double* d, int* la
 			* (same ? P[SAME_DENS] : 1) * apply(P[CJ_DENS] * cjm, wCj) * csw * apply(P[MASH_W], wMash) * apply(P[CYC_W], wCyc)
 			* apply(P[ALT_W], wAlt * (1 - wCj));
 		double a = P[CHORD_EXP] - P[CS_EXPD] * (same ? 0 : (1 - wCj) * under(dt, P[CS_GAP]));
-		double rw = pow(chord, a) * rf;
+		// O2Jam: a row of FULL_CHORD+ notes is slammed with both hands: FULL_W of its density and difficulty
+		double fullW = chord >= P[FULL_CHORD] ? P[FULL_W] : 1.0;
+		double rw = pow(chord, a) * rf * fullW;
 		ds += rw; dl += rw;
 		if (hc[0] > 0) hs[0] += rf * pow(hc[0], a);
 		if (hc[1] > 0) hs[1] += rf * pow(hc[1], a);
@@ -224,8 +228,10 @@ static void note_diff(int n, const double* t, const int* col, double* d, int* la
 			lastCol[c] = t[k];
 			double rest = base + P[HAND_W] * h / ts + P[CHORD_W] * (chord - 1);
 			double jk = P[JACK_W] * jack * jc;
+			// O2Jam: a jack into or out of a slammed row (FULL_CHORD+ notes) is part of the slamming
+			if (chord >= P[FULL_CHORD] || prevChord >= P[FULL_CHORD]) jk *= P[FULL_W];
 			if (jk > P[JACK_CAP] * rest) jk = P[JACK_CAP] * rest + P[JACK_OVER] * (jk - P[JACK_CAP] * rest);
-			d[k] = rest + jk;
+			d[k] = (rest + jk) * fullW;
 			rjn[k] = pmask > 0 && ((pmask >> c) & 1);
 			cjr[k] = wCj >= .5;
 			if (lab) {
@@ -379,24 +385,70 @@ void labels(int n, const double* t, const int* col, int* lab, double* ld)
 // (LN_HOLD_W per held column of the same hand, LN_HOLD_X of the other hand); a release is
 // LN_TAIL_D x the difficulty of the last head at or before it (the density around it), with the
 // same hold factor. A long note head counts LN_HEAD_W.
-static void o2_diff(int n, const double* t, const int* col, const int* kind, const double* hs, const double* ho, double* d)
+// how much a long note counts as one (0 a tap, 1 a full long note): a long note under LN_SHORT s is
+// hit and let go almost like a tap: lo + (1 - lo) (length / LN_SHORT)^LN_SHORT_EXP, lo LN_SHORT_MIN for
+// the head, LN_TAIL_MIN for the release
+static double ln_len(int kind, double dur)
 {
+	if (kind == 0) return 0;
+	if (P[LN_SHORT] <= 0) return 1;
+	double s = dur / P[LN_SHORT], lo = kind == 1 ? P[LN_TAIL_MIN] : P[LN_SHORT_MIN];
+	s = s >= 1 ? 1 : s <= 0 ? 0 : pow(s, P[LN_SHORT_EXP]);
+	return lo + (1 - lo) * s;
+}
+static void o2_diff(int n, const double* t, const int* col, const int* kind, const double* hs, const double* ho, const double* dur, double* d)
+{
+	// a sweep: notes (heads, and releases when SLAM_TAILS) each at most SLAM_GAP after the one before
+	// (SLAM_TGAP next to a release),
+	// spread over time (not a single row) and covering FULL_CHORD+ columns, e.g. a chord drawn as a
+	// staircase across the keys with tiny long notes in it. It is played as one chord: the first head
+	// of each column moves to the sweep's first head, and every other note in the sweep (later heads
+	// of a column, releases) counts SLAM_W x the difficulty of that chord
+	int* grp = malloc(sizeof(int) * (n + 1));
+	double* tt = malloc(sizeof(double) * (n + 1));
+	for (int k = 0; k < n; k++) { grp[k] = -1; tt[k] = t[k]; }
+	if (P[SLAM_W] < 1)
+		for (int i = 0; i < n;) {
+			if (kind[i] == 1 && !P[SLAM_TAILS]) { i++; continue; }
+			int j = i + 1, last = i, cols = 1 << (col[i] & 31);
+			while (j < n && t[j] - t[last] <= (kind[j] == 1 || kind[last] == 1 ? P[SLAM_TGAP] : P[SLAM_GAP])) {
+				if (kind[j] != 1 || P[SLAM_TAILS]) { cols |= 1 << (col[j] & 31); last = j; }
+				j++;
+			}
+			int f = -1;
+			for (int k = i; k <= last && f < 0; k++) if (kind[k] != 1) f = k;
+			if (f >= 0 && __builtin_popcount(cols) >= P[FULL_CHORD] && t[last] - t[i] > 1e-4) {
+				int seen = 0;
+				for (int k = i; k <= last; k++) {
+					if (kind[k] == 1 && !P[SLAM_TAILS]) continue;
+					if (kind[k] != 1 && !(seen & (1 << (col[k] & 31)))) { seen |= 1 << (col[k] & 31); tt[k] = t[f]; }
+					else grp[k] = f;
+				}
+			}
+			i = last + 1;
+		}
 	int nh = 0;
-	for (int k = 0; k < n; k++) nh += kind[k] != 1;
+	for (int k = 0; k < n; k++) nh += kind[k] != 1 && grp[k] < 0;
 	double* th = malloc(sizeof(double) * (nh + 1));
 	int* ch = malloc(sizeof(int) * (nh + 1));
 	double* dh = malloc(sizeof(double) * (nh + 1));
+	int* hi = malloc(sizeof(int) * (n + 1));
 	int m = 0;
-	for (int k = 0; k < n; k++) if (kind[k] != 1) { th[m] = t[k]; ch[m] = col[k]; m++; }
+	for (int k = 0; k < n; k++) {
+		hi[k] = -1;
+		if (kind[k] != 1 && grp[k] < 0) { th[m] = tt[k]; ch[m] = col[k]; hi[k] = m++; }
+	}
 	if (nh > 0) note_diff(nh, th, ch, dh, NULL);
 	int h = -1;
 	for (int k = 0; k < n; k++) {
 		double hf = 1 + P[LN_HOLD_W] * hs[k] + P[LN_HOLD_X] * ho[k];
-		if (kind[k] != 1) { h++; d[k] = dh[h] * hf; }
-		else d[k] = P[LN_TAIL_D] * (h >= 0 ? dh[h] : (nh ? dh[0] : 1)) * hf;
+		double s = ln_len(kind[k], dur[k]);
+		if (grp[k] >= 0) d[k] = P[SLAM_W] * dh[hi[grp[k]]] * hf;
+		else if (kind[k] != 1) { h = hi[k]; d[k] = dh[h] * hf; }
+		else d[k] = P[LN_TAIL_D] * (h >= 0 ? dh[h] : (nh ? dh[0] : 1)) * hf * s;
 		if (d[k] < 1e-6) d[k] = 1e-6;
 	}
-	free(th); free(ch); free(dh);
+	free(th); free(ch); free(dh); free(hi); free(grp); free(tt);
 }
 
 // survival: start full (100), +O2_GAIN per hit, -O2_MISS per miss; fails when the expected gauge
@@ -432,31 +484,39 @@ static double o2_search(int n, const double* d, const double* w, int mode)
 }
 
 // out[0]: the ln skill (O2_MIX of survival and miss-share), out[1] survival, out[2] miss-share
-void o2calc(int n, const double* t, const int* col, const int* kind, const double* hs, const double* ho, double* out)
+void o2calc(int n, const double* t, const int* col, const int* kind, const double* hs, const double* ho, const double* dur, double* out)
 {
 	double* d = malloc(sizeof(double) * n);
 	double* w = malloc(sizeof(double) * n);
-	o2_diff(n, t, col, kind, hs, ho, d);
+	o2_diff(n, t, col, kind, hs, ho, dur, d);
 	for (int k = 0; k < n; k++) w[k] = 1;
 	// a long note head (a head followed later by its release) counts LN_HEAD_W in the gauge
 	// (the caller marks heads of long notes with kind 2 -> treated as heads)
-	for (int k = 0; k < n; k++) if (kind[k] == 2) w[k] = P[LN_HEAD_W];
+	for (int k = 0; k < n; k++) if (kind[k] == 2) w[k] = 1 + (P[LN_HEAD_W] - 1) * ln_len(2, dur[k]);
 	double a = o2_search(n, d, w, 0), b = o2_search(n, d, w, 1);
 	out[1] = a; out[2] = b;
 	out[0] = (1 - P[O2_MIX]) * a + P[O2_MIX] * b;
+	// a chart of (almost) only taps is easy in O2Jam: ln(1 - (1 - TAP_D) share^TAP_EXP) where share is
+	// the taps' share of the heads (a long note under TAP_LN s counts as a tap)
+	double taps = 0, heads = 0;
+	for (int k = 0; k < n; k++) if (kind[k] != 1) { heads++; taps += kind[k] == 0 || dur[k] < P[TAP_LN]; }
+	if (heads > 0 && P[TAP_D] < 1) {
+		double c = log(1 - (1 - P[TAP_D]) * pow(taps / heads, P[TAP_EXP]));
+		out[0] += c; out[1] += c; out[2] += c;
+	}
 	free(d); free(w);
 }
 
-void o2calc_all(int m, const int* off, const double* t, const int* col, const int* kind, const double* hs, const double* ho, double* out)
+void o2calc_all(int m, const int* off, const double* t, const int* col, const int* kind, const double* hs, const double* ho, const double* dur, double* out)
 {
 	#pragma omp parallel for schedule(dynamic)
 	for (int i = 0; i < m; i++)
-		o2calc(off[i + 1] - off[i], t + off[i], col + off[i], kind + off[i], hs + off[i], ho + off[i], out + 3 * i);
+		o2calc(off[i + 1] - off[i], t + off[i], col + off[i], kind + off[i], hs + off[i], ho + off[i], dur + off[i], out + 3 * i);
 }
 
 // every note's ln difficulty (o2_diff), for the debug views
-void o2notes(int n, const double* t, const int* col, const int* kind, const double* hs, const double* ho, double* ld)
+void o2notes(int n, const double* t, const int* col, const int* kind, const double* hs, const double* ho, const double* dur, double* ld)
 {
-	o2_diff(n, t, col, kind, hs, ho, ld);
+	o2_diff(n, t, col, kind, hs, ho, dur, ld);
 	for (int k = 0; k < n; k++) ld[k] = log(ld[k]);
 }

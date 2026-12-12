@@ -280,9 +280,17 @@ local dpStepsTypes = {StepsType_Kb7_Double14 = true, StepsType_Kb7_Double10 = tr
 function getBestBMSLampForSong(song)
 	local best
 	local dp = isBMSDoubleStyle(GAMESTATE:GetCurrentStyle())
+	-- r10: the key mode picked in the song select decides (9K too)
+	local mode = FILTERMAN and FILTERMAN.GetKeyModeFilter and FILTERMAN:GetKeyModeFilter() or nil
 	for _, st in ipairs(song:GetAllSteps()) do
 		local stt = st:GetStepsType()
-		if (dp and dpStepsTypes[stt]) or (not dp and stt == "StepsType_Kb7_Single") then
+		local match
+		if mode then
+			match = stt == mode
+		else
+			match = (dp and dpStepsTypes[stt]) or (not dp and stt == "StepsType_Kb7_Single")
+		end
+		if match then
 			local lamp = getBestBMSLamp(st:GetChartKey())
 			if lamp and (best == nil or lamp < best) then
 				best = lamp
@@ -298,12 +306,26 @@ function getBMSLevel(song, steps)
 	local group = song and song:GetGroupName() or ""
 	-- DP charts (14K, 10K): a "DP12" pack name, else the chart's own level
 	if steps and dpStepsTypes[steps:GetStepsType()] then
+		-- the DP tables: δ (DP delta, "BMS2SM - DPDelta05") and ★ (DP insane,
+		-- "DPInsane01")
+		local dd = group:match("[Dd][Pp][Dd]elta%s*(%d+)%s*$")
+		if dd then
+			return tonumber(dd), "\206\180" .. tonumber(dd)
+		end
+		local di = group:match("[Dd][Pp][Ii]nsane%s*(%d+)%s*$")
+		if di then
+			return tonumber(di), "\226\152\133" .. tonumber(di)
+		end
 		local dlvl = group:match("[Dd][Pp]%s*(%d+)%s*$")
 		if dlvl then
 			return tonumber(dlvl), "DP" .. dlvl
 		end
 		local prefix = steps:GetStepsType() == "StepsType_Kb7_Double10" and "10K " or "DP"
 		return -2, prefix .. tostring(steps:GetMeter())
+	end
+	-- r10: 9K charts show their own level
+	if steps and steps:GetStepsType() == "StepsType_Kb7_Nine" then
+		return -2, "9K " .. tostring(steps:GetMeter())
 	end
 	local lvl = group:match("[Ss][Pp]%s*(%d+)%s*$")
 	if lvl then

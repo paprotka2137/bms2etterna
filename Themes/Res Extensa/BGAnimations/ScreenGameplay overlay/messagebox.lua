@@ -1,120 +1,267 @@
-local settext = BitmapText.settext
-local isPractice = GAMESTATE:IsPracticeMode()
+-- Customize Gameplay panel (res extensa): the list of elements on screen,
+-- grouped, with the picked element's values. Clicking a row picks it; the
+-- keys and the dragging are in Scripts/02 CustomizeGameplay.lua.
 
-local function highlight(self)
-	self:queuecommand("Highlight")
+local function trans(line, fallback)
+	if THEME:HasString("CustomizeGameplay", line) then
+		return THEME:GetString("CustomizeGameplay", line)
+	end
+	return fallback or line
 end
 
-local function highlightIfOver(self)
-	if isOver(self) then
-		self:diffusealpha(0.2)
-	else
-		self:diffusealpha(1)
+local W = 200	-- panel width
+local pad = 6
+local rowH = 11
+local headerH = 16
+local textZoom = 0.36
+local maxRows = 56
+
+local panelX = SCREEN_WIDTH - W - 10
+local panelY = 24
+
+local frame	-- the panel
+local bg
+local header
+local headerText
+local rows = {}	-- row actor frames
+local rowInfo = {}	-- what each row shows
+local lastAutoplay
+local panelDrag	-- {dx, dy} while the header is dragged
+
+local colors = {
+	group = color("0.55,0.62,0.75,1"),
+	element = color("0.92,0.92,0.92,1"),
+	selected = color("1,0.86,0.35,1"),
+	title = color("1,1,1,1"),
+	mode = color("0.85,0.85,0.85,1"),
+	hint = color("0.6,0.6,0.6,1"),
+	note = color("1,0.5,0.4,1"),
+}
+
+local function hintLines()
+	return {
+		trans("PanelHint1", "Click / Tab: pick element, drag it to move"),
+		trans("PanelHint2", "Arrows: change   Shift: fine   Ctrl: size"),
+		trans("PanelHint3", "PgUp/PgDn: position / size / ...   Wheel: size"),
+		trans("PanelHint4", "Backspace: default (Shift: all)   Ctrl+Z: undo"),
+		trans("PanelHint5", "Right click: drop pick   H: hide panel"),
+	}
+end
+
+local function modeText(mode)
+	return trans("Mode" .. mode.label, mode.label) .. ":  " .. MovableValueText(mode.key)
+end
+
+-- rebuild every row (full) or only the values of the picked element
+local function layout(full)
+	if frame == nil then
+		return
+	end
+	if not full then
+		for i, info in ipairs(rowInfo) do
+			if info.kind == "mode" and rows[i] then
+				rows[i]:GetChild("Text"):settext(modeText(info.mode))
+			end
+		end
+		return
+	end
+
+	frame:xy(panelX, panelY)
+	local hidden = Movable.panelHidden
+	headerText:settext(trans("PanelTitle", "Customize Gameplay") .. (hidden and "   (H)" or ""))
+
+	local lines = {}
+	if not hidden then
+		if getAutoplay() == 0 then
+			lines[#lines + 1] = {kind = "note", text = trans("PanelAutoplay", "Turn on autoplay with Shift+F8")}
+		end
+		for _, g in ipairs(MovableShownGroups()) do
+			lines[#lines + 1] = {kind = "group", text = trans(g.id, g.id)}
+			for _, n in ipairs(g.names) do
+				lines[#lines + 1] = {kind = "element", name = n, text = "  " .. trans("Element" .. n, n)}
+			end
+		end
+		if Movable.selName then
+			lines[#lines + 1] = {kind = "gap"}
+			lines[#lines + 1] = {kind = "title", text = trans("Element" .. Movable.selName, Movable.selName)}
+			for i, m in ipairs(MovableModes(Movable.selName)) do
+				lines[#lines + 1] = {kind = "mode", index = i, mode = m}
+			end
+		end
+		lines[#lines + 1] = {kind = "gap"}
+		for _, h in ipairs(hintLines()) do
+			lines[#lines + 1] = {kind = "hint", text = h}
+		end
+	end
+
+	rowInfo = {}
+	local y = headerH + 2
+	for i = 1, maxRows do
+		local row = rows[i]
+		local info = lines[i]
+		if info then
+			rowInfo[i] = info
+			local text = row:GetChild("Text")
+			local hl = row:GetChild("Highlight")
+			row:visible(true):y(y)
+			local selected = (info.kind == "element" and info.name == Movable.selName)
+				or (info.kind == "mode" and info.index == Movable.selMode)
+			local clickable = info.kind == "element" or info.kind == "mode"
+			hl:visible(clickable):diffusealpha(selected and 0.25 or 0)
+			if info.kind == "mode" then
+				text:settext(modeText(info.mode))
+			else
+				text:settext(info.text or "")
+			end
+			local c = colors[info.kind] or colors.element
+			if selected then
+				c = colors.selected
+			end
+			text:diffuse(c)
+			y = y + (info.kind == "gap" and rowH / 2 or rowH)
+		else
+			row:visible(false)
+			rowInfo[i] = nil
+		end
+	end
+	bg:visible(not hidden):zoomto(W, y + pad)
+end
+
+local function overPanel()
+	if bg == nil or frame == nil then
+		return false
+	end
+	return isOver(header) or (bg:GetVisible() and isOver(bg))
+end
+
+-- a click on the panel: true when it was on it
+local function panelClick()
+	if not overPanel() then
+		return false
+	end
+	if isOver(header) then
+		panelDrag = {INPUTFILTER:GetMouseX() - panelX, INPUTFILTER:GetMouseY() - panelY}
+		return true
+	end
+	for i, info in pairs(rowInfo) do
+		local hl = rows[i]:GetChild("Highlight")
+		if hl:GetVisible() and isOver(hl) then
+			if info.kind == "element" then
+				MovableSelect(info.name)
+			elseif info.kind == "mode" then
+				MovableSelect(Movable.selName, info.index)
+			end
+			break
+		end
+	end
+	return true
+end
+
+local function update(self)
+	if panelDrag then
+		if INPUTFILTER:IsBeingPressed("Mouse 0", "Mouse") then
+			panelX = clamp(INPUTFILTER:GetMouseX() - panelDrag[1], 0, SCREEN_WIDTH - W)
+			panelY = clamp(INPUTFILTER:GetMouseY() - panelDrag[2], 0, SCREEN_HEIGHT - headerH)
+			frame:xy(panelX, panelY)
+		else
+			panelDrag = nil
+		end
+	end
+	local ap = getAutoplay()
+	if ap ~= lastAutoplay then
+		lastAutoplay = ap
+		layout(true)
+	end
+	-- hover look on the rows
+	for i, info in pairs(rowInfo) do
+		local hl = rows[i]:GetChild("Highlight")
+		if hl:GetVisible() then
+			local selected = (info.kind == "element" and info.name == Movable.selName)
+				or (info.kind == "mode" and info.index == Movable.selMode)
+			if selected then
+				hl:diffusealpha(0.25)
+			elseif isOver(hl) then
+				hl:diffusealpha(0.12)
+			else
+				hl:diffusealpha(0)
+			end
+		end
 	end
 end
 
-local function transStr(line)
-	return THEME:GetString("CustomizeGameplay", line)
-end
-
-return Def.ActorFrame {
+local t = Def.ActorFrame {
+	Name = "CustomizePanel",
+	InitCommand = function(self)
+		frame = self
+		self:xy(panelX, panelY)
+	end,
 	OnCommand = function(self)
-		if SCREENMAN:GetTopScreen():GetName() == "ScreenGameplaySyncMachine" then 
+		if SCREENMAN:GetTopScreen():GetName() == "ScreenGameplaySyncMachine" then
 			self:visible(false)
+			return
 		end
+		Movable.panelClick = panelClick
+		Movable.panelOver = overPanel
 		SCREENMAN:GetTopScreen():AddInputCallback(MovableInput)
-		self:SetUpdateFunction(highlight)
+		self:SetUpdateFunction(update)
+		-- the elements say they are there in their own Init/On commands
+		self:sleep(0.1):queuecommand("Build")
+	end,
+	BuildCommand = function(self)
+		layout(true)
 	end,
 	OffCommand = function(self)
 		-- save CustomizeGameplay changes when leaving the screen
 		playerConfig:save(pn_to_profile_slot(PLAYER_1))
 	end,
-	Def.BitmapText {
-		Name = "message",
-		Font = "Common Normal",
+	MovablePanelUpdateMessageCommand = function(self, params)
+		layout(params and params.full)
+	end,
+	Def.Quad {
+		Name = "BG",
 		InitCommand = function(self)
-			Movable.message = self
-			self:horizalign(left):vertalign(top):shadowlength(2):xy(10, 20):zoom(.5):visible(false)
+			bg = self
+			self:halign(0):valign(0):zoomto(W, 100):diffuse(color("0,0,0,0.78"))
+		end
+	},
+	Def.Quad {
+		Name = "Header",
+		InitCommand = function(self)
+			header = self
+			self:halign(0):valign(0):zoomto(W, headerH):diffuse(color("0.2,0.26,0.38,0.95"))
 		end
 	},
 	Def.BitmapText {
-		Name = "Instructions",
+		Name = "HeaderText",
 		Font = "Common Normal",
 		InitCommand = function(self)
-			self:horizalign(left):vertalign(top):xy(SCREEN_WIDTH - 240, 20):zoom(.375):visible(true)
-		end,
-		HighlightCommand = function(self)
-			highlightIfOver(self)
-		end,
-		OnCommand = function(self)
-			local text = {
-				transStr("InstructionAutoplay"),
-				transStr("InstructionPressKeys"),
-				transStr("InstructionCancel"),
-				"1: "..transStr("JudgmentPosition"),
-				"2: "..transStr("JudgmentSize"),
-				"3: "..transStr("ComboPosition"),
-				"4: "..transStr("ComboSize"),
-				"5: "..transStr("ErrorBarPosition"),
-				"6: "..transStr("ErrorBarSize"),
-				"7: "..transStr("TargetTrackerPosition"),
-				"8: "..transStr("TargetTrackerSize"),
-				"9: "..transStr("FullProgressBarPosition"),
-				"0: "..transStr("FullProgressBarSize"),
-				"q: "..transStr("MiniProgressBarPosition"),
-				"w: "..transStr("DisplayPercentPosition"),
-				"e: "..transStr("DisplayPercentSize"),
-				"r: "..transStr("NotefieldPosition"),
-				"t: "..transStr("NotefieldSize"),
-				"y: "..transStr("NPSDisplayPosition"),
-				"u: "..transStr("NPSDisplaySize"),
-				"i: "..transStr("NPSGraphPosition"),
-				"o: "..transStr("NPSGraphSize"),
-				"p: "..transStr("JudgeCounterPosition"),
-				"a: "..transStr("LeaderboardPosition"),
-				"s: "..transStr("LeaderboardSize"),
-				"d: "..transStr("LeaderboardSpacing"),
-				"f: "..transStr("ReplayButtonPosition"),
-				--"g: Replay Buttons Size",
-				"h: "..transStr("ReplayButtonSpacing"),
-				"j: "..transStr("LifebarPosition"),
-				"k: "..transStr("LifebarSize"),
-				"l: "..transStr("LifebarRotation"),
-				"x: "..transStr("BPMPosition"),
-				"c: "..transStr("BPMSize"),
-				"v: "..transStr("RatePosition"),
-				"b: "..transStr("RateSize"),
-				"n: "..transStr("NotefieldSpacing"),
-				"m: "..transStr("MeanPosition"),
-				",: "..transStr("MeanSize"),
-			}
-			table.insert(text, 1, transStr("EasyCustomize"))
-			if hideMSD and hideMSD() then
-				table.insert(text, ".: "..transStr("LaneOrderPosition"))
-				table.insert(text, ";: "..transStr("LaneOrderSize"))
-				if playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).PacemakerGraph then
-					table.insert(text, "/: "..transStr("PacemakerPosition"))
-					table.insert(text, "': "..transStr("PacemakerSize"))
-				end
-			end
-			if playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).ProgressBarStyle == 1 then
-				table.insert(text, "[: "..transStr("BMSSongInfoPosition"))
-				table.insert(text, "]: "..transStr("BMSSongInfoSize"))
-				table.insert(text, "-: "..transStr("BMSProgressPosition"))
-				table.insert(text, "=: "..transStr("BMSProgressSize"))
-			end
-			if playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).LaneCover ~= 0 then
-				local selectStr = THEME:GetString("GameButton", "Select")
-				table.insert(text, selectStr..": "..transStr("LaneCoverHeight"))
-			end
-			if isO2JamPlay and isO2JamPlay() then
-				table.insert(text, "g: "..transStr("O2JamPillsPosition"))
-				table.insert(text, "\\: "..transStr("O2JamPillsSize"))
-			end
-			if isPractice then
-				table.insert(text, "z: "..transStr("DensityGraphPosition"))
-			end
-			self:settext(table.concat(text, "\n"))
+			headerText = self
+			self:halign(0):valign(0.5):xy(pad, headerH / 2):zoom(0.42):diffuse(colors.title)
 		end
-	}
+	},
 }
+
+for i = 1, maxRows do
+	t[#t + 1] = Def.ActorFrame {
+		Name = "Row" .. i,
+		InitCommand = function(self)
+			rows[i] = self
+			self:visible(false)
+		end,
+		Def.Quad {
+			Name = "Highlight",
+			InitCommand = function(self)
+				self:halign(0):valign(0):x(2):zoomto(W - 4, rowH):diffuse(color("1,1,1,0"))
+			end
+		},
+		Def.BitmapText {
+			Name = "Text",
+			Font = "Common Normal",
+			InitCommand = function(self)
+				self:halign(0):valign(0.5):xy(pad, rowH / 2):zoom(textZoom):maxwidth((W - 2 * pad) / textZoom)
+			end
+		},
+	}
+end
+
+return t
