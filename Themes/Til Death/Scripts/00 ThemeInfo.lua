@@ -2,7 +2,7 @@
 
 themeInfo = {
 	Name = "'Til Death",
-	Version = "0.2.6",
+	Version = "0.2.7",
 	Date = "20260826"
 }
 
