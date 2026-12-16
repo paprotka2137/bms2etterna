@@ -17,6 +17,8 @@ if hideMSD() then
 			end
 		end,
 	}
+	-- bms1.6: the olive desktop the windows sit on, like song select
+	t[#t + 1] = vgGround()
 	return t
 end
 

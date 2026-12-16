@@ -210,11 +210,17 @@ local best = {ex = nil, miss = nil, lamp = 0, score = nil}
 local localScores = {}
 do
 	local rates = SCOREMAN:GetScoresByKey(steps:GetChartKey())
+	-- the plays compared with this one: the same rules (BMS / O2Jam) and the
+	-- same rate as it
+	local myRate, myO2 = score:GetMusicRate(), isO2JamScore(score)
 	if rates then
 		for _, hsl in pairs(rates) do
 			for _, s in ipairs(hsl:GetScores()) do
-				localScores[#localScores + 1] = s
-				if s:GetScoreKey() ~= score:GetScoreKey() and s:GetMusicRate() > 0.999 then
+				local same = not bmsScoreInView or bmsScoreInView(s, steps, myRate, myO2)
+				if same then
+					localScores[#localScores + 1] = s
+				end
+				if same and s:GetScoreKey() ~= score:GetScoreKey() then
 					local ex = exScore(s)
 					if best.ex == nil or ex > best.ex then
 						best.ex = ex
@@ -559,11 +565,27 @@ local function simulateGauge(name, samples)
 	local out = {}
 	local value = p[3]
 	local k = 1
+	-- O2Jam pills (Player::O2JamPill): 15 COOLs in a row give one, 5 at most;
+	-- a BAD uses one up and counts as a COOL, anything but a COOL starts over
+	local pills, streak = 0, 0
 	for i = 1, samples do
 		local tEnd = (i / samples) * finalSecond
 		while k <= #order and order[k][1] <= tEnd do
+			local jg = order[k][4]
+			if o2jam then
+				if jg == 4 and pills > 0 then
+					pills, streak, jg = pills - 1, 0, 1
+				elseif jg <= 2 then
+					streak = streak + 1
+					if streak >= 15 then
+						streak, pills = 0, math.min(pills + 1, 5)
+					end
+				else
+					streak = 0
+				end
+			end
 			if value > 0 or not p[1] then
-				local inc = change[order[k][4]]
+				local inc = change[jg]
 				if inc < 0 and value < p[7] then
 					inc = inc * p[8]
 				end
@@ -614,7 +636,11 @@ local function gaugeLife(name, samples)
 		pss:GetBMSGaugeRecord(gaugeIndex[name] - 1, finalSecond / math.max(score:GetMusicRate(), 0.01), samples)
 	if rec then
 		life = rec
-	elseif not usedGAS and name == gaugeName and isCurrentPlay then
+	-- the life record is only the gauge on an engine without gauge records:
+	-- a score opened from song select is rebuilt from its replay, has no
+	-- gauge record, and its life record is Etterna's own life bar (it
+	-- empties and refills on its own rules), so the gauge is replayed then
+	elseif not usedGAS and name == gaugeName and isCurrentPlay and not pss.GetBMSGaugeRecord then
 		local rate = score:GetMusicRate()
 		rate = rate > 0 and rate or 1
 		life = pss:GetLifeRecord(finalSecond / rate, samples)
@@ -657,6 +683,15 @@ do
 			laneText = "7654321"
 		end
 	end
+end
+
+-- what the lanes cell says: the option's name (a lane order the player
+-- picked is RANDOM too, like on the site); the order shows on mouse over
+local laneLabel = arrangeText
+if customLanes then
+	laneLabel = customLanes == "1234567" and "OFF" or "RANDOM"
+elseif arrange == 0 and not colorRandom then
+	laneLabel = "OFF"
 end
 
 local gaugeNames = {Easy = "EASY", Groove = "GROOVE", Hard = "HARD", ExHard = "EX HARD", Death = "DEATH"}
@@ -780,8 +815,13 @@ do
 			if laneText then
 				place("LanesLabel", 12)
 				local d = self:GetChild("LanesDigits")
-				local w = d:GetZoomedWidth() + 24
+				-- wide enough for the name and the order it turns into
+				d:settext(laneText)
+				local w = d:GetZoomedWidth()
+				d:settext(laneLabel)
+				w = math.max(w, d:GetZoomedWidth()) + 24
 				self:GetChild("LanesBox"):x(x):zoomto(w, 40)
+				self:GetChild("LanesHover"):x(x):zoomto(w, 40)
 				d:x(x + 12)
 				x = x + w + 40
 			else
@@ -813,7 +853,21 @@ do
 			self:halign(0):valign(0.5):y(y):zoomto(10, 40):diffuse(rxColor("white"))
 		end,
 	}
-	f[#f + 1] = part("LanesDigits", rxFont.black, 30, laneText or (arrangeText or ""), ink)
+	f[#f + 1] = part("LanesDigits", rxFont.black, 30, laneLabel or "", ink)
+	-- the mouse over the lanes cell shows the order played
+	f[#f + 1] = UIElements.QuadButton(1, 1) .. {
+		Name = "LanesHover",
+		InitCommand = function(self)
+			self:halign(0):valign(0.5):y(y):zoomto(10, 40):diffusealpha(0)
+			self:visible(laneText ~= nil)
+		end,
+		MouseOverCommand = function(self)
+			self:GetParent():GetChild("LanesDigits"):settext(laneText or laneLabel or "")
+		end,
+		MouseOutCommand = function(self)
+			self:GetParent():GetChild("LanesDigits"):settext(laneLabel or "")
+		end,
+	}
 	f[#f + 1] = part("Opts", rxFont.semibold, 20, optsText, rxColor("text"))
 	f[#f + 1] = part("Facts", rxFont.normal, 20, factsText, rxColor("muted"))
 	-- a click on the gauge / judge text shows the result on the next judge rank
@@ -1262,7 +1316,7 @@ do
 		end
 		return c
 	end
-	local CW, CH = 300, 132
+	local CW, CH = 300, 160
 	local hover = Def.ActorFrame {
 		Name = "GraphHover",
 		InitCommand = function(self)
@@ -1292,23 +1346,31 @@ do
 					self:halign(0):xy(18, 22):zoom(rxZoom(rxFont.heavy, 20)):diffuse(rxColor("white"))
 				end,
 			},
+			-- the accuracy up to that moment, big, with the DJ level it is on
 			LoadFont(rxFont.heavy) .. {
+				Name = "Acc",
+				InitCommand = function(self)
+					self:halign(0):xy(18, 56):zoom(rxZoom(rxFont.heavy, 26)):diffuse(rxColor("white"))
+					self:maxwidth((CW - 30) / rxZoom(rxFont.heavy, 26))
+				end,
+			},
+			LoadFont(rxFont.semibold) .. {
 				Name = "Note",
 				InitCommand = function(self)
-					self:halign(0):xy(18, 54):zoom(rxZoom(rxFont.heavy, 20))
+					self:halign(0):xy(18, 88):zoom(rxZoom(rxFont.semibold, 16))
 				end,
 			},
 			LoadFont(rxFont.semibold) .. {
 				Name = "Counts",
 				InitCommand = function(self)
-					self:halign(0):xy(18, 84):zoom(rxZoom(rxFont.semibold, 15)):diffuse(rxColor("muted"))
+					self:halign(0):xy(18, 114):zoom(rxZoom(rxFont.semibold, 15)):diffuse(rxColor("muted"))
 					self:maxwidth((CW - 30) / rxZoom(rxFont.semibold, 15))
 				end,
 			},
 			LoadFont(rxFont.semibold) .. {
 				Name = "Gauge",
 				InitCommand = function(self)
-					self:halign(0):xy(18, 110):zoom(rxZoom(rxFont.semibold, 16)):diffuse(lime)
+					self:halign(0):xy(18, 140):zoom(rxZoom(rxFont.semibold, 16)):diffuse(lime)
 				end,
 			},
 		},
@@ -1349,6 +1411,23 @@ do
 					note:settext("")
 				end
 				local c = countsTo(sec)
+				-- accuracy so far: EX score over the most it could be for the
+				-- notes judged up to here (O2Jam: COOL 2, GOOD 1 the same way)
+				local judged = c[1] + c[2] + c[3] + c[4] + c[5]
+				local acc = card:GetChild("Acc")
+				if judged > 0 then
+					local ex = o2jam and ((c[1] + c[2]) * 2 + c[3]) or (c[1] * 2 + c[2])
+					local rate = ex / (judged * 2)
+					local level = ""
+					if not o2jam then
+						-- DJ level by ninths, as the result's own
+						local names = {"F", "F", "E", "D", "C", "B", "A", "AA", "AAA"}
+						level = "  " .. names[math.max(1, math.min(9, math.floor(rate * 9) + 1))]
+					end
+					acc:settext(string.format("%.2f%%%s", rate * 100, level))
+				else
+					acc:settext("")
+				end
 				card:GetChild("Counts"):settext(string.format("%d / %d / %d / %d / %d so far", c[1], c[2], c[3], c[4], c[5]))
 				local view = viewGauges[viewIndex]
 				local life = gaugeLife(view, gaugeSamples)
@@ -1425,6 +1504,32 @@ do
 			local gap = exScore(s) - exScore(localScores[1])
 			row[#row + 1] = Text(rxFont.normal, RX1, y, 14, 1, 70, k == 1 and "" or signed(gap), rxColor("muted"))
 		end
+		-- a click on another score opens its result (needs a game that can)
+		if not mine then
+			row[#row + 1] = UIElements.QuadButton(1, 1) .. {
+				InitCommand = function(self)
+					self:halign(0):valign(0.5):xy(RX0, y):zoomto(RX1 - RX0, rowH - 4):diffuse(rxColor("white")):diffusealpha(0)
+				end,
+				MouseOverCommand = function(self)
+					self:diffusealpha(0.05)
+				end,
+				MouseOutCommand = function(self)
+					self:diffusealpha(0)
+				end,
+				MouseDownCommand = function(self, params)
+					if params.event ~= "DeviceButton_left mouse button" then
+						return
+					end
+					local scr = SCREENMAN:GetTopScreen()
+					if not scr or not scr.ShowEvalScreenForScore then
+						return
+					end
+					if not scr:ShowEvalScreenForScore(s) then
+						SCREENMAN:SystemMessage("This score can't be opened (no replay)")
+					end
+				end,
+			}
+		end
 		t[#t + 1] = row
 	end
 end
@@ -1459,7 +1564,12 @@ end
 local hasIR = BMSRanking and BMSRanking.loggedIn()
 if hasIR then
 	local R = BMSRanking
+	-- the site keeps O2Jam mode plays of a BMS chart on an "O" key: the
+	-- board of the rules this score was played by
 	local ck = steps:GetChartKey()
+	if o2jam and isO2JamSteps and not isO2JamSteps(steps) then
+		ck = "O" .. ck:sub(2)
+	end
 	local board
 
 	local ir = Def.ActorFrame {
@@ -1485,7 +1595,8 @@ if hasIR then
 			if params.ok and not rebuilt then
 				R.sendUnrankedCalc(params.chartkey, params.response)
 			end
-			if params.chartkey == ck then
+			-- the game names the chart by its own key, the board may be the "O" one
+			if params.chartkey == ck or params.chartkey == steps:GetChartKey() then
 				R.forget(ck)
 				board = R.chart(ck)
 				self:playcommand("Show")

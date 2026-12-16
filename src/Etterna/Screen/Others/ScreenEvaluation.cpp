@@ -28,6 +28,7 @@
 #include "Etterna/Singletons/ReplayManager.h"
 #include "Etterna/Actor/Gameplay/Player.h"
 #include "Etterna/Globals/rngthing.h"
+#include "Etterna/Screen/Others/ScreenSelectMusic.h"
 
 #define CHEER_DELAY_SECONDS THEME->GetMetricF(m_sName, "CheerDelaySeconds")
 #define BAR_ACTUAL_MAX_COMMAND THEME->GetMetricA(m_sName, "BarActualMaxCommand")
@@ -377,6 +378,25 @@ class LunaScreenEvaluation : public Luna<ScreenEvaluation>
 		LuaHelpers::Push(L, p->GetStageStats());
 		return 1;
 	}
+	// res extensa: shows another saved score of this chart (a row of the
+	// result screen's ranking) on a new result screen; false when it can't
+	// (no replay, another chart, multiplayer)
+	static int ShowEvalScreenForScore(T* p, lua_State* L)
+	{
+		auto* hs = Luna<HighScore>::check(L, 1);
+		if (p->IsTransitioning() || GAMESTATE->m_bInNetGameplay ||
+			p->GetName() != "ScreenEvaluationNormal" ||
+			!PrepareEvalScreenForScore(hs)) {
+			lua_pushboolean(L, false);
+			return 1;
+		}
+		Locator::getLogger()->info(
+		  "Viewing evaluation screen for score key {} from the result screen",
+		  hs->GetScoreKey().c_str());
+		SCREENMAN->SetNewScreen("ScreenEvaluationNormal");
+		lua_pushboolean(L, true);
+		return 1;
+	}
 	static int RescoreReplay(T* p, lua_State* L)
 	{
 		Locator::getLogger()->info("Rescoring ReplayData via Lua");
@@ -470,6 +490,7 @@ class LunaScreenEvaluation : public Luna<ScreenEvaluation>
 	LunaScreenEvaluation()
 	{
 		ADD_METHOD(GetStageStats);
+		ADD_METHOD(ShowEvalScreenForScore);
 		ADD_METHOD(RescoreReplay);
 		ADD_METHOD(GetReplayRate);
 		ADD_METHOD(GetReplayJudge);

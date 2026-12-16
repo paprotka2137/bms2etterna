@@ -88,7 +88,13 @@ local function toggleNoteField()
 		MESSAGEMAN:Broadcast("ChartPreviewOn") -- for banner reaction... lazy -mina
 		mcbootlarder:playcommand("SetupNoteField")
 		-- on 7k this whole frame sits off screen, the preview is moved back on
-		mcbootlarder:xy(prevX + (hideMSD() and SCREEN_WIDTH * 2 or 0), prevY)
+		-- bms1.6 chart browser layout: in the middle of the preview window
+		-- (previewbg.lua), under its caption
+		local bx, by = 0, 0
+		if hideMSD() and BMS16BrowserLayout then
+			bx, by = 128 * ecfnScale(), 100 * ecfnScale()
+		end
+		mcbootlarder:xy(prevX + (hideMSD() and SCREEN_WIDTH * 2 or 0) + bx, prevY + by)
 		mcbootlarder:diffusealpha(1)
 
 		pOptions = GAMESTATE:GetPlayerState():GetCurrentPlayerOptions()

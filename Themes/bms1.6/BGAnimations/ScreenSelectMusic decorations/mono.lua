@@ -27,6 +27,8 @@ local replayCache = {}
 ---------------------------------------------------------------------------
 
 local data = {}
+-- the chart browser's right column (rightcol.lua) reads the same numbers
+BMS16SelectData = data
 
 local function tns(s, x)
 	return s:GetTapNoteScore("TapNoteScore_" .. x)
@@ -78,6 +80,7 @@ local function readChart()
 	local song = GAMESTATE:GetCurrentSong()
 	local steps = GAMESTATE:GetCurrentSteps()
 	data = {song = song, steps = steps}
+	BMS16SelectData = data
 	if not song then
 		return
 	end
@@ -126,7 +129,10 @@ local function readChart()
 	if rates then
 		for _, hsl in pairs(rates) do
 			for _, s in ipairs(hsl:GetScores()) do
-				all[#all + 1] = s
+				-- only the plays of the play mode (BMS / O2Jam) and rate picked now
+				if not bmsScoreInView or bmsScoreInView(s, steps) then
+					all[#all + 1] = s
+				end
 			end
 		end
 	end
@@ -137,7 +143,8 @@ local function readChart()
 		if s:GetWifeGrade() ~= "Grade_Failed" then
 			data.clears = data.clears + 1
 		end
-		if s:GetMusicRate() > 0.999 then
+		-- the list holds only the picked rate's plays already
+		if bmsScoreInView or s:GetMusicRate() > 0.999 then
 			local ex = exScore(s)
 			if data.best == nil or ex > data.bestEx then
 				data.best = s
@@ -408,6 +415,15 @@ local t = Def.ActorFrame {
 	end,
 	CurrentRateChangedMessageCommand = function(self)
 		self:queuecommand("Heavy")
+		self:queuecommand("WheelLamps")
+	end,
+	-- lamps go by the play mode and rate picked now: the bars draw them again
+	WheelLampsCommand = function(self)
+		local top = SCREENMAN:GetTopScreen()
+		local wheel = top and top.GetMusicWheel and top:GetMusicWheel()
+		if wheel and wheel.RebuildWheelItems then
+			wheel:RebuildWheelItems()
+		end
 	end,
 	DelayedChartUpdateMessageCommand = function(self)
 		self:GetChild("HeavyTimer"):playcommand("Wait")
@@ -419,6 +435,7 @@ local t = Def.ActorFrame {
 		-- another mode reads the chart again (rules, scores)
 		if params and params.kind == "PlayMode" then
 			self:playcommand("Heavy")
+			self:queuecommand("WheelLamps")
 			return
 		end
 		self:playcommand("Refresh")
@@ -481,6 +498,10 @@ do
 			end)
 			self:SetUpdateFunctionInterval(0.05)
 		end,
+		-- the chart browser hides the wheel and its rail with it
+		BMS16BrowserStateMessageCommand = function(self, params)
+			self:visible(not params.open)
+		end,
 	}
 	-- bms1.6: a sunken scroll track with a raised thumb
 	f[#f + 1] = vgField(1878, top, 20, h)
@@ -504,6 +525,11 @@ do
 	local wide = SCREEN_WIDTH * 0.56
 	local narrow = capWideScale(360, 400)
 	local top, bottom = 41, SCREEN_HEIGHT - 82
+	local winX = 10
+	-- bms1.6: in the chart browser's place, like the other windows
+	if ECFNWindow then
+		top, bottom, winX = ECFNWindow.top - 4, ECFNWindow.bottom(), ECFNWindow.x
+	end
 	local widths = {
 		[2] = wide, -- Scores
 		-- as wide as the Ranking list itself (ranking.lua uses ECFNWindow.width)
@@ -544,11 +570,9 @@ do
 				self:GetChild("L"):xy(-4, -2):zoomto(1, hh):diffuse(rxColor("line2"))
 				self:GetChild("B"):xy(-4, hh - 3):zoomto(w + 8, 1):diffuse(rxColor("line"))
 				self:GetChild("R"):xy(w + 3, -2):zoomto(1, hh):diffuse(rxColor("line"))
-				self:stoptweening():visible(true):xy(10 - 560, top)
-				self:diffusealpha(0):bouncebegin(0.2):x(10):diffusealpha(1)
+				self:stoptweening():visible(true):xy(winX, top):diffusealpha(1)
 			elseif self:GetVisible() then
-				self:stoptweening():bouncebegin(0.2):addx(-560):diffusealpha(0)
-				self:sleep(0.04):queuecommand("Hide")
+				self:stoptweening():visible(false)
 			end
 		end,
 		HideCommand = function(self)
@@ -567,9 +591,10 @@ local p = Def.ActorFrame {
 		self.preview = false
 		self:visible(true)
 	end,
+	-- (the chart browser layout keeps them: they are in their own column)
 	ChartPreviewOnMessageCommand = function(self)
 		self.preview = true
-		self:visible(false)
+		self:visible(BMS16BrowserLayout == true)
 	end,
 	ChartPreviewOffMessageCommand = function(self)
 		self.preview = false
@@ -579,7 +604,7 @@ local p = Def.ActorFrame {
 	-- rows don't sit over the song's text; the search tab types in the top bar
 	TabChangedMessageCommand = function(self)
 		local i = getTabIndex()
-		self:visible(not self.preview and (i == 0 or i == 3))
+		self:visible(BMS16BrowserLayout == true or (not self.preview and (i == 0 or i == 3)))
 	end,
 }
 t[#t + 1] = p
@@ -933,40 +958,92 @@ do
 			end,
 		},
 	}
-	-- a 2x2 grid in the right column, over the best score
-	local cw = (RR - RL) / 2
-	for i, o in ipairs(options) do
-		local x = RL + ((i - 1) % 2) * cw
-		local y0 = y0 + math.floor((i - 1) / 2) * 92
-		if type(o.label) == "function" then
-			p[#p + 1] = rxText(rxFont.normal, x, y0 + 14, 13, 0, cw - 16, function()
-				return string.upper(o.label())
-			end, rxColor("muted"))
-		else
-			p[#p + 1] = rxLabel(rxFont.normal, x, y0 + 14, 13, 0, string.upper(o.label), rxColor("muted"), cw - 16)
-		end
-		p[#p + 1] = rxText(rxFont.semibold, x, y0 + 44, 26, 0, cw - 16, function()
-			return o.value()
-		end, rxColor("text"))
-		p[#p + 1] = rxClick(x, y0, cw - 8, 70, o.click, noTab)
+	-- DP / 10K (like Res Extensa): the 2P side's own lanes (SAME = the 1P
+	-- option on both sides) and FLIP (the sides swap)
+	local function dp()
+		return hasBMSArrange2P ~= nil and hasBMSArrange2P() and isBMSDoubleStyle(GAMESTATE:GetCurrentStyle())
 	end
-	-- the play mode, one line under the grid: BMS or O2Jam rules, Auto lets
-	-- the chart decide
-	local my = y0 + 184
-	p[#p + 1] = rxLabel(rxFont.normal, RL, my, 13, 0, "MODE", rxColor("muted"), 80)
-	p[#p + 1] = rxText(rxFont.semibold, RL + 80, my, 20, 0, RR - RL - 96, function()
-		if not data.steps then
-			return nil
+	local lanes1P = {
+		label = function()
+			return THEME:GetString("GeneralInfo", "ProfileArrange") .. " 1P"
+		end,
+		value = options[1].value,
+		click = options[1].click,
+	}
+	local lanes2P = {
+		label = "LANES 2P",
+		value = getBMSArrange2PText,
+		click = function(event)
+			if event == "DeviceButton_left mouse button" then
+				changeBMSArrange2P(1)
+			elseif event == "DeviceButton_right mouse button" then
+				changeBMSArrange2P(-1)
+			end
+		end,
+	}
+	local flip = {
+		label = "FLIP",
+		value = function()
+			return getBMSFlip() and "On" or "Off"
+		end,
+		click = function(event)
+			if event == "DeviceButton_left mouse button" or event == "DeviceButton_right mouse button" then
+				toggleBMSFlip()
+			end
+		end,
+	}
+	-- SP: a 2x2 grid in the right column, over the best score. DP: 2x3
+	-- (lanes 1P, lanes 2P / gauge, auto shift / judge, flip). Refresh shows
+	-- the one of the key mode picked (hidden cells take no clicks).
+	-- (user asked 2026-12-15: DP's third row fell under the tabs, and the
+	-- text was small) DP gets three columns, so both grids are two rows high
+	local function layout(list, pitch, valuePx, modeY, forDP, cols)
+		local f = Def.ActorFrame {
+			RefreshCommand = function(self)
+				self:visible(dp() == forDP)
+			end,
+		}
+		cols = cols or 2
+		local cw = (RR - RL) / cols
+		for i, o in ipairs(list) do
+			local x = RL + ((i - 1) % cols) * cw
+			local y = y0 + math.floor((i - 1) / cols) * pitch
+			if type(o.label) == "function" then
+				f[#f + 1] = rxText(rxFont.normal, x, y + 14, 17, 0, cw - 16, function()
+					return string.upper(o.label())
+				end, rxColor("muted"))
+			else
+				f[#f + 1] = rxLabel(rxFont.normal, x, y + 14, 17, 0, string.upper(o.label), rxColor("muted"), cw - 16)
+			end
+			-- bms1.6 (user asked 2026-12-16, like the mockup): each value in a
+			-- darker sunken box under its label
+			f[#f + 1] = vgField(x, y + 29, cw - 14, 38, "panel", 0.9)
+			f[#f + 1] = rxText(rxFont.semibold, x + 10, y + 48, valuePx, 0, cw - 34, function()
+				return o.value()
+			end, rxColor("text"))
+			f[#f + 1] = rxClick(x, y, cw - 8, pitch - 22, o.click, noTab)
 		end
-		return getBMSPlayModeText(data.steps)
-	end, rxColor("text"))
-	p[#p + 1] = rxClick(RL, my - 14, RR - RL - 8, 28, function(event)
-		if event == "DeviceButton_left mouse button" then
-			changeBMSOption("PlayMode", 1)
-		elseif event == "DeviceButton_right mouse button" then
-			changeBMSOption("PlayMode", -1)
-		end
-	end, noTab)
+		-- the play mode, one line under the grid: BMS or O2Jam rules, Auto
+		-- lets the chart decide
+		local my = y0 + modeY
+		f[#f + 1] = rxLabel(rxFont.normal, RL, my, 17, 0, "MODE", rxColor("muted"), 80)
+		f[#f + 1] = rxText(rxFont.semibold, RL + 80, my, 24, 0, RR - RL - 96, function()
+			if not data.steps then
+				return nil
+			end
+			return getBMSPlayModeText(data.steps)
+		end, rxColor("text"))
+		f[#f + 1] = rxClick(RL, my - 14, RR - RL - 8, 28, function(event)
+			if event == "DeviceButton_left mouse button" then
+				changeBMSOption("PlayMode", 1)
+			elseif event == "DeviceButton_right mouse button" then
+				changeBMSOption("PlayMode", -1)
+			end
+		end, noTab)
+		return f
+	end
+	p[#p + 1] = layout(options, 92, 32, 190, false, 2)
+	p[#p + 1] = layout({lanes1P, lanes2P, flip, options[2], options[3], options[4]}, 92, 27, 190, true, 3)
 end
 
 local markScore = #p + 1
@@ -1546,10 +1623,21 @@ do
 		items[i] = p[i]
 		p[i] = nil
 	end
-	local function frame(a, b, x, y, z, shadow)
+	-- alt: the block's place in the chart browser layout (browser.lua), a
+	-- column right of the table
+	local function frame(a, b, x, y, z, shadow, alt)
 		local f = Def.ActorFrame {
 			InitCommand = function(self)
 				self:xy(x, y):zoom(z)
+			end,
+			BMS16BrowserStateMessageCommand = function(self, params)
+				if not alt then
+					self:visible(not params.open)
+				elseif params.open then
+					self:xy(alt[1], alt[2]):zoom(alt[3])
+				else
+					self:xy(x, y):zoom(z)
+				end
 			end,
 		}
 		for i = a, b do
@@ -1569,20 +1657,40 @@ do
 		end
 		return f
 	end
-	for i = 1, markHeader - 1 do
-		p[#p + 1] = items[i]
-	end
+	-- the bar's panel and lines, gone in the browser layout
+	p[#p + 1] = frame(1, markHeader - 1, 0, 0, 1)
+	-- the browser layout's right column: the picture on top (the underlay
+	-- draws it), a panel with the chart, your best and the options under it
+	local CX, CW = 1374, 522
+	p[#p + 1] = Def.ActorFrame {
+		InitCommand = function(self)
+			self:visible(false)
+		end,
+		BMS16BrowserStateMessageCommand = function(self, params)
+			self:visible(params.open)
+		end,
+		vgEdges(CX, 92, CW, 248, true),
+		vgPanel(CX, 352, CW, 558, "bg", 0.92),
+		vgGroup(CX + 14, 372, CW - 28, 142, "Chart info", 15),
+		vgGroup(CX + 14, 532, CW - 28, 122, "Your best", 15),
+		vgGroup(CX + 14, 674, CW - 28, 226, "Options", 15),
+	}
+	local bz = 0.88
 	-- block (content x0, y0) lands at (tx, ty) at zoom z
 	local function at(x0, y0, tx, ty, z)
 		return tx - x0 * z, ty - y0 * z
 	end
 	local z = 0.78
+	local function alt(x0, y0, tx, ty, zz)
+		local ax, ay = at(x0, y0, tx, ty, zz)
+		return {ax, ay, zz}
+	end
 	local hx, hy = at(L, 104, 40, 486, 1.15)
-	p[#p + 1] = frame(markHeader, markChart - 1, hx, hy, 1.15, true)
+	p[#p + 1] = frame(markHeader, markChart - 1, hx, hy, 1.15, true, alt(L, 104, CX + 16, 200, 0.62))
 	local cx, cy = at(L, 316, KB.x + 16, KB.y + 12, z)
 	p[#p + 1] = frame(markChart, markOptions - 1, cx, cy, z)
 	local ox, oy = at(RL, 104, KB.x + 912, KB.y + 20, z)
-	p[#p + 1] = frame(markOptions, markScore - 1, ox, oy, z)
+	p[#p + 1] = frame(markOptions, markScore - 1, ox, oy, z, false, alt(RL, 104, CX + 28, 700, bz))
 	local sx, sy = at(L, 626, KB.x + 466, KB.y + 16, z)
 	p[#p + 1] = frame(markScore, #items, sx, sy, z)
 end

@@ -1933,7 +1933,12 @@ class LunaGameState : public Luna<GameState>
 		LuaHelpers::Push(
 		  L,
 		  NoteDataUtil::BMSLaneOrderOfKeymode(
-			po.m_BMSArrange, po.m_sBMSLanes, p->m_iStageSeed, cols));
+			po.m_BMSArrange,
+			po.m_sBMSLanes,
+			po.m_bBMSArrange2P ? po.m_BMSArrange2P : po.m_BMSArrange,
+			po.m_bBMSArrange2P ? po.m_sBMSLanes2P : po.m_sBMSLanes,
+			p->m_iStageSeed,
+			cols));
 		return 1;
 	}
 	static int JoinInput(T* p, lua_State* L)

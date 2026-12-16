@@ -585,6 +585,11 @@ FillInHighScore(const PlayerStageStats& pss,
 			asModifiers.push_back(sSongOptions);
 		}
 	}
+	// res extensa: autoplay was on during the play (Shift+F8): the score
+	// says so, the ranking site never takes it (now or from "upload local
+	// scores")
+	if (pss.everusedautoplay)
+		asModifiers.push_back("Autoplay");
 	const auto modstr = join(", ", asModifiers);
 	hs.SetModifiers(modstr);
 
@@ -657,8 +662,7 @@ FillInHighScore(const PlayerStageStats& pss,
 			po.m_bTurns[PlayerOptions::TURN_SOFT_SHUFFLE] = false;
 			po.m_bTurns[PlayerOptions::TURN_SUPER_SHUFFLE] = false;
 			po.m_bTurns[PlayerOptions::TURN_HRAN_SHUFFLE] = false;
-			if (po.UsesSeededBMSArrange())
-				po.m_BMSArrange = BMSArrange_Off;
+			po.DropSeededBMSArrange();
 		} else {
 			GAMESTATE->m_iStageSeed = hs.GetStageSeed();
 		}
@@ -830,8 +834,9 @@ StageStats::FinalizeScores()
 		hs.WriteInputData();
 	}
 
-	// BMS 7k ranking site: send the play (replay included) when logged in
-	if (m_bLivePlay) {
+	// BMS 7k ranking site: send the play (replay included) when logged in,
+	// never one autoplay was on in
+	if (m_bLivePlay && !m_bUsedAutoplay && !m_player.everusedautoplay) {
 		// the gauge over the song for the site's graph: 200 samples, 0-100.
 		// It is the last gauge in use: the gauge that survived an auto shift
 		// clear, or the one auto shift ended on when the play failed (so a

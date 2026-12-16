@@ -94,8 +94,12 @@ ScreenGameplayReplay::ScreenGameplayReplay()
 			}
 			playerOptions.m_BMSArrange = po.m_BMSArrange;
 			playerOptions.m_sBMSLanes = po.m_sBMSLanes;
-			if (settings.replayRngSeed == 0 && po.UsesSeededBMSArrange())
-				playerOptions.m_BMSArrange = BMSArrange_Off;
+			playerOptions.m_bBMSArrange2P = po.m_bBMSArrange2P;
+			playerOptions.m_BMSArrange2P = po.m_BMSArrange2P;
+			playerOptions.m_sBMSLanes2P = po.m_sBMSLanes2P;
+			playerOptions.m_bBMSFlip = po.m_bBMSFlip;
+			if (settings.replayRngSeed == 0)
+				playerOptions.DropSeededBMSArrange();
 		};
 		f(GAMESTATE->m_pPlayerState->m_PlayerOptions.GetPreferred());
 		f(GAMESTATE->m_pPlayerState->m_PlayerOptions.GetCurrent());

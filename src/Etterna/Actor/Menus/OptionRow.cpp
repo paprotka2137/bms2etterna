@@ -99,6 +99,13 @@ OptionRowType::Load(const std::string& sMetricsGroup, Actor* pParent)
 	COLOR_SELECTED.Load(sMetricsGroup, "ColorSelected");
 	COLOR_NOT_SELECTED.Load(sMetricsGroup, "ColorNotSelected");
 	COLOR_DISABLED.Load(sMetricsGroup, "ColorDisabled");
+	m_bColorChosen = THEME->HasMetric(sMetricsGroup, "ColorChosen") &&
+					 THEME->HasMetric(sMetricsGroup, "ColorChosenNoFocus");
+	if (m_bColorChosen) {
+		m_ColorChosen = THEME->GetMetricC(sMetricsGroup, "ColorChosen");
+		m_ColorChosenNoFocus =
+		  THEME->GetMetricC(sMetricsGroup, "ColorChosenNoFocus");
+	}
 	TWEEN_SECONDS.Load(sMetricsGroup, "TweenSeconds");
 	SHOW_BPM_IN_SPEED_TITLE.Load(sMetricsGroup, "ShowBpmInSpeedTitle");
 	SHOW_MOD_ICONS.Load(sMetricsGroup, "ShowModIcons");
@@ -602,6 +609,7 @@ OptionRow::UpdateEnabledDisabled()
 			FAIL_M(ssprintf("Invalid option row layout: %i",
 							m_pHand->m_Def.m_layoutType));
 	}
+	ApplyChosenColors();
 }
 
 void
@@ -685,6 +693,7 @@ OptionRow::SetOneSelection(PlayerNumber pn, int iChoice)
 	*b = false;
 	vb[iChoice] = true;
 	NotifyHandlerOfSelection(pn, iChoice);
+	ApplyChosenColors();
 }
 
 void
@@ -776,7 +785,29 @@ OptionRow::SetSelected(PlayerNumber pn, int iChoice, bool b)
 	if (m_pHand->m_Def.m_bOneChoiceForAllPlayers)
 		pn = PLAYER_1;
 	m_vbSelected[iChoice] = b;
-	return NotifyHandlerOfSelection(pn, iChoice);
+	const auto changed = NotifyHandlerOfSelection(pn, iChoice);
+	ApplyChosenColors();
+	return changed;
+}
+
+void
+OptionRow::ApplyChosenColors()
+{
+	if (!m_pParentType->m_bColorChosen ||
+		m_pHand->m_Def.m_layoutType != LAYOUT_SHOW_ALL_IN_ROW ||
+		m_textItems.size() != m_vbSelected.size())
+		return;
+	const auto& c = m_bRowHasFocus ? m_pParentType->m_ColorChosen
+								   : m_pParentType->m_ColorChosenNoFocus;
+	// the others: the row's own color, as UpdateEnabledDisabled gives it
+	const auto bRowEnabled = !m_pHand->m_Def.m_vEnabledForPlayers.empty();
+	const RageColor other = m_bRowHasFocus ? m_pParentType->COLOR_SELECTED
+							: bRowEnabled  ? m_pParentType->COLOR_NOT_SELECTED
+										   : m_pParentType->COLOR_DISABLED;
+	for (size_t j = 0; j < m_textItems.size(); j++) {
+		m_textItems[j]->StopTweening();
+		m_textItems[j]->SetDiffuse(m_vbSelected[j] ? c : other);
+	}
 }
 
 bool

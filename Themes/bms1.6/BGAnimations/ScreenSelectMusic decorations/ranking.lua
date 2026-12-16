@@ -3,13 +3,17 @@
 -- LOCAL lists this profile's scores on it with the eval screen and replays.
 local R = BMSRanking
 local tab = 10
-local frameX = 10
-local frameY = 45
+local frameX = ECFNWindow and ECFNWindow.x or 10
+local frameY = ECFNWindow and ECFNWindow.top or 45
 -- as wide as the other 7k windows (ECFNWindow.width)
 local frameWidth = ECFNWindow and ECFNWindow.width or capWideScale(360, 400)
 local rowsShown = 15
 local rowH = 17
 local listY = frameY + 72
+-- bms1.6: as many rows as fit the window inside the Charts window
+if ECFNWindow and ECFNWindow.bottomY then
+	rowsShown = math.max(6, math.floor((ECFNWindow.bottom() - 30 - listY) / rowH))
+end
 
 local onTab = false
 local ck
@@ -54,15 +58,15 @@ local t = Def.ActorFrame {
 	BeginCommand = function(self)
 		self:visible(false):xy(-(frameWidth + 40), 0):diffusealpha(0):queuecommand("Set")
 	end,
+	-- bms1.6: no slide, the window just shows and hides
 	OffCommand = function(self)
-		self:bouncebegin(0.2):xy(-(frameWidth + 40), 0):diffusealpha(0)
-		self:sleep(0.04):queuecommand("Invis")
+		self:xy(-(frameWidth + 40), 0):diffusealpha(0):visible(false)
 	end,
 	InvisCommand = function(self)
 		self:visible(false)
 	end,
 	OnCommand = function(self)
-		self:bouncebegin(0.2):xy(0, 0):diffusealpha(1)
+		self:xy(0, 0):diffusealpha(1)
 	end,
 	SetCommand = function(self)
 		self:finishtweening()
@@ -114,9 +118,12 @@ local t = Def.ActorFrame {
 		end
 		local notes = steps:GetRadarValues(PLAYER_1):GetValue("RadarCategory_Notes")
 		local list = {}
+		-- only the plays of the play mode (BMS / O2Jam) and rate picked now
 		for _, hsl in pairs(rates) do
 			for _, sc in ipairs(hsl:GetScores()) do
-				list[#list + 1] = sc
+				if not bmsScoreInView or bmsScoreInView(sc, steps) then
+					list[#list + 1] = sc
+				end
 			end
 		end
 		local tns = function(sc, x)

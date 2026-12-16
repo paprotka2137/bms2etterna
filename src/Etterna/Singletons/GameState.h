@@ -124,6 +124,10 @@ class GameState
 	// lane random. BeginStage uses it for the next stage, then forgets it.
 	bool m_bHasRoomStageSeed = false;
 	int m_iRoomStageSeed = 0;
+	// Multiplayer /nofail: the room owner's setting for the song being
+	// started (keep playing at 0 life, the score is still failed). -1: the
+	// server didn't say (an older one), the MultiNoFail preference decides.
+	int m_iRoomNoFail = -1;
 
 	/**
 	 * @brief Determine if a second player can join in at this time.

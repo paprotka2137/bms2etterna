@@ -183,6 +183,106 @@ function ComboText()
 	return t
 end
 
+-- DP / 10K: one judgment and combo per side, shown under the side the note
+-- was on (LR2 / IIDX DP), instead of one in the middle
+function SplitJudgment()
+	local t = {
+		Name = "SplitJudgment",
+		LayoutType = "ShowAllInRow",
+		SelectType = "SelectOne",
+		OneChoiceForAllPlayers = false,
+		ExportOnChange = false,
+		ExportOnCancel = true,
+		Choices = {THEME:GetString("OptionNames", "Off"), THEME:GetString("OptionNames", "On")},
+		LoadSelections = function(self, list, pn)
+			if playerConfig:get_data(pn_to_profile_slot(pn)).SplitJudgment then
+				list[2] = true
+			else
+				list[1] = true
+			end
+		end,
+		SaveSelections = function(self, list, pn)
+			playerConfig:get_data(pn_to_profile_slot(pn)).SplitJudgment = list[2]
+			playerConfig:set_dirty(pn_to_profile_slot(pn))
+			playerConfig:save(pn_to_profile_slot(pn))
+		end
+	}
+	setmetatable(t, t)
+	return t
+end
+
+-- 7k: the combo as Etterna shows it, or BMS style (LR2: the number right
+-- after the judgment)
+function ComboStyle()
+	local t = {
+		Name = "ComboStyle",
+		LayoutType = "ShowAllInRow",
+		SelectType = "SelectOne",
+		OneChoiceForAllPlayers = false,
+		ExportOnChange = false,
+		ExportOnCancel = true,
+		Choices = {"Etterna", "BMS"},
+		LoadSelections = function(self, list, pn)
+			if playerConfig:get_data(pn_to_profile_slot(pn)).ComboStyle == 1 then
+				list[2] = true
+			else
+				list[1] = true
+			end
+		end,
+		SaveSelections = function(self, list, pn)
+			playerConfig:get_data(pn_to_profile_slot(pn)).ComboStyle = list[2] and 1 or 0
+			playerConfig:set_dirty(pn_to_profile_slot(pn))
+			playerConfig:save(pn_to_profile_slot(pn))
+		end
+	}
+	setmetatable(t, t)
+	return t
+end
+
+-- 7k: a rival to pace against (Scripts/BMSPacemaker.lua): Off, then the
+-- player's rivals from the ranking site (the chat's list, or the Rivals
+-- window's), and the saved one even when the list is not loaded (yet)
+function PacemakerRival()
+	local off = THEME:GetString("OptionNames", "Off")
+	local names = getPacemakerRivalNames()
+	local choices = {off}
+	for _, n in ipairs(names) do
+		choices[#choices + 1] = n
+	end
+	local t = {
+		Name = "PacemakerRival",
+		LayoutType = "ShowAllInRow",
+		SelectType = "SelectOne",
+		OneChoiceForAllPlayers = false,
+		ExportOnChange = false,
+		ExportOnCancel = true,
+		Choices = choices,
+		LoadSelections = function(self, list, pn)
+			local v = string.lower(playerConfig:get_data(pn_to_profile_slot(pn)).PacemakerRival or "")
+			for i, n in ipairs(names) do
+				if string.lower(n) == v then
+					list[i + 1] = true
+					return
+				end
+			end
+			list[1] = true
+		end,
+		SaveSelections = function(self, list, pn)
+			local v = ""
+			for i, n in ipairs(names) do
+				if list[i + 1] then
+					v = n
+				end
+			end
+			playerConfig:get_data(pn_to_profile_slot(pn)).PacemakerRival = v
+			playerConfig:set_dirty(pn_to_profile_slot(pn))
+			playerConfig:save(pn_to_profile_slot(pn))
+		end
+	}
+	setmetatable(t, t)
+	return t
+end
+
 function DisplayPercent()
 	local t = {
 		Name = "DisplayPercent",

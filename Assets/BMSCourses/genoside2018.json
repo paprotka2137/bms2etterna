@@ -37,7 +37,8 @@
      "table_title": "SOLROS [MX]",
      "artist": "Grand Thaw",
      "level": "★2",
-     "local_title": "SOLROS [MX]"
+     "local_title": "SOLROS [MX]",
+     "chartkey": "Xff71b67914ee1860d55a6ebd3d07cd68ba3851db"
     },
     {
      "md5": "1b72e8f6439a698e78f94be16470b789",
@@ -45,7 +46,8 @@
      "table_title": "Calamity Fortune [F]",
      "artist": "ZUN remixed by LeaF Movie:Optie obj:Fender",
      "level": "★4",
-     "local_title": "Calamity Fortune[F]"
+     "local_title": "Calamity Fortune[F]",
+     "chartkey": "X982b94169272b67217043dc5ba494be4ddc8d926"
     },
     {
      "md5": "2371263af3b0d644fba62526c9f49481",
@@ -53,7 +55,8 @@
      "table_title": "TURNDOWN [F]",
      "artist": "Ras obj:Fender",
      "level": "★4",
-     "local_title": "TURNDOWN [F]"
+     "local_title": "TURNDOWN [F]",
+     "chartkey": "X04841a74bc63c07a334e40218aafc46135058931"
     },
     {
      "md5": "8a8a6c2f3511eb0876a6c9a2027d7bbe",
@@ -61,7 +64,8 @@
      "table_title": "Dstorv [false_fix]",
      "artist": "Feryquitous movie:Sight / obj_jakko",
      "level": "★4",
-     "local_title": "Dstorv[false_fix]"
+     "local_title": "Dstorv[false_fix]",
+     "chartkey": "X812122d1d449fe64130d7f78bc8a449263952332"
     }
    ]
   },
@@ -94,7 +98,8 @@
      "table_title": "Dai-katsugeki〔AMAZE Remix〕 [ZOI]",
      "artist": "minun♂ Remixed by AMAZE obj:SUZUKAZEΛ",
      "level": "★5",
-     "local_title": "Dai-katsugeki〔AMAZE Remix〕[ZOI]"
+     "local_title": "Dai-katsugeki〔AMAZE Remix〕[ZOI]",
+     "chartkey": "X57dcba650b2aceb335fc45c642f27b4b4e822beb"
     },
     {
      "md5": "5e3711f2f576f3929156c9594b87efac",
@@ -102,7 +107,8 @@
      "table_title": "Engine [SP Insane]",
      "artist": "Music : eFeL / BGA : 鑓田(Alpha complex)",
      "level": "★6",
-     "local_title": "Engine[SP Insane]"
+     "local_title": "Engine[SP Insane]",
+     "chartkey": "Xa84a0d5ae1bebe91658f174828271096eca4a3be"
     },
     {
      "md5": "a56ddb2169246817fb7527363fb9c687",
@@ -110,7 +116,8 @@
      "table_title": "YAKUI [Benzene]",
      "artist": "はがね obj:B_K + Fender",
      "level": "★5",
-     "local_title": "YAKUI [Benzene]"
+     "local_title": "YAKUI [Benzene]",
+     "chartkey": "Xfee8725f0bb3bc49202540d973a782f8a7c99e3a"
     },
     {
      "md5": "cefb4735c26f9488438021b4d7fdca31",
@@ -118,7 +125,8 @@
      "table_title": "Meteor Lights [JUDGMENT]",
      "artist": "s-don / kkkfff2/obj.poly hi-low",
      "level": "★7",
-     "local_title": "Meteor Lights[JUDGMENT]"
+     "local_title": "Meteor Lights[JUDGMENT]",
+     "chartkey": "Xa9f58c414d3364c74c8b11093edbb201d3af0ff4"
     }
    ]
   },
@@ -151,7 +159,8 @@
      "table_title": "Trahison [E]",
      "artist": "be5moti / うまるつふり obj:Fender",
      "level": "★6",
-     "local_title": "Trahison [E]"
+     "local_title": "Trahison [E]",
+     "chartkey": "X6d49ab8d103121d0fed31604de6d238e3852b6cd"
     },
     {
      "md5": "3791d42c00cdfa135df3779eb0f78505",
@@ -159,7 +168,8 @@
      "table_title": "Danse de Romani [Professional]",
      "artist": "MUE / mov : Lyrebird Ferdinant obj:krg vs 秘密",
      "level": "★7",
-     "local_title": "Danse de Romani [Professional]"
+     "local_title": "Danse de Romani [Professional]",
+     "chartkey": "X1ef1131e87a238247bfff824ab1656e304be6855"
     },
     {
      "md5": "b46b23fa8e2ad96e02763f687bb5a494",
@@ -167,7 +177,8 @@
      "table_title": "UnFaked phantOm [EXTRA]",
      "artist": "sak",
      "level": "★8",
-     "local_title": "UnFaked phantOm[EXTRA]"
+     "local_title": "UnFaked phantOm[EXTRA]",
+     "chartkey": "X6f7a99690f916d428dba3ab28442cde9c71478d7"
     },
     {
      "md5": "efae90d527a71d753ea7ad2847ec2006",
@@ -175,7 +186,8 @@
      "table_title": "CO5M1C R4ILR0AD [ON3 M0RE 3XTR4]",
      "artist": "kanone / obj.swa",
      "level": "★9",
-     "local_title": "CO5M1C R4ILR0AD [ON3 M0RE 3XTR4]"
+     "local_title": "CO5M1C R4ILR0AD [ON3 M0RE 3XTR4]",
+     "chartkey": "X1ab2c120265e30552979a640c8300b5bc3e4134f"
     }
    ]
   },
@@ -208,7 +220,8 @@
      "table_title": "私のヒトミ [Na]",
      "artist": "nmk feat.橘花音 obj:naiya",
      "level": "★10",
-     "local_title": "私のヒトミ[Na]"
+     "local_title": "私のヒトミ[Na]",
+     "chartkey": "X11cbc0cce0bb16c9d106716cdf8e43b8a33c4120"
     },
     {
      "md5": "a718de9a2cd2f88deafbd40f5929abb4",
@@ -216,7 +229,8 @@
      "table_title": "suffruti [BLOODY FATE]",
      "artist": "Black Lotus obj:BAECON",
      "level": "★10",
-     "local_title": "suffruti[BLOODY FATE]"
+     "local_title": "suffruti[BLOODY FATE]",
+     "chartkey": "X2794304b7fabf6587c200b90ea3b73e870efa1bc"
     },
     {
      "md5": "5077cd14b4759d0e8d61e854eac4e88a",
@@ -224,7 +238,8 @@
      "table_title": "Jack o' Lantern [UltimateRAVE]",
      "artist": "anubasu-anubasu/obj_jakko BGA by 出前",
      "level": "★10",
-     "local_title": "Jack o' Lantern [UltimateRAVE]"
+     "local_title": "Jack o' Lantern [UltimateRAVE]",
+     "chartkey": "X6650f5c4100cfb7e782e94ef0311824c5a93d9d5"
     },
     {
      "md5": "c87682922d1b87622b34fe7a7ffba52c",
@@ -232,7 +247,8 @@
      "table_title": "Le Reve -Luminous Dream-",
      "artist": "mossari obj:K-SPIN",
      "level": "★11",
-     "local_title": "Le Reve -Luminous Dream-"
+     "local_title": "Le Reve -Luminous Dream-",
+     "chartkey": "X834070f1e0327b73bad0ec9e2ce2e24fdb75814c"
     }
    ]
   },
@@ -265,7 +281,8 @@
      "table_title": "Y [F]",
      "artist": "ヲルバ＝田中・ヴァニラ obj:Fender",
      "level": "★12",
-     "local_title": "Y [F]"
+     "local_title": "Y [F]",
+     "chartkey": "Xcbdeb50f2d80aea910bb7ba681881a48c6ebcbee"
     },
     {
      "md5": "3a500560e6ace69e08b51736ff1be0ca",
@@ -273,7 +290,8 @@
      "table_title": "Infinite Galaxy [HARDEST]",
      "artist": "NS-Factory×deadblue238×hi-low/差分 赤い人",
      "level": "★11",
-     "local_title": "Infinite Galaxy[HARDEST]"
+     "local_title": "Infinite Galaxy[HARDEST]",
+     "chartkey": "Xc8de1c3dd1a07ff8321cefa772b283f8e4c4bedf"
     },
     {
      "md5": "8a8019d432ab4dd9bde4e65faf1b663f",
@@ -281,7 +299,8 @@
      "table_title": "SCARY BANQUET [BESESSENHEIT]",
      "artist": "NIKITA / Optie obj:saaa",
      "level": "★12",
-     "local_title": "SCARY BANQUET[BESESSENHEIT]"
+     "local_title": "SCARY BANQUET[BESESSENHEIT]",
+     "chartkey": "Xe41520c34d5546a0dbb8e8c313bc5413d18e82ca"
     },
     {
      "md5": "7fd4d1b5a767fd97343129157782a95f",
@@ -289,7 +308,8 @@
      "table_title": "Toki (Sound piercer's Timesucker Remix) [Personality]",
      "artist": "puru twk. sound piercer (feat.Hee Bun.D) /obj:BAECON vs みっと",
      "level": "★13",
-     "local_title": "Toki (Sound piercer's Timesucker Remix) [Personality]"
+     "local_title": "Toki (Sound piercer's Timesucker Remix) [Personality]",
+     "chartkey": "Xbab8ae646b003ea06e5b445f03a62a3e52282711"
     }
    ]
   },
@@ -322,7 +342,8 @@
      "table_title": "IKAROS [ODYSSEA]",
      "artist": "ETIA. feat. Jenga Movie: HDLV / obj: swa",
      "level": "★16",
-     "local_title": "IKAROS [ODYSSEA]"
+     "local_title": "IKAROS [ODYSSEA]",
+     "chartkey": "Xbdd71760506117b239dc9f2bdc21a9dd6f501989"
     },
     {
      "md5": "a29f9500cebd16cbb8d14b69ace79db1",
@@ -330,7 +351,8 @@
      "table_title": "Fairytale (Esimolp)",
      "artist": "Chitose obj:秘密",
      "level": "★15",
-     "local_title": "Fairytale(Esimolp)"
+     "local_title": "Fairytale(Esimolp)",
+     "chartkey": "Xe4da4aaf4ebfa0a07e41bb4209a0335ed7e3c6e8"
     },
     {
      "md5": "871c6aed53c5dd3ac35686d9a92af4f4",
@@ -338,7 +360,8 @@
      "table_title": "Wizdomiot [ANOTHER]",
      "artist": "ZUN remixed by LeaF Movie:Optie",
      "level": "★15",
-     "local_title": "Wizdomiot[ANOTHER]"
+     "local_title": "Wizdomiot[ANOTHER]",
+     "chartkey": "X755565b4fdd0a602d5748f5e812c8f8faf26c5a7"
     },
     {
      "md5": "40673cc8ea628a9452f6ae9ac74d5817",
@@ -346,7 +369,8 @@
      "table_title": "先天性エゴサ依存症候群 [Hide]",
      "artist": "ねこみりん feat.みゆ / obj:秘密 Illust:わんびぃ",
      "level": "★15",
-     "local_title": "先天性エゴサ依存症候群 [Hide]"
+     "local_title": "先天性エゴサ依存症候群 [Hide]",
+     "chartkey": "Xebfda4d6813bb98b7139ca94a91416e6a79705b2"
     }
    ]
   },
@@ -379,7 +403,8 @@
      "table_title": "Inherited World [INSANE]",
      "artist": "sak Movie:猫太郎 / obj:BAECON",
      "level": "★17",
-     "local_title": "Inherited World[INSANE]"
+     "local_title": "Inherited World[INSANE]",
+     "chartkey": "X039457ae48ea0205337765d30e77afdc002fd1e1"
     },
     {
      "md5": "a0f48e96286e0ce275a33fd8cb851ff0",
@@ -387,7 +412,8 @@
      "table_title": "We are the xxxx",
      "artist": "ikaruga_nex feat. Salita / obj:秘密",
      "level": "★17",
-     "local_title": "We are the xxxx"
+     "local_title": "We are the xxxx",
+     "chartkey": "Xfebb26f6ade4a1cf630324fc5f313683b29ae6c3"
     },
     {
      "md5": "c4134c29746e1ece168159ba4ae88d45",
@@ -395,7 +421,8 @@
      "table_title": "ATHAZA [INSANE]",
      "artist": "LeaF Movie:To7",
      "level": "★18",
-     "local_title": "ATHAZA[INSANE]"
+     "local_title": "ATHAZA[INSANE]",
+     "chartkey": "X1792fbea4d09c70db1e17a03298e11cef34f1064"
     },
     {
      "md5": "67a76e7d26f3c3ea99fdc6f912f83021",
@@ -403,7 +430,8 @@
      "table_title": "Dreadnought [Fragarach]",
      "artist": "Mastermind(xi+nora2r) iimo / Obj. LAPIS vs Triforce",
      "level": "★18",
-     "local_title": "Dreadnought [Fragarach]"
+     "local_title": "Dreadnought [Fragarach]",
+     "chartkey": "Xf862993d0297413f0afe9cd9831446363e52211d"
     }
    ]
   },
@@ -436,7 +464,8 @@
      "table_title": "Lemuria [Tyrfing]",
      "artist": "Festa 鑓田(alpha complex) / Obj.Lapis vs Triforce",
      "level": "★19",
-     "local_title": "Lemuria[Tyrfing]"
+     "local_title": "Lemuria[Tyrfing]",
+     "chartkey": "X9086b483df886bfb8b0623a42dbd7a073cbb5335"
     },
     {
      "md5": "51e0a29d5c7fc9cdf5e5e8eee1ad1124",
@@ -444,7 +473,8 @@
      "table_title": "現実をカットアップしてみた [Realism]",
      "artist": "Yu^ta / obj:みっと",
      "level": "★20",
-     "local_title": "現実をカットアップしてみた[Realism]"
+     "local_title": "現実をカットアップしてみた[Realism]",
+     "chartkey": "Xc46e5d81c0ffd5ab05dc575d935d7aa410fe4d7d"
     },
     {
      "md5": "1cf2e138abd7199d6e4656447cfaed6c",
@@ -452,7 +482,8 @@
      "table_title": "FIONA [Hi]",
      "artist": "w_tre / obj:秘密 Lyrics by Sing_fUA",
      "level": "★19",
-     "local_title": "FIONA [Hi]"
+     "local_title": "FIONA [Hi]",
+     "chartkey": "Xa76cd2b107b062b05cb62546b4090dd192d10c3a"
     },
     {
      "md5": "8e0df85dbf59c4753346f1582e2d4422",
@@ -460,7 +491,8 @@
      "table_title": "FUXXING YOUR BRAIN -Mind Blast-",
      "artist": "q/stol あ",
      "level": "★19",
-     "local_title": "FUXXING YOUR BRAIN-Mind Blast-"
+     "local_title": "FUXXING YOUR BRAIN-Mind Blast-",
+     "chartkey": "Xc9a9222b2a5f9582c02921dd930ce6759a92c200"
     }
    ]
   },
@@ -493,7 +525,8 @@
      "table_title": "硬核機動 -Assault X-",
      "artist": "しらいし obj.sennko",
      "level": "★20",
-     "local_title": "硬核機動 -Assault X-"
+     "local_title": "硬核機動 -Assault X-",
+     "chartkey": "X15d0f911b4d680305ffbaa2736f6cb85a157cd2a"
     },
     {
      "md5": "79dc444b48299814462ff23a2bf3ab79",
@@ -501,7 +534,8 @@
      "table_title": "ひつぎとふたご [7KEY/LUNATIC]",
      "artist": "plastic feat.サキト / yuyuko",
      "level": "★20",
-     "local_title": "ひつぎとふたご [7KEY/LUNATIC]"
+     "local_title": "ひつぎとふたご [7KEY/LUNATIC]",
+     "chartkey": "Xd8ddcda985bd697288333684236e7df411e7e553"
     },
     {
      "md5": "ff5d7235ba643bc85b804a3df2778590",
@@ -509,7 +543,8 @@
      "table_title": "hypocrite",
      "artist": "ああああ/ささささ",
      "level": "★20",
-     "local_title": "hypocrite"
+     "local_title": "hypocrite",
+     "chartkey": "X26bc53c1e82c7264c445db1fd3d63f2424295039"
     },
     {
      "md5": "451ed38cdba0323388027129f5929645",
@@ -517,7 +552,8 @@
      "table_title": "CHMR -Automata-",
      "artist": "TEKINA / obj:夢瑠",
      "level": "★21",
-     "local_title": "CHMR -Automata-"
+     "local_title": "CHMR -Automata-",
+     "chartkey": "Xf84c85fc34150d01b1a795aab27497c65c6eecb2"
     }
    ]
   },
@@ -550,7 +586,8 @@
      "table_title": "多重極展開 [yumether]",
      "artist": "Rocky / obj:夢瑠",
      "level": "★22",
-     "local_title": "多重極展開[yumether]"
+     "local_title": "多重極展開[yumether]",
+     "chartkey": "X56d731aa8f5d876ad6db9ee8e84794c96112e8f0"
     },
     {
      "md5": "e58e3f718d089ec37caa0f2c7149a54b",
@@ -558,7 +595,8 @@
      "table_title": "Altale [Mirage]",
      "artist": "削除 / obj.siokaze",
      "level": "★22",
-     "local_title": "Altale [Mirage]"
+     "local_title": "Altale [Mirage]",
+     "chartkey": "X4320c8869cb46cff48225e5131d22a82d5ac08fe"
     },
     {
      "md5": "1e049d189ef9bef79824f55764517a58",
@@ -566,7 +604,8 @@
      "table_title": "3.14 (TT mix) [yumether]",
      "artist": "ルゼ / obj:夢瑠",
      "level": "★22",
-     "local_title": "3.14 (TT mix) [yumether]"
+     "local_title": "3.14 (TT mix) [yumether]",
+     "chartkey": "Xe0324e1106b7e1836dcd9ed14c0e23481d377b75"
     },
     {
      "md5": "fb975909eb0f60a9190c7a1007515d4b",
@@ -574,7 +613,8 @@
      "table_title": "天空の城ヴェリエル [SABOTHER]",
      "artist": "うえつ氏 /さ",
      "level": "★22",
-     "local_title": "天空の城ヴェリエル [SABOTHER]"
+     "local_title": "天空の城ヴェリエル [SABOTHER]",
+     "chartkey": "X4407c278152e90553cae3f1cc7eae7561d685e7c"
     }
    ]
   },
@@ -607,7 +647,8 @@
      "table_title": "Doppelganger [Hi]",
      "artist": "LeaF / obj:秘密 Movie:To7",
      "level": "★23",
-     "local_title": "Doppelganger[Hi]"
+     "local_title": "Doppelganger[Hi]",
+     "chartkey": "Xda90b75ed862ba92a703063ed8e2f3938a1e8a93"
     },
     {
      "md5": "ebc5946c3de24a01048d1c90cbd5c9d6",
@@ -615,7 +656,8 @@
      "table_title": "ダークサンバランド -LAST BOSS-",
      "artist": "ダークサンバマスター佐藤 -SATOH-",
      "level": "★24",
-     "local_title": "ダークサンバランド -LAST BOSS-"
+     "local_title": "ダークサンバランド -LAST BOSS-",
+     "chartkey": "X98f31ea9f4c6bcdaa7c1c67889671d164b18645e"
     },
     {
      "md5": "45446f6c96bdb081a2054b80cd8f7208",
@@ -623,7 +665,8 @@
      "table_title": "キミとボクへの葬送歌 [Maybe kill]",
      "artist": "ROKINA/obj:仙人掌の人 BGA:REI-K",
      "level": "★24",
-     "local_title": "キミとボクへの葬送歌 [Maybe kill]"
+     "local_title": "キミとボクへの葬送歌 [Maybe kill]",
+     "chartkey": "X3d42b344d168c5ae2e5114ec1fafba0b16e1552f"
     },
     {
      "md5": "39d0732ef7fee9ad0c8b044ccbe8a396",
@@ -631,7 +674,8 @@
      "table_title": "Love & Justice [GOD]",
      "artist": "フロン / ラズベリル / obj: black train",
      "level": "★24",
-     "local_title": "Love & Justice [GOD]"
+     "local_title": "Love & Justice [GOD]",
+     "chartkey": "X6b48f4cb676e392c89ff5580b0e656e29d47f7e4"
     }
    ]
   },
@@ -664,7 +708,8 @@
      "table_title": "Legend of Seeker [FULL]",
      "artist": "remixed celas / obj: cieu",
      "level": "★★5",
-     "local_title": "Legend of Seeker [FULL]"
+     "local_title": "Legend of Seeker [FULL]",
+     "chartkey": "X2577ecdd30e70c3fa263e98d13cfdabbcca51f38"
     },
     {
      "md5": "77d23be22b2370925c573d922276bce0",
@@ -672,7 +717,8 @@
      "table_title": "リジットXXパラダイス",
      "artist": "o.s.gate / Ds",
      "level": "★★5",
-     "local_title": "リジットXXパラダイス"
+     "local_title": "リジットXXパラダイス",
+     "chartkey": "X19c1068411dec1313d2603386af36118871bb000"
     },
     {
      "md5": "188a99f74ab71804f2e360dcf484545c",
@@ -680,7 +726,8 @@
      "table_title": "運命論",
      "artist": "ルゼ ☆ えみゅう。 ☆ 石王マサト ★ UnK-now/37X",
      "level": "★★5",
-     "local_title": "運命論"
+     "local_title": "運命論",
+     "chartkey": "Xff3b4d195a1b867a226b58e791edc65508e647a2"
     },
     {
      "md5": "c46a81cb184f5a804c119930d6eba748",
@@ -688,7 +735,8 @@
      "table_title": "FREEDOM DiVE [FOUR DIMENSIONS]",
      "artist": "xi / air",
      "level": "★★5",
-     "local_title": "FREEDOM DiVE [FOUR DIMENSIONS]"
+     "local_title": "FREEDOM DiVE [FOUR DIMENSIONS]",
+     "chartkey": "Xa003d68dee06e4e9c447f8fec8a5e41be59f0ba2"
     }
    ]
   }

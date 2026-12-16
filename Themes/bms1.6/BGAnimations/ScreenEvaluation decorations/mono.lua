@@ -210,11 +210,17 @@ local best = {ex = nil, miss = nil, lamp = 0, score = nil}
 local localScores = {}
 do
 	local rates = SCOREMAN:GetScoresByKey(steps:GetChartKey())
+	-- the plays compared with this one: the same rules (BMS / O2Jam) and the
+	-- same rate as it
+	local myRate, myO2 = score:GetMusicRate(), isO2JamScore(score)
 	if rates then
 		for _, hsl in pairs(rates) do
 			for _, s in ipairs(hsl:GetScores()) do
-				localScores[#localScores + 1] = s
-				if s:GetScoreKey() ~= score:GetScoreKey() and s:GetMusicRate() > 0.999 then
+				local same = not bmsScoreInView or bmsScoreInView(s, steps, myRate, myO2)
+				if same then
+					localScores[#localScores + 1] = s
+				end
+				if same and s:GetScoreKey() ~= score:GetScoreKey() and (bmsScoreInView or s:GetMusicRate() > 0.999) then
 					local ex = exScore(s)
 					if best.ex == nil or ex > best.ex then
 						best.ex = ex

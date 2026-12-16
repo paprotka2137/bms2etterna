@@ -30,13 +30,15 @@ if ecfn then
 	-- Ranking (the BMS 7k ranking site, with the local scores) in place of
 	-- Scores, no Tags; Recommend (charts to clear / hard clear) on key 6,
 	-- Rivals (the site's rivals: who passed you, chart by chart) on key 7
-	shownTabs = {11, 5, 7, 8, 12, 13, 14}
+	-- bms1.6 (user asked 2026-12-16): no Rivals window (the chart browser's
+	-- Rivals tab has it), Recommend opens from the chart browser's tabs
+	shownTabs = {11, 5, 7, 8, 12}
 else
 	for i = 1, #tabNames - 4 do
 		shownTabs[#shownTabs + 1] = i
 	end
 end
-local ecfnKeys = {"1", "2", "3", "4", "5", "6", "7"}
+local ecfnKeys = {"1", "2", "3", "4", "5"}
 -- the last tab (key 8) opens the pack downloader. Not in multiplayer: leaving
 -- that screen would leave the room (missing charts download from the room).
 local DOWNLOAD_TAB = 99
@@ -57,7 +59,7 @@ local function tabLabel(index)
 end
 if ecfn then
 	shownTabs[#shownTabs + 1] = DOWNLOAD_TAB
-	ecfnKeys[#ecfnKeys + 1] = "8"
+	ecfnKeys[#ecfnKeys + 1] = tostring(#shownTabs)
 end
 
 local function switchTab(to)
@@ -155,6 +157,12 @@ local t =
 	end,
 	ReloadedScriptsMessageCommand = function(self)
 		MESSAGEMAN:Broadcast("TabChanged", {from = 1, to = 1})
+	end,
+	-- bms1.6 chart browser layout: the strip goes up under the table, above
+	-- the profile bar
+	BMS16BrowserStateMessageCommand = function(self, params)
+		-- tabstrip.lua draws the tabs in this layout (the keys stay here)
+		self:visible(not (params.open and ecfn))
 	end,
 }
 
@@ -257,16 +265,21 @@ end
 --Make tabs
 -- 7k: the windows' names in a row like the res extensa site's tabs (held
 -- 1-7 or clicked), the open one white and underlined.
-local tabsRight = SCREEN_WIDTH
+-- (user asked 2026-12-15) the strip sat over the bottom of the bar and ran
+-- under the song wheel: now it is under the bar (1920x1080 space: y 1000,
+-- x 24 to 1346, the bar's width), so the bar and the wheel stay clear
+local tabsLeft = ecfn and ecfnX(24) or 0
+local tabsRight = ecfn and ecfnX(24 + 1322) or SCREEN_WIDTH
+local ecfnY = ecfn and (1008 * ecfnScale()) or frameY
 local function ecfnTab(index, pos)
-	local w = (tabsRight - 8) / #shownTabs
+	local w = (tabsRight - tabsLeft) / #shownTabs
 	local open = function()
 		return index ~= DOWNLOAD_TAB and getTabIndex() == index - 1
 	end
 	return Def.ActorFrame {
 		Name = "Tab" .. index,
 		InitCommand = function(self)
-			self:xy(4 + (pos - 1) * w, frameY + 5)
+			self:xy(tabsLeft + (pos - 1) * w, ecfnY + 5)
 		end,
 		BeginCommand = function(self)
 			if index == DOWNLOAD_TAB then
@@ -350,16 +363,31 @@ local function ecfnTab(index, pos)
 	}
 end
 
+-- the chart browser layout's tab row (tabstrip.lua) uses the same tabs
+BMS16Tabs = {
+	list = shownTabs, keys = ecfnKeys, label = tabLabel, download = DOWNLOAD_TAB, multi = inMultiplayer,
+	isOpen = function(index)
+		return index ~= DOWNLOAD_TAB and getTabIndex() == index - 1
+	end,
+	click = function(index)
+		if index == DOWNLOAD_TAB then
+			openDownloader()
+		else
+			switchTab(getTabIndex() == index - 1 and 0 or index - 1)
+		end
+	end,
+}
+
 if ecfn then
 	-- bms1.6: the tab strip, olive with the light bevel under the tabs
 	t[#t + 1] = Def.Quad {
 		InitCommand = function(self)
-			self:halign(0):valign(0):xy(0, frameY - 8):zoomto(tabsRight, 26):diffuse(rxColor("bg"))
+			self:halign(0):valign(0):xy(tabsLeft, ecfnY - 8):zoomto(tabsRight - tabsLeft, 26):diffuse(rxColor("bg"))
 		end,
 	}
 	t[#t + 1] = Def.Quad {
 		InitCommand = function(self)
-			self:halign(0):valign(0):xy(0, frameY + 15):zoomto(tabsRight, 1):diffuse(rxColor("line2"))
+			self:halign(0):valign(0):xy(tabsLeft, ecfnY + 15):zoomto(tabsRight - tabsLeft, 1):diffuse(rxColor("line2"))
 		end,
 	}
 	for pos, i in ipairs(shownTabs) do

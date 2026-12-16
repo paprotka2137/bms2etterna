@@ -156,8 +156,12 @@ local t = Def.ActorFrame {
 				-- 7k (ECFN song select): only between the top bar and the tabs,
 				-- see-through like the ECFN panels
 				local top, bottom = 44, 402
+				-- bms1.6: the theme's darkest olive, inside the preview window
+				if BMS16BrowserLayout then
+					top, bottom = 40, 351
+				end
 				self:zoomto(48 * cols, bottom - top):y((top + bottom) / 2 - yPos)
-				self:diffuse(color("0,0,0,0.8"))
+				self:diffuse(rxColor and rxColor("shadow", 0.94) or color("0,0,0,0.8"))
 			else
 				self:zoomto(48 * cols, SCREEN_HEIGHT)
 			end
@@ -192,6 +196,10 @@ local t = Def.ActorFrame {
 		InitCommand = function(self)
 			--self:zoomto(wodth, hidth):halign(0):diffuse(color(".1,.1,.1,1")):draworder(900) -- alt bg for calc info
 			self:zoomto(wodth, hidth):halign(0):diffuse(color("1,1,1,1")):draworder(900) -- cdgraph bg
+			-- bms1.6: the graph on the theme's sunken field color
+			if hideMSD() and rxColor then
+				self:diffuse(rxColor("panel"))
+			end
 		end,
 		HighlightCommand = function(self)	-- use the bg for detection but move the seek pointer -mina
 			if isOver(self) and GAMESTATE:GetCurrentSteps() ~= nil then

@@ -350,6 +350,14 @@ return Def.ActorFrame {
 	PracticeModeResetMessageCommand = function(self)
 		reset()
 	end,
+	-- the rival's score (Rival row) comes with the chart's ranking board
+	BMSBoardLoadedMessageCommand = function(self, params)
+		local steps = GAMESTATE:GetCurrentSteps()
+		if params and steps and params.chartkey == steps:GetChartKey() then
+			targetRate, targetRow, targetText = getPacemakerRate(pbRate)
+			refresh()
+		end
+	end,
 	BMSPaceMessageCommand = function(self, msg)
 		cur.ex = msg.ex or 0
 		cur.good = msg.good or 0

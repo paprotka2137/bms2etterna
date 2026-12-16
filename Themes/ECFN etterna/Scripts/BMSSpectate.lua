@@ -25,6 +25,8 @@ local PULL_WAIT = 1.0 -- spectator: looking for the next song
 local PULL_WATCH = 0.5 -- spectator: in the song
 local JOIN_MAX_SECONDS = 10 -- a song further in than this is skipped, the next one is watched
 local MAX_LINES = 3000 -- events in one push
+local TAKE_EVERY = 0.1 -- the player: seconds between taking presses from the engine
+local STALE_SECONDS = 15 -- spectator: a stream not pushed to for this long is over
 
 local function available()
 	return NSMAN ~= nil and NSMAN.SetLiveBroadcast ~= nil and DLMAN ~= nil and DLMAN.BMSRequest ~= nil
@@ -90,6 +92,7 @@ local function lastWords(stream)
 			stream.events[#stream.events + 1] = l
 		end
 	end
+	stream.tTaken = stream.t
 end
 
 -- one request at a time per stream; "final" also sends the end mark
@@ -100,18 +103,25 @@ local function push(stream, final)
 	stream.pushing = true
 	stream.lastPush = GetTimeSinceStart()
 	local from = stream.sent
-	-- nobody watching: only the time (and at the end the end mark) goes out
-	local upto = stream.watchers > 0 and math.min(#stream.events, from + MAX_LINES) or from
-	local params = {id = stream.id, from = tostring(from), t = string.format("%.2f", stream.t)}
+	-- the presses always go with the time: a spectator takes "t" as the
+	-- moment every press up to has come (it holds its song there). Nobody
+	-- watching only means a push every PUSH_ALONE seconds.
+	local upto = math.min(#stream.events, from + MAX_LINES)
+	local params = {id = stream.id, from = tostring(from)}
+	-- the time only when this push has every press up to it
+	if upto == #stream.events then
+		params.t = string.format("%.3f", stream.tTaken or stream.t)
+	end
 	if upto > from then
 		params.ev = table.concat(stream.events, "\n", from + 1, upto)
 	end
-	local ending = final and (upto == #stream.events or stream.watchers == 0)
+	local ending = final and upto == #stream.events
 	if ending then
 		params["end"] = stream.ended or "quit"
 	end
 	DLMAN:BMSRequest("POST", "/api/game/live/push", params, function(code, body)
 		stream.pushing = false
+		stream.lastAnswer = GetTimeSinceStart()
 		local f = split((lines(body)[1] or ""), "\t")
 		if code == 200 and f[1] == "OK" then
 			stream.watchers = tonumber(f[2]) or 0
@@ -213,11 +223,22 @@ local function playerUpdate(top, name)
 	end
 
 	if B then
-		B.t = musicSeconds()
-		for _, l in ipairs(split(NSMAN:TakeLiveEvents(), "\n")) do
-			if l ~= "" then
-				B.events[#B.events + 1] = l
+		-- performance: the presses are taken from the engine ten times a
+		-- second, not every frame (they keep their own times)
+		local now = GetTimeSinceStart()
+		if now - (B.lastTake or -100) >= TAKE_EVERY then
+			B.lastTake = now
+			B.t = musicSeconds()
+			local got = NSMAN:TakeLiveEvents()
+			if got ~= "" then
+				for _, l in ipairs(split(got, "\n")) do
+					if l ~= "" then
+						B.events[#B.events + 1] = l
+					end
+				end
 			end
+			-- every press up to B.t is in B.events now
+			B.tTaken = B.t
 		end
 		if not B.id then
 			if not B.starting and GetTimeSinceStart() >= (B.retryAt or 0) then
@@ -236,6 +257,27 @@ local function playerUpdate(top, name)
 			e.tries = (e.tries or 0) + 1
 			push(e, true)
 		end
+	end
+end
+
+-- diagnostics for stutter reports: during a song, a frame much longer than
+-- usual goes to the log with what the live stream did just before it
+-- (called every frame by the chat overlay)
+local lastFrame, lastHitchLog = nil, -100
+function S.frameCheck()
+	local now = GetTimeSinceStart()
+	local prev = lastFrame
+	lastFrame = now
+	if not B or not prev then
+		return
+	end
+	local dt = now - prev
+	if dt > 0.035 and now - lastHitchLog > 0.5 then
+		lastHitchLog = now
+		Trace(string.format(
+			"live hitch: frame %.0f ms at song %.2f s, watchers %d, push %.0f ms ago, answer %.0f ms ago, events %d",
+			dt * 1000, B.t or 0, B.watchers or 0, (now - (B.lastPush or -100)) * 1000,
+			(now - (B.lastAnswer or -100)) * 1000, #B.events))
 	end
 end
 
@@ -318,6 +360,9 @@ function S.bannerText(name)
 		return ""
 	end
 	if S.phase == "watching" and isGameplay(name or "") then
+		if NSMAN.IsLiveBuffering and NSMAN:IsLiveBuffering() then
+			return "SPECTATING " .. S.who .. "  -  waiting for their presses..."
+		end
 		return "SPECTATING " .. S.who
 	end
 	local what = W.title and ("  -  now playing " .. W.title) or ""
@@ -391,6 +436,7 @@ local function tryJoin(top, p, meta)
 	W.id = p.id
 	W.feedWho = p.name or S.who
 	W.after = 0
+	W.haveT = nil
 	W.endT = nil
 	W.autoBack = false
 	S.phase = "watching"
@@ -433,7 +479,17 @@ local function pull(top, name)
 					NSMAN:FeedLiveEvents(W.feedWho, table.concat(events, "\n"))
 					W.after = W.after + #events
 				end
-				if p.ended == "quit" and W.after >= p.total then
+				-- the song waits here instead of judging notes whose
+				-- presses are not here yet; a stream the player stopped
+				-- sending to (game closed, connection gone) is over
+				local stale = p.touchedAgo > STALE_SECONDS
+				if W.after >= p.total then
+					W.haveT = p.t
+				end
+				if NSMAN.SetLiveDataTime then
+					NSMAN:SetLiveDataTime(W.haveT or -1000, stale or (p.ended ~= "" and W.after >= p.total))
+				end
+				if stale or (p.ended == "quit" and W.after >= p.total) then
 					W.endT = -1000
 				elseif p.ended ~= "" and W.after >= p.total then
 					W.endT = p.t

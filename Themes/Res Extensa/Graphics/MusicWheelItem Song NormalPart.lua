@@ -137,7 +137,22 @@ if hideMSD() then
         return info
     end
 
+    -- lamps go by the play mode and rate picked now: another one starts the
+    -- cache over
+    local function checkLampView()
+        if ecfnLampCache and getBMSViewKey then
+            local v = getBMSViewKey()
+            if ecfnLampCacheView ~= v then
+                for k in pairs(ecfnLampCache) do
+                    ecfnLampCache[k] = nil
+                end
+                ecfnLampCacheView = v
+            end
+        end
+    end
+
     local function songLamp(song)
+        checkLampView()
         local key = song:GetSongDir()
         local frame = ecfnLampCache and ecfnLampCache[key]
         if frame == nil then
@@ -166,6 +181,7 @@ if hideMSD() then
 
     -- a folder's lamp is the lowest of its songs (none while any is unplayed)
     local function folderLamps(group)
+        checkLampView()
         local key = "folder:" .. group
         local f = ecfnLampCache and ecfnLampCache[key]
         if f == nil then
@@ -238,12 +254,13 @@ if hideMSD() then
                 self:diffuserightedge(rxColor("hover", 0))
             end,
         },
-        -- the lamp's color washing in from the left edge, so lamps read at a
-        -- glance; none for unplayed charts
+        -- the lamp's color over the whole bar, strongest at the left edge, so
+        -- lamps read at a glance (user asked 2026-12-15, it was a 260px wash);
+        -- none for unplayed charts
         Def.Quad {
             Name = "LampGlow",
             InitCommand = function(self)
-                self:halign(0):zoomto(260 * s, (BH - 2) * s)
+                self:halign(0):zoomto(BW * s, (BH - 2) * s)
             end,
             SetCommand = function(self, params)
                 local frame = 0
@@ -254,8 +271,8 @@ if hideMSD() then
                 end
                 self:visible(frame > 0 and params.Type ~= "Sort" and params.Type ~= "Custom")
                 local c = rxLampColor(frame)
-                self:diffuseleftedge({c[1], c[2], c[3], frame == 1 and 0.26 or 0.38})
-                self:diffuserightedge({c[1], c[2], c[3], 0})
+                self:diffuseleftedge({c[1], c[2], c[3], frame == 1 and 0.32 or 0.45})
+                self:diffuserightedge({c[1], c[2], c[3], frame == 1 and 0.06 or 0.1})
             end,
         },
         Def.Quad {

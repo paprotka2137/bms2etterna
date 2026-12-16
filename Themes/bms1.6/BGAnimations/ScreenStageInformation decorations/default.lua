@@ -87,6 +87,29 @@ do
 	end
 end
 
+-- bms1.6 addon (user asked 2026-12-16): the status line under the bar, like
+-- an old launcher connecting to a server, one step after another
+do
+	local steps = {"Connecting to chart...", "Reading notes...", "Calculating clear rating...", "Loading keysounds...", "Loading BGA...", "Ready."}
+	t[#t + 1] = LoadFont(rxFont.normal) .. {
+		InitCommand = function(self)
+			self:halign(0):valign(0.5):xy(X, 806):zoom(rxZoom(rxFont.normal, 17)):diffuse(rxColor("muted"))
+			self.i = 0
+		end,
+		OnCommand = function(self)
+			self:queuecommand("Step")
+		end,
+		StepCommand = function(self)
+			self.i = self.i + 1
+			if self.i > #steps then
+				return
+			end
+			self:settext(steps[self.i])
+			self:sleep(0.24):queuecommand("Step")
+		end,
+	}
+end
+
 local midY = 560
 
 -- level chip and genre above the title

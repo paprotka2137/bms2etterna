@@ -114,9 +114,12 @@ local t = Def.ActorFrame {
 		end
 		local notes = steps:GetRadarValues(PLAYER_1):GetValue("RadarCategory_Notes")
 		local list = {}
+		-- only the plays of the play mode (BMS / O2Jam) and rate picked now
 		for _, hsl in pairs(rates) do
 			for _, sc in ipairs(hsl:GetScores()) do
-				list[#list + 1] = sc
+				if not bmsScoreInView or bmsScoreInView(sc, steps) then
+					list[#list + 1] = sc
+				end
 			end
 		end
 		local tns = function(sc, x)

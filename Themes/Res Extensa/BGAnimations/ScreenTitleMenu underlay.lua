@@ -235,15 +235,21 @@ for i = 1, choiceCount do
 	}
 end
 
--- r10: the song select starts on 7K (the key mode button there picks 9K,
--- 10K, DP or every mode), once per game start
+-- r10: the song select starts on the key mode picked last time (7K the
+-- first time; the key mode button there picks 9K, 10K, DP or every mode),
+-- once per game start
 t[#t + 1] = Def.Actor {
 	InitCommand = function(self)
 		if RXKeyModeDefaulted or not (FILTERMAN and FILTERMAN.SetKeyModeFilter) then
 			return
 		end
 		RXKeyModeDefaulted = true
-		pcall(FILTERMAN.SetKeyModeFilter, FILTERMAN, "StepsType_Kb7_Single")
+		-- the key mode picked last time (ecfnsearch.lua saves it), 7K at first
+		local last = themeConfig:get_data().global.LastKeyMode or "StepsType_Kb7_Single"
+		if last == "ALL" then
+			last = nil
+		end
+		pcall(FILTERMAN.SetKeyModeFilter, FILTERMAN, last)
 	end,
 }
 

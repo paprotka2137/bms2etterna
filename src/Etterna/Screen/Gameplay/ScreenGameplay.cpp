@@ -1136,7 +1136,11 @@ ScreenGameplay::Update(float fDeltaTime)
 		failtype = FailType_ImmediateContinue;
 	}
 	// multiplayer no fail: keep playing at 0 life, the score is still failed
-	if (GAMESTATE->m_bPlayingMulti && PREFSMAN->m_bMultiNoFail &&
+	// (the room's /nofail; an older server sends none, then the preference)
+	const auto multiNoFail = GAMESTATE->m_iRoomNoFail >= 0
+							   ? GAMESTATE->m_iRoomNoFail == 1
+							   : PREFSMAN->m_bMultiNoFail.Get();
+	if (GAMESTATE->m_bPlayingMulti && multiNoFail &&
 		failtype == FailType_Immediate) {
 		failtype = FailType_ImmediateContinue;
 	}
@@ -1896,6 +1900,8 @@ ScreenGameplay::HandleScreenMessage(const ScreenMessage& SM)
 			auto& c = SONGMAN->bmsCourse;
 			const auto* pss = GetPlayerInfo()->GetPlayerStageStats();
 			c.songsPlayed++;
+			if (pss->everusedautoplay)
+				c.autoplay = true;
 			c.judges[0] += pss->m_iTapNoteScores[TNS_W1];
 			c.judges[1] += pss->m_iTapNoteScores[TNS_W2];
 			c.judges[2] += pss->m_iTapNoteScores[TNS_W3];

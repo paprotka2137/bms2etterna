@@ -804,6 +804,17 @@ t[#t + 1] = Def.ActorFrame {
 	},
 }
 
+-- every frame: stutter diagnostics while a song is played (BMSSpectate.lua)
+t[#t + 1] = Def.Actor {
+	InitCommand = function(self)
+		self:SetUpdateFunction(function()
+			if BMSSpectate and BMSSpectate.frameCheck then
+				BMSSpectate.frameCheck()
+			end
+		end)
+	end,
+}
+
 -- the player's corner sign while friends watch the song
 t[#t + 1] = Def.ActorFrame {
 	Name = "LiveBadge",

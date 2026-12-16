@@ -184,7 +184,22 @@ if hideMSD() then
     -- clear lamp of the best play over the song's 7k charts
     -- clear lamp of a song: the best play over its 7k charts. The cache is
     -- emptied every time the song select loads.
+    -- lamps go by the play mode and rate picked now: another one starts the
+    -- cache over
+    local function checkLampView()
+        if ecfnLampCache and getBMSViewKey then
+            local v = getBMSViewKey()
+            if ecfnLampCacheView ~= v then
+                for k in pairs(ecfnLampCache) do
+                    ecfnLampCache[k] = nil
+                end
+                ecfnLampCacheView = v
+            end
+        end
+    end
+
     local function songLamp(song)
+        checkLampView()
         local key = song:GetSongDir()
         local frame = ecfnLampCache and ecfnLampCache[key]
         if frame == nil then
@@ -215,6 +230,7 @@ if hideMSD() then
     -- while any song is unplayed), and a bar under it shows how many songs
     -- have each lamp
     local function folderLamps(group)
+        checkLampView()
         local key = "folder:" .. group
         local f = ecfnLampCache and ecfnLampCache[key]
         if f == nil then

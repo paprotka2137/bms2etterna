@@ -6750,6 +6750,21 @@ DownloadManager::BMSUploadScore(
 		return;
 	if (std::fabs(hs.GetMusicRate() - 1.F) > 0.001F)
 		return; // like LR2, only 1.0x counts
+	// a play autoplay was on in (StageStats writes "Autoplay" into its mods)
+	{
+		const auto mods = make_lower(hs.GetModifiers());
+		size_t start = 0;
+		while (start <= mods.size()) {
+			auto end = mods.find(',', start);
+			if (end == std::string::npos)
+				end = mods.size();
+			auto tok = mods.substr(start, end - start);
+			Trim(tok);
+			if (tok == "autoplay")
+				return;
+			start = end + 1;
+		}
+	}
 	std::string replay;
 	GetFileContents(FULL_REPLAY_DIR + hs.GetScoreKey(), replay);
 

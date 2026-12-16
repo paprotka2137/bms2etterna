@@ -391,13 +391,27 @@ local target = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).TargetGoal
 
 -- 7k PB target: the best EX rate (O2Jam: score) at the current rate on this
 -- chart; set target: the pacemaker (A- .. AAA+, MAX, NEXT, MYBEST, goal %)
-if bms then
+-- (a rival picked in the Rival row comes first: their best EX on the chart)
+local function setBMSTarget()
 	bmsPBRate = getBMSPBRateForCurrentChart()
 	local _, _, text
 	bmsTarget, _, text = getPacemakerRate(bmsPBRate)
 	bmsTargetText = text
 	-- the pacemaker replaces Tracker Mode on 7k (MYBEST is the PB mode)
 	bmsPBRate = nil
+end
+if bms then
+	setBMSTarget()
+	-- the rival's score comes with the chart's ranking board, which may only
+	-- arrive from the site after the song started: pace against it then
+	t[#t + 1] = Def.Actor {
+		BMSBoardLoadedMessageCommand = function(self, params)
+			local steps = GAMESTATE:GetCurrentSteps()
+			if params and steps and params.chartkey == steps:GetChartKey() then
+				setBMSTarget()
+			end
+		end,
+	}
 end
 GAMESTATE:GetPlayerState():SetTargetGoal(target / 100)
 GAMESTATE:GetPlayerState():SetGoalTrackerUsesReplay(targetTrackerMode == 2 and not bms)

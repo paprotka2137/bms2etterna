@@ -1155,6 +1155,11 @@ ETTProtocol::handleStartChart(rapidjson::Value& payload)
 	GAMESTATE->m_bHasRoomStageSeed = roomSeed;
 	if (roomSeed)
 		GAMESTATE->m_iRoomStageSeed = payload["roomseed"].GetInt();
+	// /nofail in the room: the owner decides for everyone
+	GAMESTATE->m_iRoomNoFail =
+	  payload.HasMember("nofail") && payload["nofail"].IsBool()
+		? (payload["nofail"].GetBool() ? 1 : 0)
+		: -1;
 
 	auto doc = newMsg(type);
 

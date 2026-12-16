@@ -8,23 +8,26 @@ if not inReplay and not inCustomize and not isPractice then
 end
 
 local t = Def.ActorFrame {}
-t[#t + 1] = LoadActor("WifeJudgmentSpotting")
+t[#t + 1] = LoadActor("WifeJudgmentSpotting.lua")
 -- 7k: the ECFN decide screen already showed the title
 if not hideMSD() then
 	t[#t + 1] = LoadActor("titlesplash")
 end
 t[#t + 1] = LoadActor("leaderboard.lua")
 -- 7k: the lane order this song plays on
-t[#t + 1] = LoadActor("lanes")
+t[#t + 1] = LoadActor("lanes.lua")
 -- 7k: the ECFN score graph (pacemaker)
-t[#t + 1] = LoadActor("pacemaker")
+t[#t + 1] = LoadActor("pacemaker.lua")
 -- 7k: BMS style song info + progress bar (Progress Style = BMS)
-t[#t + 1] = LoadActor("bmsprogress")
+t[#t + 1] = LoadActor("bmsprogress.lua")
+-- bms1.6 addons: the kill feed and the HUD numbers (Player Options)
+t[#t + 1] = LoadActor("killfeed.lua")
+t[#t + 1] = LoadActor("hud.lua")
 if inReplay then
 	t[#t + 1] = LoadActor("replayscrolling")
 end
 if inCustomize then
-	t[#t + 1] = LoadActor("messagebox")
+	t[#t + 1] = LoadActor("messagebox.lua")
 end
 if inReplay or inCustomize or isPractice then
 	t[#t + 1] = LoadActor("../_cursor")

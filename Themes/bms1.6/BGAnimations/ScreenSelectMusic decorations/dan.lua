@@ -4,13 +4,13 @@
 -- DEATH), like LR2 / beatoraja. Lanes: off or mirror only.
 local D = BMSDan
 local tab = 11
-local frameX = 10
-local frameY = 45
+local frameX = ECFNWindow and ECFNWindow.x or 10
+local frameY = ECFNWindow and ECFNWindow.top or 45
 -- as wide as the other 7k windows (ECFNWindow.width)
 local frameWidth = ECFNWindow and ECFNWindow.width or capWideScale(360, 400)
 local rowH = 14
 local listY = frameY + 56
-local bottomY = SCREEN_HEIGHT - 82 -- above the window strip
+local bottomY = ECFNWindow and ECFNWindow.bottom() or (SCREEN_HEIGHT - 82) -- above the window strip
 local detailY -- set once the list size is known
 
 local onTab = false
@@ -68,15 +68,15 @@ local t = Def.ActorFrame {
 	BeginCommand = function(self)
 		self:visible(false):xy(-(frameWidth + 40), 0):diffusealpha(0)
 	end,
+	-- bms1.6: no slide, the window just shows and hides
 	OffCommand = function(self)
-		self:bouncebegin(0.2):xy(-(frameWidth + 40), 0):diffusealpha(0)
-		self:sleep(0.04):queuecommand("Invis")
+		self:xy(-(frameWidth + 40), 0):diffusealpha(0):visible(false)
 	end,
 	InvisCommand = function(self)
 		self:visible(false)
 	end,
 	OnCommand = function(self)
-		self:bouncebegin(0.2):xy(0, 0):diffusealpha(1)
+		self:xy(0, 0):diffusealpha(1)
 	end,
 	SetCommand = function(self)
 		self:finishtweening()

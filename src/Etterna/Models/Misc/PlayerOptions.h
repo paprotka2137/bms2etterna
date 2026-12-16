@@ -213,6 +213,8 @@ class PlayerOptions
 	[[nodiscard]] auto ContainsTransformOrTurn() const -> bool;
 	// lane arrangements that need the stage seed to be rebuilt
 	[[nodiscard]] auto UsesSeededBMSArrange() const -> bool;
+	// turns off the seeded arrangements (both sides), for replays with no seed
+	void DropSeededBMSArrange();
 
 	[[nodiscard]] auto GetInvalidatingModifiers() const
 	  -> std::vector<std::string>;
@@ -349,6 +351,14 @@ class PlayerOptions
 	// lane order for BMSArrange_Custom, e.g. "3216547" (lane 1 plays the
 	// notes of chart lane 3)
 	std::string m_sBMSLanes{ "1234567" };
+	// DP / 10K: the 2P side's keys get their own arrangement (m_BMSArrange2P,
+	// m_sBMSLanes2P) instead of the 1P one; off = both sides use the 1P one
+	bool m_bBMSArrange2P{ false };
+	BMSArrange m_BMSArrange2P{ BMSArrange_Off };
+	std::string m_sBMSLanes2P{ "1234567" };
+	// DP / 10K: FLIP, the 1P and 2P sides (scratch included) swap places
+	// before the arrangements are applied
+	bool m_bBMSFlip{ false };
 	// gauge auto shift: lower gauges run alongside the chosen one and the
 	// best one that survives decides the clear, only used on 7k
 	bool m_bBMSAutoShift{ false };

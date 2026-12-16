@@ -46,8 +46,8 @@ t[#t + 1] = Def.Actor {
 
 -- 7k has the ECFN top bar (ecfnsearch.lua) instead of the title, visualizer and sort
 local ecfn = hideMSD()
-t[#t + 1] = LoadActorWithParams("../_frame", {ecfn = ecfn})
-t[#t + 1] = LoadActorWithParams("../_PlayerInfo", {ecfn = ecfn})
+t[#t + 1] = LoadActorWithParams("../_frame.lua", {ecfn = ecfn})
+t[#t + 1] = LoadActorWithParams("../_PlayerInfo.lua", {ecfn = ecfn})
 
 if showVisualizer and not ecfn then
 	local vis = audioVisualizer:new {
@@ -74,7 +74,7 @@ end
 
 
 if ecfn then
-	t[#t + 1] = LoadActor("ecfnsearch")
+	t[#t + 1] = LoadActor("ecfnsearch.lua")
 else
 	t[#t + 1] = LoadActor("currentsort")
 end
@@ -154,6 +154,8 @@ if ecfn then
 		InitCommand = function(self)
 			local s = ecfnScale()
 			self:halign(0):xy(ecfnX(330), 36 * s):zoom(rxZoom(rxFont.normal, 16 * s)):settext("Random in folder"):diffuse(rxColor("muted"))
+			-- bms1.6: the chart browser has this button next to its Random
+			self:visible(not hideMSD())
 		end,
 		RandoHoverMessageCommand = function(self, params)
 			self:diffuse(params.on and rxColor("white") or rxColor("muted"))
@@ -164,6 +166,7 @@ if ecfn then
 		InitCommand = function(self)
 			local s = ecfnScale()
 			self:halign(0):valign(0):xy(ecfnX(320), 12 * s):zoomto(170 * s, 48 * s):diffusealpha(0)
+			self:visible(not hideMSD())
 			self.randex = 0
 			self.randlist = {}
 			self.group = nil
@@ -235,7 +238,11 @@ end
 
 -- clear calc debug view (F5), over everything but the cursor
 if ecfn then
-	t[#t + 1] = LoadActor("calcdebug")
+	t[#t + 1] = LoadActor("calcdebug.lua")
+end
+-- bms1.6: the message of the day over everything but the cursor
+if hideMSD() then
+	t[#t + 1] = LoadActor("../ScreenSelectMusic decorations/motd.lua")
 end
 t[#t + 1] = LoadActor("../_cursor")
 t[#t + 1] = LoadActor("../_halppls")

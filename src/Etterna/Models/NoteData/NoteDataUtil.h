@@ -293,6 +293,15 @@ BMSLaneOrderOfKeymode(int arrange,
 					  const std::string& customLanes,
 					  int seed,
 					  int numTracks) -> std::string;
+// the same with the 2P side's own arrangement (10K / DP); a side with no
+// whole lane order shows "1234567" / "12345" while the other side has one
+auto
+BMSLaneOrderOfKeymode(int arrange,
+					  const std::string& customLanes,
+					  int arrange2P,
+					  const std::string& customLanes2P,
+					  int seed,
+					  int numTracks) -> std::string;
 // the same from a score's modifiers ("BMSRandom, ...") and stage seed
 auto
 BMSLaneOrderFromMods(const std::string& mods, int seed) -> std::string;

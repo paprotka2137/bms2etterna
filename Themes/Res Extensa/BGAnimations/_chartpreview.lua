@@ -45,6 +45,48 @@ local function previewZoom(cols)
 	end
 	return prevZoom
 end
+
+-- DP: the columns move like in gameplay (Scripts/02 CustomizeGameplay.lua,
+-- NotefieldLayout): the scratch lanes are the noteskin's scratch width
+-- (96, wider than the 64 the engine spaces them by, so they covered the
+-- keys next to them) and the 1P and 2P sides are the saved gap apart.
+-- Returns each column's x shift and how many pixels wider the field gets.
+local dpGapKeyMode = {StepsType_Kb7_Double14 = "16K", StepsType_Kb7_Double10 = "10K"}
+local function previewShifts(steps, cols)
+	local shift = {}
+	for i = 1, cols do
+		shift[i] = 0
+	end
+	local st = steps ~= nil and steps:GetStepsType() or nil
+	local km = st and dpGapKeyMode[st]
+	if km == nil then
+		return shift, 0
+	end
+	local extra = 0
+	if st == "StepsType_Kb7_Double14" and cols == 16 then
+		local sw = NotefieldScratchWidth and NotefieldScratchWidth() or 64
+		local d = sw - 64
+		if d ~= 0 then
+			shift[1] = shift[1] - d / 2
+			shift[16] = shift[16] + d / 2
+			extra = extra + d
+		end
+	end
+	local gap = 0
+	pcall(function()
+		local sizes = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).GameplaySizes[km]
+		-- gameplay zooms the lanes by the Width but not the gap: the same share here
+		gap = math.max(0, sizes.NotefieldGap or 0) / math.max(0.1, sizes.NotefieldWidth or 1)
+	end)
+	if gap > 0 then
+		local h = math.floor(cols / 2)
+		for i = 1, cols do
+			shift[i] = shift[i] + (i <= h and -gap / 2 or gap / 2)
+		end
+		extra = extra + gap
+	end
+	return shift, extra
+end
 -- the field's y as the screen sets it, then moved by the zoom difference
 local function fitPreviewY(nf)
 	local z = nf.rxZoom or prevZoom
@@ -172,7 +214,8 @@ local t = Def.ActorFrame {
 			-- size for the chart's key mode before loading: the draw distance
 			-- is taken when the notes load
 			local cols = previewCols(steps)
-			local z = previewZoom(cols)
+			local shift, extra = previewShifts(steps, cols)
+			local z = previewZoom(cols + extra / 64)
 			self.rxZoom = z
 			self:UpdateDrawDistance(0, math.floor(baseDrawBefore * prevZoom / z + 0.5))
 			if steps ~= nil then
@@ -181,6 +224,12 @@ local t = Def.ActorFrame {
 				self:LoadDummyNoteData()
 			end
 			self:zoom(z)
+			-- DP scratch width and gap; the column actors are kept between
+			-- charts, so every column is set, not moved
+			local columns = self:get_column_actors()
+			for i, col in ipairs(columns) do
+				col:x(#columns == cols and shift[i] or 0)
+			end
 			self:playcommand("RXFitY")
 			self:GetParent():GetChild("BG"):playcommand("Size")
 		end,

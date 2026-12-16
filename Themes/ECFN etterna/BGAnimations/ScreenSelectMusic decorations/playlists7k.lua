@@ -166,12 +166,15 @@ for i = 1, chartRows do
 		},
 		W.text(W.width - 44, y, 0.32, 1) .. {
 			ShowCommand = function(self)
+				-- the playlist's own chart (7K, 9K, DP...), not the song's 7K one
+				local k = chartPage * chartRows + i
 				local songs = active and active:GetSonglist() or {}
-				local song = songs[chartPage * chartRows + i]
+				local steps = active and active:GetStepslist() or {}
+				local song = songs[k]
 				local name = ""
 				if song then
-					local _, n = getBMSLevel(song, getBMSSongSteps(song))
-					name = n
+					local _, n = getBMSLevel(song, steps[k] or getBMSSongSteps(song))
+					name = n or ""
 				end
 				self:settext(name):diffuse(color("#d080ff"))
 			end,

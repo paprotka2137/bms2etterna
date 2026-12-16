@@ -121,12 +121,15 @@ local function readChart()
 
 	-- scores: lamps and best values from plays at 1.0x or faster like the
 	-- result screen, play counts and the local ranking from every play
+	-- only the plays of the play mode (BMS / O2Jam) and rate picked now
 	local all = {}
 	local rates = SCOREMAN:GetScoresByKey(steps:GetChartKey())
 	if rates then
 		for _, hsl in pairs(rates) do
 			for _, s in ipairs(hsl:GetScores()) do
-				all[#all + 1] = s
+				if not bmsScoreInView or bmsScoreInView(s, steps) then
+					all[#all + 1] = s
+				end
 			end
 		end
 	end
@@ -137,7 +140,8 @@ local function readChart()
 		if s:GetWifeGrade() ~= "Grade_Failed" then
 			data.clears = data.clears + 1
 		end
-		if s:GetMusicRate() > 0.999 then
+		-- the list holds only the picked rate's plays already
+		if bmsScoreInView or s:GetMusicRate() > 0.999 then
 			local ex = exScore(s)
 			if data.best == nil or ex > data.bestEx then
 				data.best = s
@@ -408,6 +412,15 @@ local t = Def.ActorFrame {
 	end,
 	CurrentRateChangedMessageCommand = function(self)
 		self:queuecommand("Heavy")
+		self:queuecommand("WheelLamps")
+	end,
+	-- lamps go by the play mode and rate picked now: the bars draw them again
+	WheelLampsCommand = function(self)
+		local top = SCREENMAN:GetTopScreen()
+		local wheel = top and top.GetMusicWheel and top:GetMusicWheel()
+		if wheel and wheel.RebuildWheelItems then
+			wheel:RebuildWheelItems()
+		end
 	end,
 	DelayedChartUpdateMessageCommand = function(self)
 		self:GetChild("HeavyTimer"):playcommand("Wait")
@@ -419,6 +432,7 @@ local t = Def.ActorFrame {
 		-- another mode reads the chart again (rules, scores)
 		if params and params.kind == "PlayMode" then
 			self:playcommand("Heavy")
+			self:queuecommand("WheelLamps")
 			return
 		end
 		self:playcommand("Refresh")
@@ -934,7 +948,14 @@ do
 	local y0 = 330
 	local options = {
 		{
-			label = THEME:GetString("GeneralInfo", "ProfileArrange"),
+			-- DP / 10K: this is the 1P side's option, the 2P one is below
+			label = function()
+				local l = THEME:GetString("GeneralInfo", "ProfileArrange")
+				if isBMSDoubleStyle(GAMESTATE:GetCurrentStyle()) and hasBMSArrange2P() then
+					return l .. " 1P"
+				end
+				return l
+			end,
 			value = getBMSArrangeText,
 			click = function(event)
 				if event == "DeviceButton_left mouse button" then
@@ -1025,40 +1046,80 @@ do
 			end,
 		},
 	}
-	-- a 2x2 grid in the right column, over the best score
-	local cw = (RR - RL) / 2
-	for i, o in ipairs(options) do
-		local x = RL + ((i - 1) % 2) * cw
-		local y0 = y0 + math.floor((i - 1) / 2) * 92
-		if type(o.label) == "function" then
-			p[#p + 1] = rxText(rxFont.normal, x, y0 + 14, 13, 0, cw - 16, function()
-				return string.upper(o.label())
-			end, rxColor("muted"))
-		else
-			p[#p + 1] = rxLabel(rxFont.normal, x, y0 + 14, 13, 0, string.upper(o.label), rxColor("muted"), cw - 16)
-		end
-		p[#p + 1] = rxText(rxFont.heavy, x, y0 + 46, 32, 0, cw - 16, function()
-			return o.value()
-		end, rxColor("white"))
-		p[#p + 1] = rxClick(x, y0, cw - 8, 70, o.click, noTab)
+	-- DP / 10K: the 2P side's own lanes (SAME = the 1P option on both sides)
+	-- and FLIP (the sides swap)
+	local function dp()
+		return hasBMSArrange2P() and isBMSDoubleStyle(GAMESTATE:GetCurrentStyle())
 	end
-	-- the play mode, one line under the grid: BMS or O2Jam rules, Auto lets
-	-- the chart decide
-	local my = y0 + 184
-	p[#p + 1] = rxLabel(rxFont.normal, RL, my, 13, 0, "MODE", rxColor("muted"), 80)
-	p[#p + 1] = rxText(rxFont.semibold, RL + 80, my, 20, 0, RR - RL - 96, function()
-		if not data.steps then
-			return nil
+	local lanes2P = {
+		label = "LANES 2P",
+		value = getBMSArrange2PText,
+		click = function(event)
+			if event == "DeviceButton_left mouse button" then
+				changeBMSArrange2P(1)
+			elseif event == "DeviceButton_right mouse button" then
+				changeBMSArrange2P(-1)
+			end
+		end,
+	}
+	local flip = {
+		label = "FLIP",
+		value = function()
+			return getBMSFlip() and "On" or "Off"
+		end,
+		click = function(event)
+			if event == "DeviceButton_left mouse button" or event == "DeviceButton_right mouse button" then
+				toggleBMSFlip()
+			end
+		end,
+	}
+	-- one layout for SP (2x2: lanes, gauge / auto shift, judge) and one for
+	-- DP (user asked 2026-12-15, 2x3: lanes 1P, lanes 2P / gauge, auto shift
+	-- / judge, flip), the mode small under the grid; Refresh shows the one of
+	-- the key mode picked
+	local function layout(list, pitch, valuePx, modeY, forDP)
+		local f = Def.ActorFrame {
+			RefreshCommand = function(self)
+				self:visible(dp() == forDP)
+			end,
+		}
+		local cw = (RR - RL) / 2
+		for i, o in ipairs(list) do
+			local x = RL + ((i - 1) % 2) * cw
+			local y = y0 + math.floor((i - 1) / 2) * pitch
+			if type(o.label) == "function" then
+				f[#f + 1] = rxText(rxFont.normal, x, y + 14, 13, 0, cw - 16, function()
+					return string.upper(o.label())
+				end, rxColor("muted"))
+			else
+				f[#f + 1] = rxLabel(rxFont.normal, x, y + 14, 13, 0, string.upper(o.label), rxColor("muted"), cw - 16)
+			end
+			f[#f + 1] = rxText(rxFont.heavy, x, y + 46, valuePx, 0, cw - 16, function()
+				return o.value()
+			end, rxColor("white"))
+			f[#f + 1] = rxClick(x, y, cw - 8, pitch - 10, o.click, noTab)
 		end
-		return getBMSPlayModeText(data.steps)
-	end, rxColor("text"))
-	p[#p + 1] = rxClick(RL, my - 14, RR - RL - 8, 28, function(event)
-		if event == "DeviceButton_left mouse button" then
-			changeBMSOption("PlayMode", 1)
-		elseif event == "DeviceButton_right mouse button" then
-			changeBMSOption("PlayMode", -1)
-		end
-	end, noTab)
+		-- the play mode, one line under the grid: BMS or O2Jam rules, Auto
+		-- lets the chart decide
+		local my = y0 + modeY
+		f[#f + 1] = rxLabel(rxFont.normal, RL, my, 13, 0, "MODE", rxColor("muted"), 80)
+		f[#f + 1] = rxText(rxFont.semibold, RL + 80, my, forDP and 17 or 20, 0, RR - RL - 96, function()
+			if not data.steps then
+				return nil
+			end
+			return getBMSPlayModeText(data.steps)
+		end, rxColor("text"))
+		f[#f + 1] = rxClick(RL, my - 14, RR - RL - 8, 28, function(event)
+			if event == "DeviceButton_left mouse button" then
+				changeBMSOption("PlayMode", 1)
+			elseif event == "DeviceButton_right mouse button" then
+				changeBMSOption("PlayMode", -1)
+			end
+		end, noTab)
+		return f
+	end
+	p[#p + 1] = layout(options, 92, 32, 184, false)
+	p[#p + 1] = layout({options[1], lanes2P, options[2], options[3], options[4], flip}, 78, 30, 3 * 78 + 6, true)
 end
 
 ---------------------------------------------------------------------------

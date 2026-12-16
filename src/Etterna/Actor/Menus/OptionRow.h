@@ -43,6 +43,11 @@ class OptionRowType
 	ThemeMetric<RageColor> COLOR_SELECTED;
 	ThemeMetric<RageColor> COLOR_NOT_SELECTED;
 	ThemeMetric<RageColor> COLOR_DISABLED;
+	// res extensa: optional ColorChosen / ColorChosenNoFocus metrics color
+	// the picked value(s) of a row (the main menu options show no cursor)
+	bool m_bColorChosen = false;
+	RageColor m_ColorChosen;
+	RageColor m_ColorChosenNoFocus;
 	ThemeMetric<float> TWEEN_SECONDS;
 	ThemeMetric<bool> SHOW_BPM_IN_SPEED_TITLE;
 	ThemeMetric<bool> SHOW_MOD_ICONS;
@@ -85,6 +90,8 @@ class OptionRow : public ActorFrame
 	bool GetRowHasFocus(PlayerNumber pn) const { return m_bRowHasFocus; }
 	void SetRowHasFocus(PlayerNumber pn, bool bRowHasFocus);
 	void UpdateEnabledDisabled();
+	// res extensa: the ColorChosen metrics on the picked values
+	void ApplyChosenColors();
 
 	int GetOneSelection(PlayerNumber pn, bool bAllowFail = false) const;
 	int GetOneSharedSelection(bool bAllowFail = false) const;

@@ -43,16 +43,90 @@ local function Link(label, x, y, px, align, onClick)
 end
 
 local sorts = {"SortOrder_Group", "SortOrder_Title", "SortOrder_Artist", "SortOrder_BPM", "SortOrder_Length"}
+-- Res Extensa r4: then by difficulty: the good enough rating EASY / HARD and
+-- the O2Jam level, which are table files in the folder sort
+-- (Scripts/RXDiffTables.lua)
+for _, d in ipairs(RXDiffTables or {}) do
+	sorts[#sorts + 1] = d
+end
+local function wheelOf()
+	local top = SCREENMAN:GetTopScreen()
+	return top and top.GetMusicWheel and top:GetMusicWheel()
+end
+-- the difficulty "sort" being shown: the folder sort inside one of its tables
+local function diffSort()
+	local wheel = wheelOf()
+	if not wheel or not wheel.GetBrowsePath or GAMESTATE:GetSortOrder() ~= "SortOrder_Group" then
+		return nil
+	end
+	local path = wheel:GetBrowsePath()
+	if path[1] ~= "Tables" then
+		return nil
+	end
+	for _, d in ipairs(RXDiffTables or {}) do
+		if d.id == path[2] then
+			return d
+		end
+	end
+	return nil
+end
 local function nextSort()
-	local cur = GAMESTATE:GetSortOrder()
+	local cur = diffSort() or GAMESTATE:GetSortOrder()
 	local i = 0
 	for k, v in ipairs(sorts) do
 		if v == cur then
 			i = k
 		end
 	end
-	local wheel = SCREENMAN:GetTopScreen():GetMusicWheel()
-	wheel:ChangeSort(sorts[i % #sorts + 1])
+	local wheel = wheelOf()
+	local to = sorts[i % #sorts + 1]
+	if type(to) == "table" then
+		if not wheel.SetBrowsePath then
+			return
+		end
+		if GAMESTATE:GetSortOrder() ~= "SortOrder_Group" then
+			wheel:ChangeSort("SortOrder_Group")
+		end
+		wheel:SetBrowsePath({"Tables", to.id})
+	else
+		if to == "SortOrder_Group" and wheel.SetBrowsePath then
+			-- back from a difficulty table: the packs
+			wheel:SetBrowsePath({"Songs"})
+		end
+		wheel:ChangeSort(to)
+	end
+end
+
+-- the key mode shown in the wheel, picked with the key mode button (like Res
+-- Extensa): 7K, 9K, 10K, DP (14K), every mode. FILTERMAN:SetKeyModeFilter is
+-- the engine side (Song charts and the wheel's song list follow it).
+local keyModes = {
+	{st = "StepsType_Kb7_Single", label = "7 KEYS"},
+	{st = "StepsType_Kb7_Nine", label = "9 KEYS"},
+	{st = "StepsType_Kb7_Double10", label = "10 KEYS"},
+	{st = "StepsType_Kb7_Double14", label = "14 KEYS"},
+	{st = nil, label = "ALL KEYS"},
+}
+local function keyModeIndex()
+	local cur = FILTERMAN.GetKeyModeFilter and FILTERMAN:GetKeyModeFilter() or nil
+	for i, m in ipairs(keyModes) do
+		if m.st == cur then
+			return i
+		end
+	end
+	return #keyModes
+end
+local function nextKeyMode(dir)
+	if not FILTERMAN.SetKeyModeFilter then
+		return
+	end
+	local i = (keyModeIndex() - 1 + (dir or 1)) % #keyModes + 1
+	FILTERMAN:SetKeyModeFilter(keyModes[i].st)
+	local wheel = wheelOf()
+	if wheel then
+		wheel:ReloadSongList()
+	end
+	MESSAGEMAN:Broadcast("RXKeyModeChanged")
 end
 
 -- bms1.6: the search over the song list (as wide as the list's field), the
@@ -60,6 +134,7 @@ end
 local SX, SW = 1366, 534
 local SOX = 1150 -- the sort
 local OX = 1094 -- the options button
+local KX, KW = 986, 100 -- the key mode button
 
 -- a small gear for the options button: four bars make eight teeth, two
 -- squares turned 45 degrees make the wheel, two smaller ones its hole
@@ -207,9 +282,15 @@ local t = Def.ActorFrame {
 		SortOrderChangedMessageCommand = function(self)
 			self:queuecommand("Sort")
 		end,
+		BrowsePathChangedMessageCommand = function(self)
+			self:queuecommand("Sort")
+		end,
 		SortCommand = function(self)
 			local cur = GAMESTATE:GetSortOrder()
-			if cur == nil then
+			local d = diffSort()
+			if d then
+				self:settext(d.label)
+			elseif cur == nil then
 				self:settext("")
 			elseif cur == "SortOrder_Group" then
 				self:settext("Folder")
@@ -253,6 +334,50 @@ local t = Def.ActorFrame {
 			MouseDownCommand = function(self, params)
 				if params.event == "DeviceButton_left mouse button" then
 					SCREENMAN:GetTopScreen():OpenOptions()
+				end
+			end,
+		},
+	},
+
+	-- the key mode button left of the options button (like Res Extensa): a
+	-- click picks the next key mode shown in the song list, right click the
+	-- one before
+	Def.ActorFrame {
+		Name = "KeyModeButton",
+		vgButtonFace(KX, 16, KW, 40),
+		Def.Quad {
+			Name = "Hover",
+			InitCommand = function(self)
+				self:halign(0):valign(0):xy(KX + 1, 17):zoomto(KW - 2, 38):diffuse(rxColor("faceHi")):visible(false)
+			end,
+		},
+		LoadFont(rxFont.semibold) .. {
+			InitCommand = function(self)
+				local z = rxZoom(rxFont.semibold, 18)
+				self:xy(KX + KW / 2, 36):zoom(z):maxwidth((KW - 12) / z):diffuse(rxColor("text"))
+			end,
+			BeginCommand = function(self)
+				self:playcommand("RXKeyModeChanged")
+			end,
+			RXKeyModeChangedMessageCommand = function(self)
+				self:settext(keyModes[keyModeIndex()].label)
+			end,
+		},
+		UIElements.QuadButton(1, 1) .. {
+			InitCommand = function(self)
+				self:halign(0):valign(0):xy(KX, 16):zoomto(KW, 40):diffusealpha(0)
+			end,
+			MouseOverCommand = function(self)
+				self:GetParent():GetChild("Hover"):visible(true)
+			end,
+			MouseOutCommand = function(self)
+				self:GetParent():GetChild("Hover"):visible(false)
+			end,
+			MouseDownCommand = function(self, params)
+				if params.event == "DeviceButton_left mouse button" then
+					nextKeyMode(1)
+				elseif params.event == "DeviceButton_right mouse button" then
+					nextKeyMode(-1)
 				end
 			end,
 		},

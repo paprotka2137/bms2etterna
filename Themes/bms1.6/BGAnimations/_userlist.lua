@@ -76,12 +76,30 @@ local function userLabel(i)
 					self:settext("")
 				end
 				if hideMSD() then
-					-- 7k: the free strip between the chart graph and the score
-					-- panels of the ECFN layout, 6 names per row
+					-- bms1.6: the room's players sit in the title strip of the
+					-- Charts window, right aligned, colored by what they do:
+					-- green ready, muted not ready, blue playing, gold on the
+					-- result screen, mustard in the options. Up to 9 names.
 					local s = ecfnScale()
-					self:x(ecfnX(25 + 150 * ((i-1) % 6)))
-					self:y((575 + math.floor((i-1) / 6) * 28) * s)
-					self:maxwidth(140 * s / usersZoom)
+					local slot = math.min(qty, 9)
+					local SW = 124
+					local z = 15 * s / 24
+					self:halign(0):x(ecfnX(1300 - (slot - num + 1) * SW)):y(109 * s)
+					self:zoom(z):maxwidth((SW - 12) * s / z)
+					if num > 9 then
+						self:settext("")
+					elseif num <= qty then
+						local st = top:GetUserState(num)
+						if st == 3 then
+							self:diffuse(rxColor("gold"))
+						elseif st == 2 then
+							self:diffuse(rxColor("clear"))
+						elseif st == 4 then
+							self:diffuse(rxColor("accent"))
+						else
+							self:diffuse(top:GetUserReady(num) and rxColor("easy") or rxColor("muted"))
+						end
+					end
 				elseif qty < 8 then
 					self:x(usersX + (usersWidth + usersXGap) * ((i-1) % usersRowSize))
 					self:y(usersY + 6.5)

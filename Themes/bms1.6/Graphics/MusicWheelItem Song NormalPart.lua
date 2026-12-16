@@ -61,7 +61,22 @@ if hideMSD() then
         return info
     end
 
+    -- lamps go by the play mode and rate picked now: another one starts the
+    -- cache over
+    local function checkLampView()
+        if ecfnLampCache and getBMSViewKey then
+            local v = getBMSViewKey()
+            if ecfnLampCacheView ~= v then
+                for k in pairs(ecfnLampCache) do
+                    ecfnLampCache[k] = nil
+                end
+                ecfnLampCacheView = v
+            end
+        end
+    end
+
     local function songLamp(song)
+        checkLampView()
         local key = song:GetSongDir()
         local frame = ecfnLampCache and ecfnLampCache[key]
         if frame == nil then
@@ -90,6 +105,7 @@ if hideMSD() then
 
     -- a folder's lamp is the lowest of its songs (none while any is unplayed)
     local function folderLamps(group)
+        checkLampView()
         local key = "folder:" .. group
         local f = ecfnLampCache and ecfnLampCache[key]
         if f == nil then

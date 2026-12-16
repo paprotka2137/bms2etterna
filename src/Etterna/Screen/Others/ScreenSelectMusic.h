@@ -180,4 +180,10 @@ class ScreenSelectMusic : public ScreenWithMenuElements
 	RageSound m_soundLocked;
 };
 
+class HighScore;
+// res extensa: rebuilds the stage stats of a saved score of the current chart
+// from its replay for ScreenEvaluationNormal (ScreenSelectMusic.cpp)
+auto
+PrepareEvalScreenForScore(HighScore* hs) -> bool;
+
 #endif

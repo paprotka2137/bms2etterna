@@ -91,8 +91,7 @@ ScreenGameplaySpectate::ScreenGameplaySpectate()
 				po.m_bTurns[PlayerOptions::TURN_SOFT_SHUFFLE] = false;
 				po.m_bTurns[PlayerOptions::TURN_SUPER_SHUFFLE] = false;
 				po.m_bTurns[PlayerOptions::TURN_HRAN_SHUFFLE] = false;
-				if (po.UsesSeededBMSArrange())
-					po.m_BMSArrange = BMSArrange_Off;
+				po.DropSeededBMSArrange();
 			}
 			po.SetForReplay(false);
 			pos.Assign(ModsLevel_Preferred, po);
@@ -149,6 +148,10 @@ ScreenGameplaySpectate::~ScreenGameplaySpectate()
 		MESSAGEMAN->Broadcast("RateChanged");
 		MESSAGEMAN->Broadcast("CurrentRateChanged");
 	}
+	if (m_bLiveBuffering) {
+		GAMESTATE->SetPaused(false);
+		NSMAN->liveBuffering = false;
+	}
 	// live: one song at a time, the theme starts the next one again
 	if (NSMAN->liveSpectate) {
 		NSMAN->spectating = false;
@@ -171,6 +174,7 @@ ScreenGameplaySpectate::Update(const float fDeltaTime)
 		return;
 	}
 
+	UpdateLiveBuffer();
 	UpdateSongPosition();
 
 	if (m_bZeroDeltaOnNextUpdate) {
@@ -277,6 +281,73 @@ ScreenGameplaySpectate::Update(const float fDeltaTime)
 	// ArrowEffects::Update call moved because having it happen once per
 	// NoteField (which means twice in two player) seemed wasteful. -Kyz
 	ArrowEffects::Update();
+}
+
+// Live spectating: the presses come from the site about a second at a time.
+// Judging past the last one that came would miss notes the player hit, and
+// drop long notes they held, so the song waits (music paused) until the
+// stream is a couple of seconds ahead again.
+static const float LIVE_BUFFER_SECONDS = 2.5F;
+
+void
+ScreenGameplaySpectate::UpdateLiveBuffer()
+{
+	if (!NSMAN->liveSpectate) {
+		return;
+	}
+	const auto done = NSMAN->liveDataComplete ||
+					  m_DancingState == STATE_OUTRO ||
+					  m_pSoundMusic == nullptr || !m_pSoundMusic->IsPlaying();
+	const auto now = GAMESTATE->m_Position.m_fMusicSeconds;
+	const auto have = NSMAN->liveDataSeconds;
+
+	if (!m_bLiveBuffering) {
+		if (done || now < have - 0.02F) {
+			return;
+		}
+		Locator::getLogger()->info(
+		  "Live spectate: waiting for the stream at {:.2f}s (have {:.2f}s)",
+		  now,
+		  have);
+		m_bLiveBuffering = true;
+		NSMAN->liveBuffering = true;
+		m_pSoundMusic->Pause(true);
+		GAMESTATE->SetPaused(true);
+		MESSAGEMAN->Broadcast("LiveSpectateBuffering");
+		return;
+	}
+
+	if (!done && have < now + LIVE_BUFFER_SECONDS) {
+		return;
+	}
+
+	// go on from where it stopped (as practice mode's unpause)
+	Locator::getLogger()->info("Live spectate: going on at {:.2f}s", now);
+	m_bLiveBuffering = false;
+	NSMAN->liveBuffering = false;
+	if (m_pSoundMusic != nullptr && m_pSoundMusic->IsPlaying()) {
+		const auto rate = GAMESTATE->m_SongOptions.GetCurrent().m_fMusicRate;
+		RageTimer tm;
+		const auto fSeconds = m_pSoundMusic->GetPositionSeconds(nullptr, &tm);
+		m_pSoundMusic->Stop();
+		float fSecondsToStartFadingOutMusic;
+		float fSecondsToStartTransitioningOut;
+		GetMusicEndTiming(fSecondsToStartFadingOutMusic,
+						  fSecondsToStartTransitioningOut);
+		auto p = m_pSoundMusic->GetParams();
+		p.m_StartSecond = fSeconds - 0.01F;
+		p.m_fSpeed = rate;
+		p.m_fFadeOutSeconds = MUSIC_FADE_OUT_SECONDS;
+		p.m_LengthSeconds = fSecondsToStartFadingOutMusic +
+							MUSIC_FADE_OUT_SECONDS - p.m_StartSecond;
+		p.StopMode = RageSoundParams::M_CONTINUE;
+		p.m_bAccurateSync = true;
+		m_pSoundMusic->Play(false, &p);
+	}
+	if (m_pSoundMusic != nullptr)
+		m_pSoundMusic->Pause(false);
+	GAMESTATE->SetPaused(false);
+	MESSAGEMAN->Broadcast("LiveSpectateBuffering");
 }
 
 auto

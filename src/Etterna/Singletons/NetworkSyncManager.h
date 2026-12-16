@@ -228,6 +228,14 @@ class NetworkSyncManager
 	void LiveEvent(const char* fmt, ...);
 	auto FeedLiveEvents(const std::string& who, const std::string& text)
 	  -> int;
+	// the spectator: the player's song time every event up to has come
+	// (the theme sets it from each pull), or the whole stream when complete.
+	// ScreenGameplaySpectate holds the song (liveBuffering) instead of
+	// running ahead of it: judging without the presses gave POORs and
+	// dropped long notes the player never had
+	float liveDataSeconds = -1000.F;
+	bool liveDataComplete = false;
+	bool liveBuffering = false;
 
 	// After a network error the connection is made again in the background
 	// (also during a song), logged in with the same account and put back in

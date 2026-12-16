@@ -27,8 +27,22 @@ do
 	W.width = math.floor(math.max(400, math.min(520, wheelX - W.x - 20)))
 end
 
+-- bms1.6 chart browser layout (user asked 2026-12-16): the windows open
+-- inside the Charts window, under its tabs (which stay clickable): x 36 to
+-- 1334 and y 172 to 896 on the 1920x1080 layout (the panel is 4 wider and 6
+-- higher than the window)
+do
+	local sh, sw = SCREEN_HEIGHT or 480, SCREEN_WIDTH or 854
+	local scale = sh / 1080
+	local ox = (sw - 1920 * scale) / 2
+	W.x = ox + 36 * scale + 4
+	W.width = math.floor(1298 * scale - 8)
+	W.top = 172 * scale + 6
+	W.bottomY = 878 * scale - 4 -- above the 1-8 tabs (y 884), the Charts window ends at 932
+end
+
 function ECFNWindow.bottom()
-	return SCREEN_HEIGHT - 82
+	return W.bottomY or (SCREEN_HEIGHT - 82)
 end
 
 -- tab: the tab index; onShow(self) runs each time the window opens
@@ -39,15 +53,15 @@ function ECFNWindow.frame(tab, name, onShow)
 			self.open = false
 			self:visible(false):xy(-(W.x + W.width + 20), 0):diffusealpha(0)
 		end,
+		-- bms1.6: no slide, the window just shows and hides
 		OffCommand = function(self)
-			self:bouncebegin(0.2):xy(-(W.x + W.width + 20), 0):diffusealpha(0)
-			self:sleep(0.04):queuecommand("Invis")
+			self:xy(-(W.x + W.width + 20), 0):diffusealpha(0):visible(false)
 		end,
 		InvisCommand = function(self)
 			self:visible(false)
 		end,
 		OnCommand = function(self)
-			self:bouncebegin(0.2):xy(0, 0):diffusealpha(1)
+			self:xy(0, 0):diffusealpha(1)
 		end,
 		SetCommand = function(self)
 			self:finishtweening()

@@ -150,8 +150,8 @@ local function readChart()
 	if rates then
 		for _, hsl in pairs(rates) do
 			for _, s in ipairs(hsl:GetScores()) do
-				-- only the plays of the picked mode (BMS or O2Jam rules)
-				if isO2JamScore(s) == data.o2jam then
+				-- only the plays of the play mode (BMS / O2Jam) and rate picked now
+				if bmsScoreInView and bmsScoreInView(s, steps) or (not bmsScoreInView and isO2JamScore(s) == data.o2jam) then
 					all[#all + 1] = s
 				end
 			end
@@ -164,7 +164,8 @@ local function readChart()
 		if s:GetWifeGrade() ~= "Grade_Failed" then
 			data.clears = data.clears + 1
 		end
-		if s:GetMusicRate() > 0.999 then
+		-- the list holds only the picked rate's plays already
+		if bmsScoreInView or s:GetMusicRate() > 0.999 then
 			local ex = exScore(s)
 			if data.best == nil or ex > data.bestEx then
 				data.best = s
@@ -589,6 +590,15 @@ local t = Def.ActorFrame {
 	end,
 	CurrentRateChangedMessageCommand = function(self)
 		self:queuecommand("Heavy")
+		self:queuecommand("WheelLamps")
+	end,
+	-- lamps go by the play mode and rate picked now: the bars draw them again
+	WheelLampsCommand = function(self)
+		local top = SCREENMAN:GetTopScreen()
+		local wheel = top and top.GetMusicWheel and top:GetMusicWheel()
+		if wheel and wheel.RebuildWheelItems then
+			wheel:RebuildWheelItems()
+		end
 	end,
 	-- the heavy parts wait for the wheel to stop, and a moment more so that
 	-- tapping through songs does not read every chart it passes
@@ -599,6 +609,7 @@ local t = Def.ActorFrame {
 		-- another mode reads the chart again (rules, scores)
 		if params and params.kind == "PlayMode" then
 			self:playcommand("Heavy")
+			self:queuecommand("WheelLamps")
 			return
 		end
 		self:playcommand("Refresh")
@@ -1001,16 +1012,62 @@ do
 			end,
 		},
 	}
-	for i, o in ipairs(options) do
-		local y = 596 + 20 * (i - 1)
-		p[#p + 1] = Text(42, y, 10, 0, 66, function()
-			return string.upper(type(o.label) == "function" and o.label() or o.label)
-		end, color("#9fb8d8"))
-		p[#p + 1] = Text(205, y, 10, 1, 88, function()
-			return string.upper(o.value())
-		end)
-		p[#p + 1] = Click(36, y - 10, 172, 20, o.click)
+	-- DP / 10K (like Res Extensa): the 2P side's own lanes (SAME = the 1P
+	-- option on both sides) and FLIP (the sides swap)
+	local function dp()
+		return hasBMSArrange2P ~= nil and hasBMSArrange2P() and isBMSDoubleStyle(GAMESTATE:GetCurrentStyle())
 	end
+	local lanes2P = {
+		label = "Lanes 2P",
+		value = getBMSArrange2PText,
+		click = function(event)
+			if event == "DeviceButton_left mouse button" then
+				changeBMSArrange2P(1)
+			elseif event == "DeviceButton_right mouse button" then
+				changeBMSArrange2P(-1)
+			end
+		end,
+	}
+	local flip = {
+		label = "Flip",
+		value = function()
+			return getBMSFlip() and "On" or "Off"
+		end,
+		click = function(event)
+			if event == "DeviceButton_left mouse button" or event == "DeviceButton_right mouse button" then
+				toggleBMSFlip()
+			end
+		end,
+	}
+	local lanes1P = {
+		label = function()
+			return THEME:GetString("GeneralInfo", "ProfileArrange") .. " 1P"
+		end,
+		value = options[1].value,
+		click = options[1].click,
+	}
+	-- SP: four rows 20 apart; DP: six rows in the same space. Refresh shows
+	-- the one of the key mode picked (hidden rows take no clicks).
+	local function layout(list, y0, pitch, forDP)
+		local f = Def.ActorFrame {
+			RefreshCommand = function(self)
+				self:visible(dp() == forDP)
+			end,
+		}
+		for i, o in ipairs(list) do
+			local y = y0 + pitch * (i - 1)
+			f[#f + 1] = Text(42, y, 10, 0, 66, function()
+				return string.upper(type(o.label) == "function" and o.label() or o.label)
+			end, color("#9fb8d8"))
+			f[#f + 1] = Text(205, y, 10, 1, 88, function()
+				return string.upper(o.value() or "")
+			end)
+			f[#f + 1] = Click(36, y - pitch / 2, 172, pitch, o.click)
+		end
+		return f
+	end
+	p[#p + 1] = layout(options, 596, 20, false)
+	p[#p + 1] = layout({lanes1P, lanes2P, options[2], options[3], options[4], flip}, 591, 14, true)
 end
 
 ---------------------------------------------------------------------------

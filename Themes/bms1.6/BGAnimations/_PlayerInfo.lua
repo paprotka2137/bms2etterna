@@ -692,6 +692,8 @@ t[#t + 1] = Def.ActorFrame {
 		Name = "refreshbutton",
 		InitCommand = function(self)
 			self:xy(rightX, AvatarY + (ecfn and 14 or 19)):halign(1):zoom(0.35):diffuse(ButtonColor)
+			-- 7k: a button in the status bar instead (below)
+			self:visible(not ecfn)
 		end,
 		BeginCommand = function(self)
 			self:queuecommand("Set")
@@ -714,6 +716,7 @@ t[#t + 1] = Def.ActorFrame {
 	UIElements.TextToolTip(1, 1, "Common Normal") .. {
 		InitCommand = function(self)
 			self:xy(rightX, AvatarY + (ecfn and 28 or 30)):halign(1):zoom(0.35):diffuse(nonButtonColor)
+			self:visible(not ecfn)
 		end,
 		BeginCommand = function(self)
 			self:queuecommand("Set")
@@ -873,21 +876,53 @@ if ecfn then
 			self:queuecommand("Set")
 		end,
 	}
-	for _, r in ipairs(rows) do
-		block[#block + 1] = LoadFont("Common Normal") .. {
+	-- bms1.6: each number in its sunken cell (_frame.lua), the label over it,
+	-- in the 1920x1080 layout
+	local s = ecfnScale()
+	local cells = Def.ActorFrame {
+		InitCommand = function(self)
+			self:xy((SCREEN_WIDTH - 1920 * s) / 2, 0):zoom(s)
+		end,
+	}
+	block[#block + 1] = cells
+	for i, r in ipairs(rows) do
+		local x = 132 + (i - 1) * 164 + 10
+		cells[#cells + 1] = rxLabel(rxFont.normal, x, 1028, 12, 0, r[4], rxColor("muted"))
+		cells[#cells + 1] = LoadFont(rxFont.semibold) .. {
 			InitCommand = function(self)
-				self:xy(r[1], r[3]):halign(0):zoom(0.34):diffuse(rxColor("muted")):settext(r[4])
-			end,
-		}
-		block[#block + 1] = LoadFont("Common Normal") .. {
-			InitCommand = function(self)
-				self:xy(r[2], r[3]):halign(1):zoom(0.4):diffuse(rxColor("white"))
+				local z = rxZoom(rxFont.semibold, 20)
+				self:halign(0):xy(x, 1051):zoom(z):maxwidth(136 / z):diffuse(rxColor("white"))
 			end,
 			SetCommand = function(self)
 				self:settext(r[5]())
 			end,
 		}
 	end
+	-- the Refresh songs button and the status cell: songs loaded, the clock
+	cells[#cells + 1] = rxLabel(rxFont.semibold, 1795, 993, 16, 0.5, translated_info["RefreshSongs"], rxColor("text"), 196)
+	cells[#cells + 1] = rxClick(1690, 974, 210, 38, function(event)
+		if event == "DeviceButton_left mouse button" then
+			SONGMAN:DifferentialReload()
+		end
+	end)
+	-- (only an ActorFrame runs an update function)
+	cells[#cells + 1] = Def.ActorFrame {
+		InitCommand = function(self)
+			self:SetUpdateFunction(function(af)
+				af:GetChild("Status"):settextf("%d songs in %d folders     session %s     %02d:%02d:%02d",
+					SONGMAN:GetNumSongs(), SONGMAN:GetNumSongGroups(), SecondsToHHMMSS(GAMESTATE:GetSessionTime()),
+					Hour(), Minute(), Second())
+			end)
+			self:SetUpdateFunctionInterval(0.5)
+		end,
+		LoadFont(rxFont.normal) .. {
+			Name = "Status",
+			InitCommand = function(self)
+				local z = rxZoom(rxFont.normal, 15)
+				self:halign(0):xy(1344, 1044):zoom(z):maxwidth(540 / z):diffuse(rxColor("text"))
+			end,
+		},
+	}
 	t[#t + 1] = block
 end
 
