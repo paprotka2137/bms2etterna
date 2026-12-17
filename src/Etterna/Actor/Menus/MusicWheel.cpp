@@ -8,6 +8,7 @@
 #include "Etterna/Models/Misc/LocalizedString.h"
 #include "Etterna/Singletons/MessageManager.h"
 #include "MusicWheel.h"
+#include "Etterna/Globals/HitchProfiler.h"
 #include "Etterna/Singletons/NetworkSyncManager.h"
 #include "Etterna/Models/Misc/PlayerState.h"
 #include "Etterna/Singletons/PrefsManager.h"
@@ -1492,7 +1493,10 @@ MusicWheel::ChangeMusic(int iDist)
 		}
 	}
 
-	RebuildWheelItems(iDist);
+	{
+		HitchProf::Timer prof("wheel RebuildWheelItems", 0.5);
+		RebuildWheelItems(iDist);
+	}
 
 	m_fPositionOffsetFromSelection += static_cast<float>(iDist);
 
@@ -1501,6 +1505,7 @@ MusicWheel::ChangeMusic(int iDist)
 	// If we're moving automatically, don't play this; it'll be called in
 	// Update.
 	if (IsMoving() == 0) {
+		HitchProf::Timer prof("wheel change sound", 0.5);
 		m_soundChangeMusic.Play(true);
 	}
 }
@@ -1964,7 +1969,7 @@ MusicWheel::BuildBrowseItems(
 		arrayWheelItemDatas.emplace_back(std::move(wid));
 	};
 
-	const auto tables = BMSTableBrowser::Build(arraySongs);
+	const auto& tables = BMSTableBrowser::Build(arraySongs);
 
 	// root: Songs and Tables
 	if (g_BrowsePath.empty()) {

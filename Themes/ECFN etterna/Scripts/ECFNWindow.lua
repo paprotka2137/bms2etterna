@@ -21,7 +21,8 @@ ECFNWindow = {
 local W = ECFNWindow
 do
 	local sh, sw = SCREEN_HEIGHT or 480, SCREEN_WIDTH or 854
-	local scale = sh / 1080
+	-- same fit as ecfnScale/ecfnX (Scripts/BMSRules.lua)
+	local scale = math.min(sh / 1080, sw / 1920)
 	local wheelX = (sw - 1920 * scale) / 2 + 1250 * scale
 	W.width = math.floor(math.max(400, math.min(520, wheelX - W.x - 20)))
 end

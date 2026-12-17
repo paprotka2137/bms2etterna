@@ -10,7 +10,7 @@ if dir:sub(1, 1) ~= "/" then
 end
 dir = dir .. "BGAnimations/ScreenEvaluation decorations/ecfn/"
 local W, H = 1920, 1080
-local scale = SCREEN_HEIGHT / H
+local scale = ecfnScale()
 
 local function top(y, h)
 	return H - y - h
@@ -402,14 +402,15 @@ local lime = rxColor("lime")
 local ink = color("#0a0a0a")
 local RX0, RX1 = 1400, 1860 -- ranking
 local side = math.max(0, (SCREEN_WIDTH / scale - W) / 2)
+local vside = math.max(0, (SCREEN_HEIGHT / scale - H) / 2)
 
 local t = Def.ActorFrame {
 	Name = "RXResult",
 	InitCommand = function(self)
-		self:xy((SCREEN_WIDTH - W * scale) / 2, 0):zoom(scale)
+		self:xy(ecfnOX(), ecfnOY()):zoom(scale)
 	end,
 	OnCommand = function(self)
-		self:xy((SCREEN_WIDTH - W * scale) / 2, 0):zoom(scale)
+		self:xy(ecfnOX(), ecfnOY()):zoom(scale)
 	end,
 }
 
@@ -417,11 +418,11 @@ local t = Def.ActorFrame {
 -- ground: near black, the song's picture over all of it, dimmed
 ---------------------------------------------------------------------------
 
-t[#t + 1] = Box(-side, 0, W + side * 2, H, ink)
+t[#t + 1] = Box(-side, -vside, W + side * 2, H + vside * 2, ink)
 do
 	local pic = song:GetBackgroundPath() or song:GetJacketPath() or song:GetBannerPath()
 	-- r5: the picture behind the whole screen (it was the top right only)
-	local bx, bw, bh = -side, W + side * 2, H
+	local bx, bw, bh = -side, W + side * 2, H + vside * 2
 	if pic then
 		t[#t + 1] = Def.Sprite {
 			InitCommand = function(self)
@@ -431,7 +432,7 @@ do
 				local z = math.max(bw / w, bh / h)
 				local cx = (w * z - bw) / (w * z) / 2
 				local cy = (h * z - bh) / (h * z) / 2
-				self:xy(bx + bw / 2, bh / 2):zoomto(w * z, h * z)
+				self:xy(bx + bw / 2, bh / 2 - vside):zoomto(w * z, h * z)
 				self:cropleft(cx):cropright(cx):croptop(cy):cropbottom(cy)
 			end,
 			OnCommand = function(self)
@@ -442,13 +443,13 @@ do
 	-- darker on the left where the numbers are, and under the graph
 	t[#t + 1] = Def.Quad {
 		InitCommand = function(self)
-			self:halign(0):valign(0):xy(-side, 0):zoomto(side + 1200, H)
+			self:halign(0):valign(0):xy(-side, -vside):zoomto(side + 1200, H + vside * 2)
 			self:diffuseleftedge(color("0.04,0.04,0.04,0.6")):diffuserightedge(color("0.04,0.04,0.04,0"))
 		end,
 	}
 	t[#t + 1] = Def.Quad {
 		InitCommand = function(self)
-			self:halign(0):valign(0):xy(-side, 620):zoomto(W + side * 2, H - 620)
+			self:halign(0):valign(0):xy(-side, 620):zoomto(W + side * 2, H - 620 + vside)
 			self:diffusetopedge(color("0.04,0.04,0.04,0.2")):diffusebottomedge(color("0.04,0.04,0.04,0.75"))
 		end,
 	}
@@ -1380,9 +1381,8 @@ do
 		InitCommand = function(self)
 			self:SetUpdateFunction(function(af)
 				local h = af:GetChild("GraphHover")
-				local ox = (SCREEN_WIDTH - W * scale) / 2
-				local mx = (INPUTFILTER:GetMouseX() - ox) / scale - GX
-				local my = INPUTFILTER:GetMouseY() / scale - GY
+				local mx = (INPUTFILTER:GetMouseX() - ecfnOX()) / scale - GX
+				local my = (INPUTFILTER:GetMouseY() - ecfnOY()) / scale - GY
 				if mx < 0 or mx > GW or my < 0 or my > GH then
 					h:visible(false)
 					lastX = nil

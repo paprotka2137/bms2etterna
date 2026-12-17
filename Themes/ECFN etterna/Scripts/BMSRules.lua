@@ -927,12 +927,28 @@ end
 -- the 7k song select is laid out like the beatoraja ECFN skin, in its
 -- 1920x1080 space scaled to the screen height and centered. The music wheel
 -- metrics use these too.
+-- The frame is fitted into the screen whatever its aspect: on 16:9 and wider
+-- it fills the height (side gutters on 21:9), on 16:10, 4:3, 5:4 or a square
+-- window it fills the width and is centered vertically (bars above/below).
 function ecfnScale()
-	return SCREEN_HEIGHT / 1080
+	return math.min(SCREEN_HEIGHT / 1080, SCREEN_WIDTH / 1920)
+end
+
+-- left/top of the fitted 1920x1080 frame on the screen
+function ecfnOX()
+	return (SCREEN_WIDTH - 1920 * ecfnScale()) / 2
+end
+
+function ecfnOY()
+	return (SCREEN_HEIGHT - 1080 * ecfnScale()) / 2
 end
 
 function ecfnX(x)
-	return (SCREEN_WIDTH - 1920 * ecfnScale()) / 2 + x * ecfnScale()
+	return ecfnOX() + x * ecfnScale()
+end
+
+function ecfnY(y)
+	return ecfnOY() + y * ecfnScale()
 end
 
 -- ECFN clear lamp of a score, the frame order of the skin's lamp sheets:

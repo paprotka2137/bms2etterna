@@ -7,7 +7,7 @@ if not hideMSD() then
 end
 
 local W, H = 1920, 1080
-local scale = SCREEN_HEIGHT / H
+local scale = ecfnScale()
 
 local song = GAMESTATE:GetCurrentSong()
 local steps = GAMESTATE:GetCurrentSteps()
@@ -41,10 +41,10 @@ end
 
 local t = Def.ActorFrame {
 	InitCommand = function(self)
-		self:xy((SCREEN_WIDTH - W * scale) / 2, 0):zoom(scale)
+		self:xy(ecfnOX(), ecfnOY()):zoom(scale)
 	end,
 	OnCommand = function(self)
-		self:xy((SCREEN_WIDTH - W * scale) / 2, 0):zoom(scale)
+		self:xy(ecfnOX(), ecfnOY()):zoom(scale)
 	end,
 }
 

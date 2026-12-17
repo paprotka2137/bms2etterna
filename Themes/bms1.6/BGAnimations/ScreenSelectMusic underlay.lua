@@ -15,10 +15,10 @@ local function picRect()
 	-- the chart browser layout (browser.lua): a picture card on top of the
 	-- right column
 	if BMS16BrowserLayout then
-		return ox + 1374 * s, 92 * s, 522 * s, 248 * s
+		return ox + 1374 * s, ecfnY(92), 522 * s, 248 * s
 	end
-	local x0, y0 = 0, 56 * s
-	local x1, y1 = ox + 1346 * s, 730 * s
+	local x0, y0 = 0, ecfnY(56)
+	local x1, y1 = ox + 1346 * s, ecfnY(730)
 	return x0, y0, x1 - x0, y1 - y0
 end
 
@@ -89,7 +89,7 @@ return Def.ActorFrame {
 	Def.ActorFrame {
 		InitCommand = function(self)
 			local s = ecfnScale()
-			self:xy((SCREEN_WIDTH - 1920 * s) / 2, 0):zoom(s)
+			self:xy(ecfnOX(), ecfnOY()):zoom(s)
 		end,
 		-- gone with the wheel in the chart browser layout
 		BMS16BrowserStateMessageCommand = function(self, params)

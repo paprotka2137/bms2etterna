@@ -10,7 +10,7 @@ if dir:sub(1, 1) ~= "/" then
 end
 dir = dir .. "BGAnimations/ScreenEvaluation decorations/ecfn/"
 local W, H = 1920, 1080
-local scale = SCREEN_HEIGHT / H
+local scale = ecfnScale()
 
 local function top(y, h)
 	return H - y - h
@@ -506,10 +506,10 @@ local slowColor = color("#ffa050")
 local t = Def.ActorFrame {
 	Name = "ECFNResult",
 	InitCommand = function(self)
-		self:xy((SCREEN_WIDTH - W * scale) / 2, 0):zoom(scale)
+		self:xy(ecfnOX(), ecfnOY()):zoom(scale)
 	end,
 	OnCommand = function(self)
-		self:xy((SCREEN_WIDTH - W * scale) / 2, 0):zoom(scale)
+		self:xy(ecfnOX(), ecfnOY()):zoom(scale)
 	end,
 }
 
@@ -537,7 +537,7 @@ local function rankPictures(rank)
 	return nil
 end
 
-t[#t + 1] = Box(0, 0, W, H, color("0,0,0,1"))
+t[#t + 1] = Box(-W, -H, W * 3, H * 3, color("0,0,0,1"))
 
 -- a random picture from this theme's ecfn/BG/<rank> folder for A and better
 -- clears, at full brightness and stretched over the whole screen; otherwise

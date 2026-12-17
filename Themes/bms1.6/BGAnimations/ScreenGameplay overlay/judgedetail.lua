@@ -5,7 +5,7 @@
 local allowedCustomization = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).CustomizeGameplay
 local PW, PH = 360, 352
 -- panel size relative to the screen (it was drawn at 0.7 of the result's)
-local zoom = SCREEN_HEIGHT / 1080 * 0.7
+local zoom = ecfnScale() * 0.7
 
 -- rows: PGREAT GREAT GOOD BAD, POOR (empty POOR, a press with no note),
 -- FAIL (a note that went by)

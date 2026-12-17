@@ -782,6 +782,12 @@ class DebugLineAutoplay : public IDebugLine
 			pc = (pc == PC_CPU) ? PC_HUMAN : PC_CPU;
 		else
 			pc = (pc == PC_AUTOPLAY) ? PC_HUMAN : PC_AUTOPLAY;
+		// res extensa: no autoplay (or AI) during a BMS dan course
+		if (pc != PC_HUMAN && SONGMAN->InBMSCourse()) {
+			SCREENMAN->SystemMessage("Autoplay is off in dan courses");
+			sMessageOut = "Autoplay refused: dan course";
+			return;
+		}
 		if (GamePreferences::m_AutoPlay != PC_REPLAY &&
 			GamePreferences::m_AutoPlay != PC_SPECTATE)
 			GamePreferences::m_AutoPlay.Set(pc);

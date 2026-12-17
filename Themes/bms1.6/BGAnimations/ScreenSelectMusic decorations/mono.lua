@@ -484,7 +484,7 @@ do
 	-- only an ActorFrame has an update function: the frame moves its thumb
 	local f = Def.ActorFrame {
 		InitCommand = function(self)
-			self:xy((SCREEN_WIDTH - W * scale) / 2, 0):zoom(scale)
+			self:xy(ecfnOX(), ecfnOY()):zoom(scale)
 			self:SetUpdateFunction(function(af)
 				local scr = SCREENMAN:GetTopScreen()
 				local wheel = scr and scr.GetMusicWheel and scr:GetMusicWheel()
@@ -585,7 +585,7 @@ end
 local p = Def.ActorFrame {
 	Name = "Panels",
 	InitCommand = function(self)
-		self:xy((SCREEN_WIDTH - W * scale) / 2, 0):zoom(scale)
+		self:xy(ecfnOX(), ecfnOY()):zoom(scale)
 	end,
 	BeginCommand = function(self)
 		self.preview = false

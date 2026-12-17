@@ -590,6 +590,26 @@ ApplyBMSPlayMode(const Steps* pSteps)
 		GamePreferences::m_AutoPlay == PC_SPECTATE)
 		return;
 	auto& opts = GAMESTATE->m_pPlayerState->m_PlayerOptions;
+	// /ln in a multiplayer room: everyone plays the room's LN option, this
+	// stage only (the player's own option comes back afterwards)
+	if (GAMESTATE->m_bPlayingMulti && GAMESTATE->m_iRoomLNMod >= 0 &&
+		GAMESTATE->m_iRoomLNMod < NUM_BMSLNMod) {
+		const auto ln = static_cast<BMSLNMod>(GAMESTATE->m_iRoomLNMod);
+		PO_GROUP_ASSIGN(opts, ModsLevel_Stage, m_BMSLNMod, ln);
+		if (GAMESTATE->m_iRoomLNRows > 0) {
+			if (ln == BMSLNMod_FLN)
+				PO_GROUP_ASSIGN(
+				  opts, ModsLevel_Stage, m_iBMSFLNGap, GAMESTATE->m_iRoomLNRows);
+			else if (ln == BMSLNMod_SLN)
+				PO_GROUP_ASSIGN(opts,
+								ModsLevel_Stage,
+								m_iBMSSLNLength,
+								GAMESTATE->m_iRoomLNRows);
+		}
+		Locator::getLogger()->info("Room /ln: {} ({} rows)",
+								   BMSLNModToString(ln),
+								   GAMESTATE->m_iRoomLNRows);
+	}
 	if (opts.GetCurrent().m_BMSLNMod == BMSLNMod_Off)
 		return;
 	if (!OJNLoader::PlaysByO2Jam(pSteps, opts.GetCurrent().m_BMSPlayMode))
@@ -760,6 +780,18 @@ ScreenGameplay::LoadNextSong()
 			iNewSkill = std::clamp(iNewSkill, 0, 5);
 			GetPlayerInfo()->GetPlayerState()->m_iCpuSkill = iNewSkill;
 		} else {
+			// res extensa: a BMS dan course is always played by hand, even
+			// if autoplay was turned on before it started (F8 on song
+			// select or the PlayerAutoPlay option)
+			if (SONGMAN->InBMSCourse()) {
+				PO_GROUP_ASSIGN(GetPlayerInfo()->GetPlayerState()->m_PlayerOptions,
+								ModsLevel_Stage,
+								m_fPlayerAutoPlay,
+								0.F);
+				if (GamePreferences::m_AutoPlay == PC_AUTOPLAY ||
+					GamePreferences::m_AutoPlay == PC_CPU)
+					GamePreferences::m_AutoPlay.Set(PC_HUMAN);
+			}
 			if (GetPlayerInfo()->GetPlayerState()
 				  ->m_PlayerOptions.GetCurrent()
 				  .m_fPlayerAutoPlay != 0) {

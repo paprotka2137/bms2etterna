@@ -11,7 +11,7 @@ dir = dir .. "BGAnimations/ScreenEvaluation decorations/ecfn/"
 local allowedCustomization = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).CustomizeGameplay
 local PX, PY, PW, PH = 3, 676, 514, 369
 -- panel size relative to the result screen
-local zoom = SCREEN_HEIGHT / 1080 * 0.7
+local zoom = ecfnScale() * 0.7
 
 -- rows: PGREAT GREAT GOOD BAD, POOR (empty POOR, a press with no note),
 -- FAIL (a note that went by)

@@ -13,6 +13,8 @@
  * uncompressed in memory. */
 
 #include "Etterna/Globals/global.h"
+#include "Etterna/Globals/HitchProfiler.h"
+#include <fmt/format.h>
 #include "Etterna/Singletons/GameManager.h"
 #include "Etterna/Singletons/GameState.h"
 #include "Etterna/MinaCalc/MinaCalc.h"
@@ -336,8 +338,10 @@ Steps::Decompress()
 		return; // already decompressed
 	}
 
+	HitchProf::Timer prof("notes " + m_sFilename, 1.0);
 	if (!m_sFilename.empty() && m_sNoteDataCompressed.empty()) {
 		// We have NoteData on disk and not in memory. Load it.
+		HitchProf::Timer profFile("  notes from file", 1.0);
 		if (!this->GetNoteDataFromSimfile()) {
             Locator::getLogger()->warn("Couldn't load the {} chart's NoteData from \"{}\"",
 					  DifficultyToString(m_Difficulty).c_str(),
@@ -345,6 +349,8 @@ Steps::Decompress()
 			return;
 		}
 
+		profFile.Stop();
+		HitchProf::Timer profSM("  notes to sm text", 1.0);
 		this->GetSMNoteData(m_sNoteDataCompressed);
 	}
 
@@ -356,6 +362,10 @@ Steps::Decompress()
 	m_bNoteDataIsFilled = true;
 	m_pNoteData->SetNumTracks(
 	  GAMEMAN->GetStepsTypeInfo(m_StepsType).iNumTracks);
+	HitchProf::Timer profParse(
+	  fmt::format("  notes from sm text ({} KB)",
+				  m_sNoteDataCompressed.size() / 1024),
+	  1.0);
 	NoteDataUtil::LoadFromSMNoteDataString(*m_pNoteData, m_sNoteDataCompressed);
 }
 
@@ -893,6 +903,7 @@ Steps::GetCNPSVector(const NoteData& nd,
 #include "Etterna/Models/Lua/LuaBinding.h"
 #include "Etterna/Models/BMS/O2JamCalc.h"
 #include "Etterna/Models/BMS/DPClearCalc.h"
+#include "Etterna/Models/BMS/BMSClearCalc.h"
 #include <unordered_map>
 #include "Etterna/Actor/Gameplay/LifeMeterBar.h"
 /** @brief Allow Lua to have access to the Steps. */
@@ -993,6 +1004,59 @@ class LunaSteps : public Luna<Steps>
 	// version, {EASY, GROOVE, HARD (ln) skill}, {label weights in the Lua's
 	// LABELS order}; the two tables are nil when the chart has too few notes
 	// to rate. Nothing (nil) when the chart was never worked out.
+	// res extensa: the BMS clear calc (BMS/BMSClearCalc.h) on a 7k chart at a
+	// music rate (default 1): version, {EASY, GROOVE, HARD (ln) skill} (nil
+	// when it has too few notes). Nothing (nil) when the chart isn't 7k. At
+	// 1.0x from the song cache, other rates worked out once per chart and rate
+	// from its notes (the same numbers the Lua calc gives, in a fraction of
+	// the time: the song select waited up to 230 ms for the Lua one).
+	static int GetBMSClearSkills(T* p, lua_State* L)
+	{
+		static std::unordered_map<std::string, BMSClearResult> cache;
+		if (p->m_StepsType != StepsType_kb7_single) {
+			lua_pushnil(L);
+			return 1;
+		}
+		auto rate = lua_isnumber(L, 1) ? FArg(1) : 1.F;
+		rate = std::clamp(rate, MIN_MUSIC_RATE, MAX_MUSIC_RATE);
+		const BMSClearResult* r = nullptr;
+		if (std::lround(rate * 100) == 100 && !p->bmsClear.dp &&
+			p->bmsClear.version == BMSClearCalc::Version()) {
+			r = &p->bmsClear;
+		} else {
+			const auto key =
+			  p->GetChartKey() + "@" +
+			  std::to_string(static_cast<int>(std::lround(rate * 100)));
+			auto it = cache.find(key);
+			if (it == cache.end()) {
+				NoteData nd;
+				p->GetNoteData(nd);
+				const auto rows = nd.SerializeNoteData2(p->GetTimingData());
+				std::string source;
+				const auto total =
+				  LifeMeterBar::GetBMSTotal(p->m_pSong, p, source);
+				it = cache
+					   .emplace(key, BMSClearCalc::Compute(rows, total, rate))
+					   .first;
+			}
+			r = &it->second;
+		}
+		if (r->version == 0) {
+			lua_pushnil(L);
+			return 1;
+		}
+		lua_pushnumber(L, r->version);
+		if (!r->rated) {
+			lua_pushnil(L);
+			return 2;
+		}
+		lua_createtable(L, 3, 0);
+		for (auto i = 0; i < 3; i++) {
+			lua_pushnumber(L, r->skill[i]);
+			lua_rawseti(L, -2, i + 1);
+		}
+		return 2;
+	}
 	static int GetBMSClearCache(T* p, lua_State* L)
 	{
 		const auto& r = p->bmsClear;
@@ -1253,8 +1317,44 @@ class LunaSteps : public Luna<Steps>
 
 		return 1;
 	}
+	// res extensa: GetCDGraphVectors(rate) and the same for long note heads
+	// and mines, worked out from one copy of the notes: {nps, longs, mines}
+	// (the song select asked three times, each copying the notes again)
+	static auto GetCDGraphDensity(T* p, lua_State* L) -> int
+	{
+		HitchProf::Timer prof("GetCDGraphDensity " + p->GetFilename(), 1.0);
+		const auto rate = std::clamp(FArg(1), MIN_MUSIC_RATE, MAX_MUSIC_RATE);
+		auto nd = p->GetNoteData();
+		if (nd.IsEmpty()) {
+			return 0;
+		}
+		HitchProf::Timer profT("  timing", 1.0);
+		auto nerv = nd.BuildAndGetNerv(p->GetTimingData());
+		if (nerv.back() != nd.GetLastRow()) {
+			nerv.emplace_back(nd.GetLastRow());
+		}
+		const auto& etaner = p->GetTimingData()->BuildAndGetEtaner(nerv);
+		profT.Stop();
+		lua_createtable(L, 3, 0);
+		LuaHelpers::CreateTableFromArray(
+		  p->GetNPSVector(nd, etaner, nerv, rate), L);
+		lua_rawseti(L, -2, 1);
+		LuaHelpers::CreateTableFromArray(
+		  p->GetNPSVectorForType(
+			nd, etaner, nerv, rate, TapNoteType_HoldHead),
+		  L);
+		lua_rawseti(L, -2, 2);
+		LuaHelpers::CreateTableFromArray(
+		  p->GetNPSVectorForType(nd, etaner, nerv, rate, TapNoteType_Mine),
+		  L);
+		lua_rawseti(L, -2, 3);
+		nd.UnsetNerv();
+		p->GetTimingData()->UnsetEtaner();
+		return 1;
+	}
 	static auto GetCDGraphVectors(T* p, lua_State* L) -> int
 	{
+		HitchProf::Timer prof("GetCDGraphVectors " + p->GetFilename(), 1.0);
 		const auto rate = std::clamp(FArg(1), MIN_MUSIC_RATE, MAX_MUSIC_RATE);
 		auto nd = p->GetNoteData();
 		if (nd.IsEmpty()) {
@@ -1557,6 +1657,7 @@ class LunaSteps : public Luna<Steps>
 		ADD_METHOD(GetRelevantRadars);
 		ADD_METHOD(GetBMSTotal);
 		ADD_METHOD(GetBMSClearCache);
+		ADD_METHOD(GetBMSClearSkills);
 		ADD_METHOD(GetO2JamLevel);
 		ADD_METHOD(GetDPClearSkills);
 		ADD_METHOD(GetBMSRank);
@@ -1574,6 +1675,7 @@ class LunaSteps : public Luna<Steps>
 		ADD_METHOD(GetDisplayBPMType);
 		ADD_METHOD(GetRelevantSkillsetsByMSDRank);
 		ADD_METHOD(GetCDGraphVectors);
+		ADD_METHOD(GetCDGraphDensity);
 		ADD_METHOD(GetNumColumns);
 		ADD_METHOD(GetNonEmptyNoteData);
 		ADD_METHOD(GetETANER);

@@ -17,7 +17,7 @@ if hideMSD() then
 		dir = "/" .. dir
 	end
 	dir = dir .. "BGAnimations/ScreenEvaluation decorations/ecfn/"
-	local z = SCREEN_HEIGHT / 1080
+	local z = ecfnScale()
 	local X = 140 -- left edge of the text and plates
 	local ecfnRow = {[0] = 0, 2, 1, 3, 4, 5}
 

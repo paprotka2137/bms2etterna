@@ -54,7 +54,7 @@ if ecfn then
 	local s = ecfnScale()
 	local bar = Def.ActorFrame {
 		InitCommand = function(self)
-			self:xy((SCREEN_WIDTH - 1920 * s) / 2, 0):zoom(s)
+			self:xy(ecfnOX(), SCREEN_HEIGHT - 1080 * s):zoom(s)
 		end,
 		vgEdges(-1000, 959, 3920, 122, false),
 		vgEdges(18, 971, 94, 94, true),

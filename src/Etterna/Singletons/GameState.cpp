@@ -2080,8 +2080,17 @@ class LunaGameState : public Luna<GameState>
 			PC_SPECTATE == p->m_pPlayerState->m_PlayerController ||
 			PC_SPECTATE == GamePreferences::m_AutoPlay)
 			return 0;
-		p->m_pPlayerState->m_PlayerController = BArg(1) ? PC_CPU : PC_HUMAN;
+		// res extensa: no autoplay during a BMS dan course
+		const bool on = BArg(1) && !SONGMAN->InBMSCourse();
+		p->m_pPlayerState->m_PlayerController = on ? PC_CPU : PC_HUMAN;
 		GamePreferences::m_AutoPlay.Set(p->m_pPlayerState->m_PlayerController);
+		// res extensa: autoplay turned on from Lua during a song makes the
+		// play invalid at once, like F8 does (not saved, never sent)
+		if (on && DLMAN->InGameplay()) {
+			STATSMAN->m_CurStageStats.m_bUsedAutoplay = true;
+			STATSMAN->m_CurStageStats.m_player.m_bDisqualified = true;
+			STATSMAN->m_CurStageStats.m_player.everusedautoplay = true;
+		}
 		return 0;
 	}
 	static int GetGameplayMode(T* p, lua_State* L)

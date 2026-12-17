@@ -8,8 +8,9 @@ if not hideMSD() then
 end
 
 local W, H = 1920, 1080
-local scale = SCREEN_HEIGHT / H
+local scale = ecfnScale()
 local side = (SCREEN_WIDTH / scale - W) / 2 + 2
+local vside = math.max(0, (SCREEN_HEIGHT / scale - H) / 2) + 2
 local ink = color("#0a0a0a")
 
 local song = GAMESTATE:GetCurrentSong()
@@ -91,29 +92,29 @@ end
 
 local t = Def.ActorFrame {
 	InitCommand = function(self)
-		self:xy((SCREEN_WIDTH - W * scale) / 2, 0):zoom(scale)
+		self:xy(ecfnOX(), ecfnOY()):zoom(scale)
 	end,
 	OnCommand = function(self)
-		self:xy((SCREEN_WIDTH - W * scale) / 2, 0):zoom(scale)
+		self:xy(ecfnOX(), ecfnOY()):zoom(scale)
 	end,
 }
 
 -- ground and the picture
 t[#t + 1] = Def.Quad {
 	InitCommand = function(self)
-		self:halign(0):valign(0):xy(-side, 0):zoomto(W + side * 2, H):diffuse(ink)
+		self:halign(0):valign(0):xy(-side, -vside):zoomto(W + side * 2, H + vside * 2):diffuse(ink)
 	end,
 }
 local pic = song and (song:GetBackgroundPath() or song:GetJacketPath() or song:GetBannerPath())
 if pic then
-	local bx, bw, bh = -side, W + side * 2, H
+	local bx, bw, bh = -side, W + side * 2, H + vside * 2
 	t[#t + 1] = Def.Sprite {
 		InitCommand = function(self)
 			self:LoadBackground(pic)
 			local w, h = self:GetTexture():GetSourceWidth(), self:GetTexture():GetSourceHeight()
 			w, h = math.max(w, 1), math.max(h, 1)
 			local z = math.max(bw / w, bh / h)
-			self:xy(bx + bw / 2, bh / 2):zoomto(w * z, h * z)
+			self:xy(bx + bw / 2, bh / 2 - vside):zoomto(w * z, h * z)
 		end,
 		OnCommand = function(self)
 			self:diffusealpha(0):linear(0.4):diffusealpha(0.4)
@@ -121,7 +122,7 @@ if pic then
 	}
 	t[#t + 1] = Def.Quad {
 		InitCommand = function(self)
-			self:halign(0):valign(0):xy(-side, 0):zoomto(side + 1400, H)
+			self:halign(0):valign(0):xy(-side, -vside):zoomto(side + 1400, H + vside * 2)
 			self:diffuseleftedge(color("0.04,0.04,0.04,0.7")):diffuserightedge(color("0.04,0.04,0.04,0"))
 		end,
 	}
@@ -203,7 +204,7 @@ end
 -- out to black at the end (the screen waits 2.5 seconds)
 t[#t + 1] = Def.Quad {
 	InitCommand = function(self)
-		self:halign(0):valign(0):xy(-side, 0):zoomto(W + side * 2, H):diffuse(color("0,0,0,0"))
+		self:halign(0):valign(0):xy(-side, -vside):zoomto(W + side * 2, H + vside * 2):diffuse(color("0,0,0,0"))
 	end,
 	OnCommand = function(self)
 		self:sleep(1.5):decelerate(0.5):diffusealpha(1)

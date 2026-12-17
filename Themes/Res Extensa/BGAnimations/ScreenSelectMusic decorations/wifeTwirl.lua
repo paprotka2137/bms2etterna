@@ -1039,7 +1039,7 @@ local function toggleButton(textEnabled, textDisabled, msg, x, extrawidth, y, en
 			if poster then
 				-- 7k: this frame sits 2 screens to the left (see OnCommand), put
 				-- the button back on screen under the score card
-				self:xy(SCREEN_WIDTH * 2 + ecfnX(ecfnPos[1]), ecfnPos[2] * ecfnScale())
+				self:xy(SCREEN_WIDTH * 2 + ecfnX(ecfnPos[1]), ecfnY(ecfnPos[2]))
 			else
 				self:xy(10 - 115 + capWideScale(get43size(384), 384) + x, 66 + capWideScale(get43size(120), 120) + y)
 			end

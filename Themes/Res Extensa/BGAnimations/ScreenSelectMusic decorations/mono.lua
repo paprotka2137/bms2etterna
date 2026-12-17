@@ -75,6 +75,7 @@ end
 
 -- everything shown for the chart that does not need the replays
 local function readChart()
+	local mark = rxProfMarks and rxProfMarks("readChart") or function() end
 	local song = GAMESTATE:GetCurrentSong()
 	local steps = GAMESTATE:GetCurrentSteps()
 	data = {song = song, steps = steps}
@@ -82,6 +83,7 @@ local function readChart()
 		return
 	end
 	data.level, data.levelRow = getBMSLevelDisplay(song, steps)
+	mark("level")
 	data.bga = song:HasBGChanges()
 	data.txt = song:HasLyrics()
 	if not steps then
@@ -98,7 +100,9 @@ local function readChart()
 	data.taps = math.max(0, notes - longs)
 	data.mines = rv:GetValue("RadarCategory_Mines")
 	data.maxEx = math.max(notes * 2, 1)
+	mark("radar")
 	local total = steps:GetBMSTotal()
+	mark("total")
 	data.total = (total and total > 0) and total or nil
 	-- O2Jam charts: a long note is judged twice, the score is the DMJam
 	-- score (100.000 at most, kept in thousandths) and there is no TOTAL
@@ -118,6 +122,7 @@ local function readChart()
 	-- the display BPMs already have the music rate in them
 	data.minBpm = math.floor(bpms[1] + 0.5)
 	data.maxBpm = math.floor(bpms[2] + 0.5)
+	mark("length")
 
 	-- scores: lamps and best values from plays at 1.0x or faster like the
 	-- result screen, play counts and the local ranking from every play
@@ -133,6 +138,7 @@ local function readChart()
 			end
 		end
 	end
+	mark("scores " .. #all)
 	data.plays = #all
 	data.clears = 0
 	data.lamp = 0
@@ -165,6 +171,7 @@ local function readChart()
 		data.nextEx = data.dj == 1 and data.maxEx or djBorder(data.dj - 1, data.maxEx)
 	end
 
+	mark("best")
 	table.sort(all, function(a, b)
 		local ea, eb = exScore(a), exScore(b)
 		if ea ~= eb then
@@ -181,6 +188,7 @@ local function readChart()
 		end
 	end
 	data.latestPos = latestPos
+	mark("sort")
 end
 
 -- FAST/SLOW of the best play from its replay, on the LR2 windows it was
@@ -261,13 +269,24 @@ local function readDensity()
 		return
 	end
 	densityCache[key] = {}
-	local all = steps:GetCDGraphVectors(rate)
-	if not all or not all[1] or #all[1] == 0 then
-		return
+	-- one pass over the notes for all three (the game's own GetCDGraphVectors
+	-- copied them three times)
+	local nps, longs, mines
+	if steps.GetCDGraphDensity then
+		local all = steps:GetCDGraphDensity(rate)
+		if not all or not all[1] or #all[1] == 0 then
+			return
+		end
+		nps, longs, mines = all[1], all[2] or {}, all[3] or {}
+	else
+		local all = steps:GetCDGraphVectors(rate)
+		if not all or not all[1] or #all[1] == 0 then
+			return
+		end
+		nps = all[1]
+		longs = steps:GetCDGraphVectors(rate, "TapNoteType_HoldHead") or {}
+		mines = steps:GetCDGraphVectors(rate, "TapNoteType_Mine") or {}
 	end
-	local nps = all[1]
-	local longs = steps:GetCDGraphVectors(rate, "TapNoteType_HoldHead") or {}
-	local mines = steps:GetCDGraphVectors(rate, "TapNoteType_Mine") or {}
 	local n = #nps
 	local peak, sum = 0, 0
 	for i = 1, n do
@@ -332,15 +351,22 @@ local function readClearDifficulty()
 	end
 	-- the chart's main skillset (Scripts/BMSClearCalc.lua), under the graph
 	if getBMSMainSkillsets then
-		local okS, sk = pcall(getBMSMainSkillsets, data.steps, data.rate or 1)
+		local okS, sk = pcall(rxProfWrap and rxProfWrap("getBMSMainSkillsets", getBMSMainSkillsets) or getBMSMainSkillsets, data.steps, data.rate or 1)
 		if okS then
 			data.skillsets = sk
 		end
 	end
-	local ok, e, _, h, pe, ph = pcall(getBMSClearDifficulty, data.steps, data.rate or 1)
+	local ok, e, _, h, pe, ph = pcall(rxProfWrap and rxProfWrap("getBMSClearDifficulty", getBMSClearDifficulty) or getBMSClearDifficulty, data.steps, data.rate or 1)
 	if ok then
 		data.easyClear, data.hardClear, data.clearPrefix, data.hardPrefix = e, h, pe, ph or pe
 	end
+end
+
+if rxProfWrap then
+	readChart = rxProfWrap("readChart", readChart)
+	readReplay = rxProfWrap("readReplay", readReplay)
+	readDensity = rxProfWrap("readDensity", readDensity)
+	readClearDifficulty = rxProfWrap("readClearDifficulty", readClearDifficulty)
 end
 
 ---------------------------------------------------------------------------
@@ -370,6 +396,42 @@ local function queueChart(self)
 	end
 end
 local PW = R - L
+
+-- the steps of HeavyCommand, one a frame; each stops if the wheel moved on
+local heavySteps = {
+	function(self)
+		readChart()
+		if rxRequestChartTables then
+			rxRequestChartTables(data.steps)
+		end
+		readClearDifficulty()
+		self:playcommand("Refresh")
+	end,
+	function(self)
+		readDensity()
+		self:playcommand("Graph")
+		self:playcommand("Refresh")
+	end,
+	function(self)
+		readReplay()
+		self:playcommand("Refresh")
+		self:playcommand("Picture")
+	end,
+}
+local function heavyStep(self)
+	if self.heavyId ~= currentChartId() then
+		return
+	end
+	local step = heavySteps[self.heavyStep]
+	if not step then
+		return
+	end
+	self.heavyStep = self.heavyStep + 1
+	step(self)
+	if heavySteps[self.heavyStep] then
+		self:queuecommand("HeavyStep")
+	end
+end
 
 local function songOnly(get)
 	return function()
@@ -445,20 +507,19 @@ local t = Def.ActorFrame {
 		self.chartQueued = false
 		readChart()
 		data.density = nil
-		self:playcommand("Refresh")
-		self:playcommand("Graph")
+		local p = rxProf or function(_, f, ...) return f(...) end
+		p("Chart.Refresh", self.playcommand, self, "Refresh")
+		p("Chart.Graph", self.playcommand, self, "Graph")
 	end,
+	-- the wheel stopped on a chart: the slow reads (notes, replay, clear
+	-- levels) one per frame, so no single frame waits for all of them
 	HeavyCommand = function(self)
-		readChart()
-		if rxRequestChartTables then
-			rxRequestChartTables(data.steps)
-		end
-		readDensity()
-		readReplay()
-		readClearDifficulty()
-		self:playcommand("Refresh")
-		self:playcommand("Graph")
-		self:playcommand("Picture")
+		self.heavyId = currentChartId()
+		self.heavyStep = 1
+		heavyStep(self)
+	end,
+	HeavyStepCommand = function(self)
+		heavyStep(self)
 	end,
 	Def.Actor {
 		Name = "HeavyTimer",
@@ -481,7 +542,7 @@ do
 	-- only an ActorFrame has an update function: the frame moves its thumb
 	local f = Def.ActorFrame {
 		InitCommand = function(self)
-			self:xy((SCREEN_WIDTH - W * scale) / 2, 0):zoom(scale)
+			self:xy(ecfnOX(), ecfnOY()):zoom(scale)
 			self:SetUpdateFunction(function(af)
 				local scr = SCREENMAN:GetTopScreen()
 				local wheel = scr and scr.GetMusicWheel and scr:GetMusicWheel()
@@ -550,7 +611,7 @@ end
 local p = Def.ActorFrame {
 	Name = "Panels",
 	InitCommand = function(self)
-		self:xy((SCREEN_WIDTH - W * scale) / 2, 0):zoom(scale)
+		self:xy(ecfnOX(), ecfnOY()):zoom(scale)
 	end,
 	BeginCommand = function(self)
 		self.preview = false

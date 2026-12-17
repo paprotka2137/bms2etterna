@@ -20,6 +20,8 @@
  */
 
 #include "Etterna/Globals/global.h"
+#include "Etterna/Globals/HitchProfiler.h"
+#include "RageTexturePreload.h"
 #include "Etterna/Actor/Base/ActorUtil.h"
 #include "Etterna/Singletons/PrefsManager.h"
 #include "RageBitmapTexture.h"
@@ -57,6 +59,7 @@ RageTextureManager::RageTextureManager() {
 
 RageTextureManager::~RageTextureManager()
 {
+	RageTexturePreload::Shutdown();
 	for (auto& i : m_mapPathToTexture) {
 		auto pTexture = i.second;
 		if (pTexture->m_iRefCount)
@@ -196,6 +199,7 @@ RageTextureManager::LoadTextureInternal(RageTextureID ID)
 
 	// The texture is not already loaded.  Load it.
 
+	HitchProf::Timer prof("texture " + ID.filename, 1.0);
 	RageTexture* pTexture;
 	if (ID.filename == g_sDefaultTextureName) {
 		pTexture = new RageTexture_Default;

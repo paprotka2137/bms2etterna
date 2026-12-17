@@ -27,11 +27,14 @@ local function mainColor(kind, fallback)
 	end
 	return color(fallback)
 end
-local ACCENT = mainColor("positive", "#9654FD")
+-- Res Extensa look: near black, 1px lines, lime for what is yours or picked
+local ACCENT = color("#d4ff3a")
+local INK = color("#0c0c0c")
+local LINEC = color("#262626")
 local GREY = color("#8a8a8a")
 local DIM = color("#5a5a5a")
 local WHITE = color("#ffffff")
-local ONLINE = color("#4cd964")
+local ONLINE = color("#d4ff3a")
 local REQUEST = color("#ffcc33")
 
 local open = false
@@ -267,7 +270,7 @@ local function render()
 			local label = chanLabel(key, c)
 			local badge = c.unread > 0 and string.format(" (%d)", c.unread) or ""
 			row:settext(label .. badge)
-			row:diffuse(key == C.current and WHITE or GREY)
+			row:diffuse(key == C.current and INK or GREY)
 			if badge ~= "" then
 				row:AddAttribute(ulen(label), {Length = ulen(badge), Diffuse = REQUEST})
 			end
@@ -290,7 +293,7 @@ local function render()
 			row:settext("")
 			dot:visible(false)
 		elseif p.header then
-			row:settext(p.header):x(4):diffuse(DIM)
+			row:settext(string.upper(p.header)):x(4):diffuse(DIM)
 			dot:visible(false)
 		else
 			local extra = ""
@@ -418,11 +421,27 @@ local function input(event)
 	local pressOrRepeat = press or event.type == "InputEventType_Repeat"
 
 	if not open then
+		-- a chat box inside the screen (multiplayer room and lobby,
+		-- Scripts/BMSInlineChat.lua) takes the keys while it is typed in
+		if BMSInlineChatInput then
+			local ok, taken = pcall(BMSInlineChatInput, event)
+			if ok and taken then
+				return true
+			end
+		end
 		if press and b == "DeviceButton_t" and canOpenOn(screenName) and not ctrl() and
 			not INPUTFILTER:IsBeingPressed("left alt") and not INPUTFILTER:IsBeingPressed("right alt") and
 			not SCREENMAN:get_input_redirected(PLAYER_1) then
 			setOpen(true)
 			return true
+		end
+		-- the multiplayer room view (BGAnimations/_netroom.lua) takes its keys
+		-- here, before the song select under it gets them
+		if BMSNetRoomInput then
+			local ok, taken = pcall(BMSNetRoomInput, event)
+			if ok and taken then
+				return true
+			end
 		end
 		return false
 	end
@@ -622,47 +641,47 @@ local p = Def.ActorFrame {
 	Def.Quad {
 		Name = "Bg",
 		InitCommand = function(self)
-			self:halign(0):valign(0):zoomto(W, H):diffuse(color("#101014")):diffusealpha(0.94)
+			self:halign(0):valign(0):zoomto(W, H):diffuse(color("#0c0c0c")):diffusealpha(0.97)
 		end,
 	},
 	Def.Quad {
 		InitCommand = function(self)
-			self:halign(0):valign(0):zoomto(W, 1):diffuse(ACCENT)
+			self:halign(0):valign(0):zoomto(W, 1.5):diffuse(color("#ededed"))
 		end,
 	},
 	Def.Quad { -- column lines
 		InitCommand = function(self)
-			self:halign(0):valign(0):xy(CW, HEAD):zoomto(1, H - HEAD):diffuse(DIM):diffusealpha(0.6)
+			self:halign(0):valign(0):xy(CW, HEAD):zoomto(1, H - HEAD):diffuse(LINEC)
 		end,
 	},
 	Def.Quad {
 		InitCommand = function(self)
-			self:halign(0):valign(0):xy(W - PW, HEAD):zoomto(1, H - HEAD):diffuse(DIM):diffusealpha(0.6)
+			self:halign(0):valign(0):xy(W - PW, HEAD):zoomto(1, H - HEAD):diffuse(LINEC)
 		end,
 	},
 	Def.Quad {
 		InitCommand = function(self)
-			self:halign(0):valign(0):xy(0, HEAD):zoomto(W, 1):diffuse(DIM):diffusealpha(0.6)
+			self:halign(0):valign(0):xy(0, HEAD):zoomto(W, 1):diffuse(LINEC)
 		end,
 	},
-	LoadFont("Common Normal") .. {
+	LoadFont("RX Normal") .. {
 		Name = "Header",
 		InitCommand = function(self)
 			self:halign(0):valign(0.5):xy(MX, HEAD / 2 + 1):zoom(ZOOM + 0.05):maxwidth((MW - 40) / (ZOOM + 0.05))
 		end,
 	},
-	LoadFont("Common Normal") .. {
+	LoadFont("RX Normal") .. {
 		InitCommand = function(self)
-			self:halign(0):valign(0.5):xy(6, HEAD / 2 + 1):zoom(ZOOM):diffuse(ACCENT):settext("CHAT")
+			self:halign(0):valign(0.5):xy(8, HEAD / 2 + 1):zoom(ZOOM - 0.04):diffuse(ACCENT):settext("C H A T")
 		end,
 	},
-	LoadFont("Common Normal") .. {
+	LoadFont("RX Normal") .. {
 		InitCommand = function(self)
 			self:halign(1):valign(0.5):xy(W - 6, HEAD / 2 + 1):zoom(ZOOM - 0.05):diffuse(DIM)
-				:settext("Tab: next channel   Esc: close")
+				:settext("TAB  next channel      ESC  close")
 		end,
 	},
-	LoadFont("Common Normal") .. {
+	LoadFont("RX Normal") .. {
 		Name = "ScrollHint",
 		InitCommand = function(self)
 			self:halign(1):valign(0.5):xy(MX + MW, HEAD + 8):zoom(ZOOM - 0.05):diffuse(REQUEST)
@@ -672,10 +691,15 @@ local p = Def.ActorFrame {
 	-- input box
 	Def.Quad {
 		InitCommand = function(self)
-			self:halign(0):valign(0):xy(MX, H - 21):zoomto(MW, 16):diffuse(color("#24242c"))
+			self:halign(0):valign(0):xy(MX, H - 21):zoomto(MW, 16):diffuse(LINEC)
 		end,
 	},
-	LoadFont("Common Normal") .. {
+	Def.Quad {
+		InitCommand = function(self)
+			self:halign(0):valign(0):xy(MX + 1, H - 20):zoomto(MW - 2, 14):diffuse(color("#111111"))
+		end,
+	},
+	LoadFont("RX Normal") .. {
 		Name = "Input",
 		InitCommand = function(self)
 			self:halign(0):valign(0.5):xy(MX + 4, H - 13):zoom(ZOOM)
@@ -684,12 +708,12 @@ local p = Def.ActorFrame {
 	Def.Quad {
 		Name = "Caret",
 		InitCommand = function(self)
-			self:halign(0):valign(0.5):xy(MX + 4, H - 13):zoomto(1, 10):diffuse(WHITE)
-				:diffuseblink():effectcolor1(color("1,1,1,1")):effectcolor2(color("1,1,1,0")):effectperiod(1)
+			self:halign(0):valign(0.5):xy(MX + 4, H - 13):zoomto(1, 10):diffuse(ACCENT)
+				:diffuseblink():effectcolor1(color("#d4ff3aff")):effectcolor2(color("#d4ff3a00")):effectperiod(1)
 		end,
 	},
 	-- invisible, measures text for wrapping
-	LoadFont("Common Normal") .. {
+	LoadFont("RX Normal") .. {
 		InitCommand = function(self)
 			meas = self
 			self:zoom(ZOOM):visible(false)
@@ -698,7 +722,7 @@ local p = Def.ActorFrame {
 }
 
 for i = 1, NMSG do
-	p[#p + 1] = LoadFont("Common Normal") .. {
+	p[#p + 1] = LoadFont("RX Normal") .. {
 		InitCommand = function(self)
 			msgRows[i] = self
 			self:halign(0):valign(0.5):xy(MX, HEAD + 6 + (i - 0.5) * LINE):zoom(ZOOM)
@@ -712,7 +736,7 @@ for i = 1, NROW do
 	p[#p + 1] = Def.Quad {
 		InitCommand = function(self)
 			chanBgs[i] = self
-			self:halign(0):valign(0.5):xy(2, y):zoomto(CW - 4, ROW - 1):diffuse(ACCENT):diffusealpha(0.35)
+			self:halign(0):valign(0.5):xy(2, y):zoomto(CW - 4, ROW - 1):diffuse(ACCENT)
 				:visible(false)
 		end,
 	}
@@ -723,7 +747,7 @@ for i = 1, NROW do
 			self:halign(0):valign(0.5):xy(2, y):zoomto(CW - 4, ROW - 1):diffusealpha(0)
 		end,
 	}
-	p[#p + 1] = LoadFont("Common Normal") .. {
+	p[#p + 1] = LoadFont("RX Normal") .. {
 		InitCommand = function(self)
 			chanRows[i] = self
 			self:halign(0):valign(0.5):xy(8, y):zoom(ZOOM):maxwidth((CW - 14) / ZOOM)
@@ -745,7 +769,7 @@ for i = 1, NROW do
 				self:xy(8, 0):zoomto(4, 4):visible(false)
 			end,
 		},
-		LoadFont("Common Normal") .. {
+		LoadFont("RX Normal") .. {
 			InitCommand = function(self)
 				pplRows[i] = self
 				self:halign(0):valign(0.5):x(14):zoom(ZOOM):maxwidth((PW - 20) / ZOOM)
@@ -770,10 +794,10 @@ for k = 1, MENU_ROWS do
 	m[#m + 1] = Def.Quad {
 		InitCommand = function(self)
 			menuBgs[k] = self
-			self:halign(0):valign(0):xy(0, (k - 1) * ROW):zoomto(MENU_W, ROW):diffuse(color("#1c1c24"))
+			self:halign(0):valign(0):xy(0, (k - 1) * ROW):zoomto(MENU_W, ROW):diffuse(color("#141414"))
 		end,
 	}
-	m[#m + 1] = LoadFont("Common Normal") .. {
+	m[#m + 1] = LoadFont("RX Normal") .. {
 		InitCommand = function(self)
 			menuTexts[k] = self
 			self:halign(0):valign(0.5):xy(6, (k - 0.5) * ROW):zoom(ZOOM):diffuse(WHITE):maxwidth((MENU_W - 10) / ZOOM)
@@ -793,10 +817,10 @@ t[#t + 1] = Def.ActorFrame {
 	Def.Quad {
 		Name = "Bg",
 		InitCommand = function(self)
-			self:zoomto(10, 14):diffuse(color("#101014")):diffusealpha(0.85)
+			self:zoomto(10, 14):diffuse(color("#0c0c0c")):diffusealpha(0.85)
 		end,
 	},
-	LoadFont("Common Normal") .. {
+	LoadFont("RX Normal") .. {
 		Name = "Text",
 		InitCommand = function(self)
 			self:zoom(ZOOM):diffuse(ACCENT):maxwidth((SCREEN_WIDTH - 40) / ZOOM)
@@ -805,7 +829,8 @@ t[#t + 1] = Def.ActorFrame {
 }
 
 -- every frame: stutter diagnostics while a song is played (BMSSpectate.lua)
-t[#t + 1] = Def.Actor {
+-- (an ActorFrame: a plain Actor has no SetUpdateFunction)
+t[#t + 1] = Def.ActorFrame {
 	InitCommand = function(self)
 		self:SetUpdateFunction(function()
 			if BMSSpectate and BMSSpectate.frameCheck then
@@ -823,7 +848,7 @@ t[#t + 1] = Def.ActorFrame {
 	end,
 	Def.Quad {
 		InitCommand = function(self)
-			self:halign(1):zoomto(86, 12):diffuse(color("#101014")):diffusealpha(0.8)
+			self:halign(1):zoomto(86, 12):diffuse(color("#0c0c0c")):diffusealpha(0.8)
 		end,
 	},
 	Def.Quad {
@@ -832,7 +857,7 @@ t[#t + 1] = Def.ActorFrame {
 				:diffuseblink():effectcolor1(color("#ff3b3b")):effectcolor2(color("#ff3b3b55")):effectperiod(1.2)
 		end,
 	},
-	LoadFont("Common Normal") .. {
+	LoadFont("RX Normal") .. {
 		Name = "Text",
 		InitCommand = function(self)
 			self:halign(1):x(-4):zoom(ZOOM - 0.05):diffuse(WHITE)
@@ -874,7 +899,7 @@ t[#t + 1] = Def.ActorFrame {
 	end,
 	Def.Quad {
 		InitCommand = function(self)
-			self:halign(1):valign(1):zoomto(TOAST_W, 34):diffuse(color("#101014")):diffusealpha(0.9)
+			self:halign(1):valign(1):zoomto(TOAST_W, 34):diffuse(color("#0c0c0c")):diffusealpha(0.9)
 		end,
 	},
 	Def.Quad {
@@ -882,20 +907,20 @@ t[#t + 1] = Def.ActorFrame {
 			self:halign(1):valign(1):x(-TOAST_W + 2):zoomto(2, 34):diffuse(ACCENT)
 		end,
 	},
-	LoadFont("Common Normal") .. {
+	LoadFont("RX Normal") .. {
 		Name = "Title",
 		InitCommand = function(self)
 			self:halign(0):valign(0.5):xy(-TOAST_W + 8, -25):zoom(ZOOM):diffuse(ACCENT)
 				:maxwidth((TOAST_W - 50) / ZOOM)
 		end,
 	},
-	LoadFont("Common Normal") .. {
+	LoadFont("RX Normal") .. {
 		Name = "Hint",
 		InitCommand = function(self)
 			self:halign(1):valign(0.5):xy(-6, -25):zoom(ZOOM - 0.05):diffuse(DIM):settext("T: open")
 		end,
 	},
-	LoadFont("Common Normal") .. {
+	LoadFont("RX Normal") .. {
 		Name = "Body",
 		InitCommand = function(self)
 			self:halign(0):valign(0.5):xy(-TOAST_W + 8, -11):zoom(ZOOM):diffuse(WHITE)

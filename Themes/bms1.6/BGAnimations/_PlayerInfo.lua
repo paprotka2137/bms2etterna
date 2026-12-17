@@ -881,7 +881,7 @@ if ecfn then
 	local s = ecfnScale()
 	local cells = Def.ActorFrame {
 		InitCommand = function(self)
-			self:xy((SCREEN_WIDTH - 1920 * s) / 2, 0):zoom(s)
+			self:xy(ecfnOX(), SCREEN_HEIGHT - 1080 * s):zoom(s)
 		end,
 	}
 	block[#block + 1] = cells

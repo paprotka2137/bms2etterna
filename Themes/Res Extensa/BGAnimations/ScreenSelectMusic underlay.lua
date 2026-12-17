@@ -40,12 +40,22 @@ return Def.ActorFrame {
 			if pic ~= self.want then
 				return
 			end
+			-- the game reads the picture in the background (the wheel froze
+			-- for 30-300 ms while it was read here); look again next frame
+			-- until it's ready
+			if pic and self.LoadBackgroundAsync and not self:LoadBackgroundAsync(pic) then
+				self:sleep(0.02):queuecommand("Load")
+				return
+			end
 			self.pic = pic
 			if not pic then
 				self:visible(false)
 				return
 			end
-			self:visible(true):LoadBackground(pic)
+			if not self.LoadBackgroundAsync then
+				self:LoadBackground(pic)
+			end
+			self:visible(true)
 			local tex = self:GetTexture()
 			local w, h = tex:GetSourceWidth(), tex:GetSourceHeight()
 			local z = math.max(SCREEN_WIDTH / math.max(w, 1), SCREEN_HEIGHT / math.max(h, 1))

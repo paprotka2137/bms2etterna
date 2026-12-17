@@ -8,6 +8,7 @@
 #include "Etterna/Models/Misc/ImageCache.h"
 #include "Etterna/Models/Misc/ThemeMetric.h"
 #include "Sprite.h"
+#include "RageUtil/Graphics/RageTexturePreload.h"
 
 #include <cassert>
 #include <algorithm>
@@ -1269,6 +1270,24 @@ class LunaSprite : public Luna<Sprite>
 		TEXTUREMAN->EnableOddDimensionWarning();
 		COMMON_RETURN_SELF;
 	}
+	/* res extensa: LoadBackground without the wait. The picture is read in
+	 * the background (RageTexturePreload); true once it is loaded, false
+	 * while it is still being read: call again in a later frame. Pictures
+	 * bigger than 2048 are scaled down to it (they only fill the screen). */
+	static int LoadBackgroundAsync(T* p, lua_State* L)
+	{
+		auto ID = Sprite::SongBGTexture(RageTextureID(SArg(1)));
+		ID.iMaxSize = std::min(ID.iMaxSize, 2048);
+		if (!RageTexturePreload::Request(ID)) {
+			lua_pushboolean(L, 0);
+			return 1;
+		}
+		TEXTUREMAN->DisableOddDimensionWarning();
+		p->Load(ID);
+		TEXTUREMAN->EnableOddDimensionWarning();
+		lua_pushboolean(L, 1);
+		return 1;
+	}
 	static int LoadBanner(T* p, lua_State* L)
 	{
 		const RageTextureID ID(SArg(1));
@@ -1512,6 +1531,7 @@ class LunaSprite : public Luna<Sprite>
 		ADD_METHOD(Load);
 		ADD_METHOD(LoadBanner);
 		ADD_METHOD(LoadBackground);
+		ADD_METHOD(LoadBackgroundAsync);
 		ADD_METHOD(LoadFromCached);
 		ADD_METHOD(customtexturerect);
 		ADD_METHOD(SetCustomImageRect);

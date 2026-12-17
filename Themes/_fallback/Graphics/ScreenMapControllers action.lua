@@ -2,7 +2,7 @@
 -- save, assign marked keys, exit). The screen names the actor after the
 -- action; the text is ScreenMapControllers' Action<name> string. A lime box
 -- behind it when the cursor is on it.
-local s = SCREEN_HEIGHT / 1080
+local s = math.min(SCREEN_HEIGHT / 1080, SCREEN_WIDTH / 1920)
 local K = rxKC
 local ink = color("#0a0a0a")
 local h = K.ROWH * s

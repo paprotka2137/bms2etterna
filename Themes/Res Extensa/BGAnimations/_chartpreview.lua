@@ -202,15 +202,37 @@ local t = Def.ActorFrame {
 			self:x(wodth/2)
 			self:GetParent():SortByDrawOrder()
 		end,
+		-- only load new notedata if the preview is visible. A new difficulty of
+		-- the same song loads at once; another song's notes wait until the
+		-- wheel stops (DelayedChartUpdate): loading them for every song the
+		-- wheel passed froze the game for 5-100 ms each time. They're hidden
+		-- until the song's music starts anyway (wifeTwirl.lua).
 		CurrentStepsChangedMessageCommand = function(self, params)
 			local steps = params.ptr
-			-- only load new notedata if the preview is visible
-			if self:GetParent():GetVisible() then
+			if not self:GetParent():GetVisible() then
+				return
+			end
+			if steps == self.rxSteps then
+				self.rxPending = false
+			elseif steps and self.rxSteps and steps:GetChartKey() ~= "" and
+				GAMESTATE:GetCurrentSong() == self.rxSong then
+				self.rxPending = false
 				self:playcommand("LoadNoteData", {steps = steps})
+			else
+				self.rxPending = true
+			end
+		end,
+		DelayedChartUpdateMessageCommand = function(self)
+			if self.rxPending and self:GetParent():GetVisible() then
+				self.rxPending = false
+				self:playcommand("LoadNoteData", {steps = GAMESTATE:GetCurrentSteps()})
 			end
 		end,
 		LoadNoteDataCommand = function(self, params)
 			local steps = params.steps
+			self.rxSteps = steps
+			self.rxSong = GAMESTATE:GetCurrentSong()
+			self.rxPending = false
 			-- size for the chart's key mode before loading: the draw distance
 			-- is taken when the notes load
 			local cols = previewCols(steps)

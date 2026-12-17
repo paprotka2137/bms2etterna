@@ -44,11 +44,14 @@ struct Table
 };
 
 // every table with its charts matched to the given songs (the wheel's
-// songs after its filters); songs outside of them are left out entirely
+// songs after its filters); songs outside of them are left out entirely.
+// Kept until the songs or the table files change: opening and leaving the
+// browser's folders used to match every table again (150-200 ms each time).
 auto
-Build(const std::vector<Song*>& songs) -> std::vector<Table>;
+Build(const std::vector<Song*>& songs) -> const std::vector<Table>&;
 
-// read the json files again next time (they are kept after the first read)
+// look at the json files again next time; only a file whose contents
+// changed is read again
 void
 Reload();
 

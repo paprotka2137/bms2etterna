@@ -163,10 +163,10 @@ end
 
 local t = Def.ActorFrame {
 	InitCommand = function(self)
-		self:xy((SCREEN_WIDTH - 1920 * s) / 2, 0):zoom(s)
+		self:xy(ecfnOX(), 0):zoom(s)
 	end,
 	OnCommand = function(self)
-		self:xy((SCREEN_WIDTH - 1920 * s) / 2, 0):zoom(s)
+		self:xy(ecfnOX(), 0):zoom(s)
 	end,
 	-- the bar across the whole screen (wider than 16:9 too)
 	Def.Quad {

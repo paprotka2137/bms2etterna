@@ -10,7 +10,7 @@ if dir:sub(1, 1) ~= "/" then
 end
 dir = dir .. "BGAnimations/ScreenEvaluation decorations/ecfn/"
 local W, H = 1920, 1080
-local scale = SCREEN_HEIGHT / H
+local scale = ecfnScale()
 
 local function top(y, h)
 	return H - y - h
@@ -500,10 +500,10 @@ local slowColor = color("#ffa050")
 local t = Def.ActorFrame {
 	Name = "ECFNResult",
 	InitCommand = function(self)
-		self:xy((SCREEN_WIDTH - W * scale) / 2, 0):zoom(scale)
+		self:xy(ecfnOX(), ecfnOY()):zoom(scale)
 	end,
 	OnCommand = function(self)
-		self:xy((SCREEN_WIDTH - W * scale) / 2, 0):zoom(scale)
+		self:xy(ecfnOX(), ecfnOY()):zoom(scale)
 	end,
 }
 
@@ -530,7 +530,7 @@ local function rankPictures(rank)
 	return nil
 end
 
-t[#t + 1] = Box(0, 0, W, H, color("0,0,0,1"))
+t[#t + 1] = Box(-W, -H, W * 3, H * 3, color("0,0,0,1"))
 
 -- the picture is stretched to fill the whole screen (nothing is cut off)
 local picture = cleared and rankPictures(curRank) or nil
@@ -539,7 +539,8 @@ local function centerPicture(self)
 	-- the layout is 1920x1080 zoomed to the screen height, so on wider
 	-- screens the frame does not reach the edges: cover those too
 	local side = math.max(0, (SCREEN_WIDTH / scale - W) / 2)
-	self:stretchto(-side, 0, W + side, H)
+	local vside = math.max(0, (SCREEN_HEIGHT / scale - H) / 2)
+	self:stretchto(-side, -vside, W + side, H + vside)
 end
 if picture then
 	t[#t + 1] = Def.Sprite {

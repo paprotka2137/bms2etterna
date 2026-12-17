@@ -45,6 +45,7 @@ source_group("Rage\\\\Misc" FILES ${SMDATA_RAGE_MISC_SRC} ${SMDATA_RAGE_MISC_HPP
 
 list(APPEND SMDATA_RAGE_GRAPHICS_SRC
   "Graphics/RageBitmapTexture.cpp"
+  "Graphics/RageTexturePreload.cpp"
   "Graphics/RageDisplay.cpp"
   "Graphics/RageDisplay_Null.cpp"
   "Graphics/RageDisplay_OGL.cpp"
@@ -83,6 +84,7 @@ endif()
 
 list(APPEND SMDATA_RAGE_GRAPHICS_HPP
   "Graphics/RageBitmapTexture.h"
+  "Graphics/RageTexturePreload.h"
   "Graphics/RageDisplay.h"
   "Graphics/RageDisplay_Null.h"
   "Graphics/RageDisplay_OGL.h"

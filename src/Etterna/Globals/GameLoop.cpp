@@ -1,5 +1,6 @@
 #include "global.h"
 #include "GameLoop.h"
+#include "HitchProfiler.h"
 #include "Etterna/Singletons/PrefsManager.h"
 #include "RageUtil/Graphics/RageDisplay.h"
 #include "RageUtil/Sound/RageSoundManager.h"
@@ -345,6 +346,7 @@ namespace GameLoop {
 
             fDeltaTime *= g_fUpdateRate;
 
+            HitchProf::BeginFrame();
             CheckFocus();
 
             // Update SOUNDMAN early (before any RageSound::GetPosition calls), to
@@ -356,15 +358,21 @@ namespace GameLoop {
              * are all acting on old information and will lag. (but no longer
              * fatally, due to timestamping -glenn) */
             SOUND->Update(fDeltaTime);
+            HitchProf::EndPhase("sound");
             TEXTUREMAN->Update(fDeltaTime);
+            HitchProf::EndPhase("textures");
             GAMESTATE->Update(fDeltaTime);
+            HitchProf::EndPhase("gamestate");
             SCREENMAN->Update(fDeltaTime);
+            HitchProf::EndPhase("screens");
             NSMAN->Update(fDeltaTime);
             DLMAN->Update(fDeltaTime);
+            HitchProf::EndPhase("net");
 
             /* Important: Process input AFTER updating game logic, or input will be
              * acting on song beat from last frame */
             StepMania::HandleInputEvents(fDeltaTime);
+            HitchProf::EndPhase("input");
 
             static float deviceCheckWait = 0.f;
             deviceCheckWait += fDeltaTime;
@@ -384,12 +392,14 @@ namespace GameLoop {
 
             // Render
             SCREENMAN->Draw();
+            HitchProf::EndPhase("draw");
 
 			// Don't burn CPU while unfocused
 			if (!GameLoop::isGameFocused() &&
 				PREFSMAN->m_UnfocusedSleepMillisecs > 0)
 				std::this_thread::sleep_for(std::chrono::milliseconds(
 				  PREFSMAN->m_UnfocusedSleepMillisecs));
+            HitchProf::EndFrame();
         }
 
     	Core::Platform::unboostPriority();

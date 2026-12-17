@@ -128,6 +128,12 @@ class GameState
 	// started (keep playing at 0 life, the score is still failed). -1: the
 	// server didn't say (an older one), the MultiNoFail preference decides.
 	int m_iRoomNoFail = -1;
+	// Multiplayer /ln: the O2Jam LN option the room set for everyone in the
+	// song being started. -1: the room didn't set one (or an older server),
+	// everyone plays their own. Otherwise a BMSLNMod with its FLN gap / SLN
+	// length in rows.
+	int m_iRoomLNMod = -1;
+	int m_iRoomLNRows = 0;
 
 	/**
 	 * @brief Determine if a second player can join in at this time.

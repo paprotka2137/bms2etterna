@@ -663,7 +663,7 @@ t[#t + 1] = Def.Sprite {
 do
 	local slider = Def.ActorFrame {
 		InitCommand = function(self)
-			self:xy((SCREEN_WIDTH - W * scale) / 2, SCREEN_CENTER_Y - 6 - 516 * scale):zoom(scale)
+			self:xy(ecfnOX(), SCREEN_CENTER_Y - 6 - 516 * scale):zoom(scale)
 		end,
 	}
 	slider[#slider + 1] = Img("song_slider.png", 1855, 129, 65, 764)
@@ -740,7 +740,7 @@ end
 local p = Def.ActorFrame {
 	Name = "Panels",
 	InitCommand = function(self)
-		self:xy((SCREEN_WIDTH - W * scale) / 2, shiftY * scale):zoom(scale)
+		self:xy(ecfnOX(), ecfnOY() + shiftY * scale):zoom(scale)
 	end,
 	-- the chart preview (space, or a click on the stage picture) takes the
 	-- left side like in Til Death, the panels hide while it is up
@@ -757,7 +757,7 @@ local p = Def.ActorFrame {
 		self:visible(true)
 	end,
 	OnCommand = function(self)
-		self:xy((SCREEN_WIDTH - W * scale) / 2, shiftY * scale):zoom(scale)
+		self:xy(ecfnOX(), ecfnOY() + shiftY * scale):zoom(scale)
 	end,
 	-- the tab windows are see-through and slide over these, they stay up
 	TabChangedMessageCommand = function(self)

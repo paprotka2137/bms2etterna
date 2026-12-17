@@ -54,7 +54,7 @@ end
 local t = Def.ActorFrame {
 	Name = "ECFNLobby",
 	InitCommand = function(self)
-		self:xy((SCREEN_WIDTH - 1920 * s) / 2, 0):zoom(s)
+		self:xy(ecfnOX(), ecfnOY()):zoom(s)
 		self:SetUpdateFunction(function(af)
 			local r = selectedRoom()
 			local key = r and (r.create and "\1create" or (r.name .. "\1" .. (r.state or 0) .. "\1" .. #(r.players or {}) .. "\1" .. (r.description or ""))) or ""

@@ -589,6 +589,9 @@ end
 
 -- called once by the eval screen with SONGMAN:GetBMSCourseResult()
 function D.finish(res)
+	-- autoplay was on in a song of the course: the run is no clear and
+	-- leaves no trace (no attempt, clear or best score, never sent)
+	D.lastAutoplay = res ~= nil and res.autoplay == true
 	if not res or not res.finished then
 		return
 	end
@@ -597,6 +600,9 @@ function D.finish(res)
 		return -- the eval screen was loaded again
 	end
 	D.lastFinished = key
+	if D.lastAutoplay then
+		return
+	end
 
 	local recs = D.records()
 	local r = recs[res.id] or {}
@@ -674,6 +680,9 @@ end
 
 -- best EX score, miss count and lamp of a course, for the course result
 function D.saveCourseBest(id, ex, miss, lamp)
+	if D.lastAutoplay then
+		return
+	end
 	local recs = D.records()
 	local r = recs[id]
 	if not r then

@@ -1,18 +1,20 @@
--- 7k multiplayer: the live room ranking during the song, BMS style. One row
+-- 7k multiplayer: the live room ranking during the song, Res Extensa style. One row
 -- per player with the EX score, the EX rate with its DJ level and the BP
 -- (BAD + POOR) count, sorted by EX score. The others come from the server
 -- every 250 ms (NSMAN:GetMPLeaderboard), our own row is live.
 -- Sits at the leaderboard position of the gameplay layout (LeaderboardX/Y).
 
 local ROWS = 8
-local W = 196
-local H = 24
+local W = 210
+local H = 26
 local GAP = 2
 local ACCENT = color("#ededed")
 local GOLD = color("#ffd24a")
 local GREY = color("#9aa4b0")
 local DIM = color("#5c6670")
 local WHITE = color("#ffffff")
+local LIME = color("#d4ff3a")
+local RED = color("#ff6a55")
 
 local me = NSMAN:GetLoggedInUsername() or ""
 local mine = {w1 = 0, w2 = 0, w3 = 0, w4 = 0, w5 = 0, miss = 0, combo = 0}
@@ -87,8 +89,10 @@ local function standings()
 	return list
 end
 
-local function Label(name, x, y, zoom, align, c, maxw)
-	return LoadFont("Common Normal") .. {
+local function Label(name, x, y, px, align, c, maxw, font)
+	font = font or "RX SemiBold"
+	local zoom = rxZoom(font, px)
+	return LoadFont(font) .. {
 		Name = name,
 		InitCommand = function(self)
 			self:halign(align):valign(0.5):xy(x, y):zoom(zoom):diffuse(c or WHITE)
@@ -99,11 +103,16 @@ local function Label(name, x, y, zoom, align, c, maxw)
 	}
 end
 
+-- Res Extensa look: a rank, a square with the first letter, the name with the
+-- combo and BP under it, the EX score and rate on the right. Our row is lime
+-- with dark text, the leader has a white bar. Under the rows: how far we are
+-- behind the player above us and ahead of the one below (EX).
+local INK = color("#0c0c0c")
 local function row(i)
 	return Def.ActorFrame {
 		Name = "Row" .. i,
 		InitCommand = function(self)
-			self:y(14 + (i - 1) * (H + GAP)):visible(false)
+			self:y(16 + (i - 1) * (H + GAP)):visible(false)
 		end,
 		SetRowCommand = function(self, e)
 			if not e then
@@ -111,34 +120,43 @@ local function row(i)
 				return
 			end
 			self:visible(true)
-			self:GetChild("Bar"):diffuse(e.me and ACCENT or (i == 1 and GOLD or DIM))
-			self:GetChild("Bg"):diffusealpha(e.me and 0.75 or 0.6)
-			self:GetChild("Rank"):settext(i):diffuse(i == 1 and GOLD or GREY)
-			self:GetChild("Name"):settext(e.name):diffuse(e.me and ACCENT or WHITE)
-			self:GetChild("Ex"):settext(e.ex)
-			local dj, djc = djLevel(e.rate)
-			self:GetChild("Dj"):settext(dj):diffuse(djc)
-			self:GetChild("Rate"):settext(e.rate and string.format("%.2f%%", e.rate * 100) or "--")
-			self:GetChild("Bp"):settextf("BP %d   x%d", e.bp, e.combo)
+			local ink = e.me and INK or WHITE
+			local sub = e.me and color("#2b3300") or GREY
+			self:GetChild("Bg"):diffuse(e.me and LIME or color("#0c0c0c")):diffusealpha(e.me and 1 or 0.82)
+			self:GetChild("Bar"):visible(i == 1 and not e.me)
+			self:GetChild("Rank"):settext(i):diffuse(ink)
+			self:GetChild("Sq"):diffuse(e.me and INK or color("#262626"))
+			self:GetChild("Initial"):settext(string.upper(e.name:sub(1, 1))):diffuse(e.me and LIME or GREY)
+			self:GetChild("Name"):settext(e.name):diffuse(ink)
+			self:GetChild("Bp"):settextf("x%d   BP %d", e.combo, e.bp):diffuse(sub)
+			self:GetChild("Ex"):settext(e.ex):diffuse(ink)
+			local dj = djLevel(e.rate)
+			self:GetChild("Rate"):settext(e.rate and string.format("%s  %.2f%%", dj, e.rate * 100) or "--"):diffuse(sub)
 		end,
 		Def.Quad {
 			Name = "Bg",
 			InitCommand = function(self)
-				self:halign(0):valign(0):zoomto(W, H):diffuse(color("0.03,0.05,0.08,1")):diffusealpha(0.6)
+				self:halign(0):valign(0):zoomto(W, H)
 			end,
 		},
 		Def.Quad {
 			Name = "Bar",
 			InitCommand = function(self)
-				self:halign(0):valign(0):zoomto(3, H)
+				self:halign(0):valign(0):zoomto(2, H):diffuse(WHITE)
 			end,
 		},
-		Label("Rank", 13, H / 2, 0.5, 0.5, GREY),
-		Label("Name", 24, 7, 0.36, 0, WHITE, 110),
-		Label("Ex", W - 6, 8, 0.45, 1, WHITE),
-		Label("Dj", 24, 17.5, 0.3, 0, GREY),
-		Label("Rate", 50, 17.5, 0.3, 0, GREY),
-		Label("Bp", W - 6, 17.5, 0.28, 1, GREY),
+		Label("Rank", 10, H / 2, 11, 0.5, WHITE, nil, "RX Heavy"),
+		Def.Quad {
+			Name = "Sq",
+			InitCommand = function(self)
+				self:halign(0):valign(0.5):xy(20, H / 2):zoomto(H - 8, H - 8)
+			end,
+		},
+		Label("Initial", 20 + (H - 8) / 2, H / 2, 9, 0.5, GREY, nil, "RX Heavy"),
+		Label("Name", H + 18, H / 2 - 5, 9, 0, WHITE, 100, "RX SemiBold"),
+		Label("Bp", H + 18, H / 2 + 6, 6, 0, GREY, 100, "RX SemiBold"),
+		Label("Ex", W - 6, H / 2 - 4, 11, 1, WHITE, nil, "RX Heavy"),
+		Label("Rate", W - 6, H / 2 + 7, 6, 1, GREY, nil, "RX SemiBold"),
 	}
 end
 
@@ -152,8 +170,33 @@ local t = Def.ActorFrame {
 	end,
 	RefreshCommand = function(self)
 		local list = standings()
+		local mi
 		for i = 1, ROWS do
 			self:GetChild("Row" .. i):playcommand("SetRow", list[i])
+		end
+		for i, e in ipairs(list) do
+			if e.me then
+				mi = i
+			end
+		end
+		-- the gaps sit under the last row
+		local n = math.min(#list, ROWS)
+		local gy = 16 + n * (H + GAP) + 8
+		local up, down = self:GetChild("Up"), self:GetChild("Down")
+		up:y(gy)
+		down:y(gy + 10)
+		if not mi or #list < 2 then
+			up:settext("")
+			down:settext("")
+			return
+		end
+		if mi == 1 then
+			up:settext(string.format("LEADING  +%d", list[1].ex - list[2].ex)):diffuse(LIME)
+			down:settext("ahead of " .. list[2].name):diffuse(GREY)
+		else
+			local a = list[mi - 1]
+			up:settext(string.format("#%d  -%d", mi - 1, a.ex - list[mi].ex)):diffuse(RED)
+			down:settext(list[mi + 1] and string.format("behind %s, +%d on %s", a.name, list[mi].ex - list[mi + 1].ex, list[mi + 1].name) or ("behind " .. a.name)):diffuse(GREY)
 		end
 	end,
 	MPLeaderboardUpdateMessageCommand = function(self)
@@ -169,12 +212,19 @@ local t = Def.ActorFrame {
 	ComboChangedMessageCommand = function(self, params)
 		mine.combo = params.PlayerStageStats and params.PlayerStageStats:GetCurrentCombo() or params.OldCombo or mine.combo
 	end,
-	Label("Title", 2, 4, 0.3, 0, ACCENT, W) .. {
+	Label("Title", 0, 5, 7, 0, GREY, W - 40, "RX SemiBold") .. {
 		BeginCommand = function(self)
 			local room = NSMAN:GetCurrentRoomName() or ""
-			self:settext(room ~= "" and ("ROOM  " .. room) or "ROOM")
+			self:settext(room ~= "" and ("ROOM  ·  " .. string.upper(room)) or "ROOM")
 		end,
 	},
+	Label("Live", W, 5, 7, 1, RED, nil, "RX SemiBold") .. {
+		BeginCommand = function(self)
+			self:settext("LIVE")
+		end,
+	},
+	Label("Up", 0, 0, 9, 0, LIME, W, "RX Heavy"),
+	Label("Down", 0, 0, 6, 0, GREY, W, "RX SemiBold"),
 }
 for i = 1, ROWS do
 	t[#t + 1] = row(i)

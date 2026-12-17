@@ -113,6 +113,9 @@ local function chartGR(ck)
 	return nil
 end
 
+-- for BMSMPInfo.lua (other players' ratings in multiplayer)
+S.goodRatings = loadGR
+
 function S.computeLocal()
 	if not (SCOREMAN and getBestBMSLamp) then
 		return nil

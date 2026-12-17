@@ -18,6 +18,7 @@
 #include "Core/Services/Locator.hpp"
 #include "Etterna/Singletons/ScreenManager.h"
 #include "ScreenSelectMusic.h"
+#include "Etterna/Globals/HitchProfiler.h"
 #include "Etterna/Singletons/SongManager.h"
 #include "Etterna/Singletons/StatsManager.h"
 #include "Etterna/Models/StepsAndStyles/Steps.h"
@@ -289,7 +290,12 @@ ScreenSelectMusic::CheckBackgroundRequests(bool bForce)
 	// we need something similar to the previewmusic delay except for charts, so
 	// heavy duty chart specific operations can be delayed when scrolling (chord
 	// density graph, possibly chart leaderboards, etc) -mina
-	if (delayedchartupdatewaiting) {
+	// res extensa: and only once the wheel has rested on a song as long as the
+	// sample music waits (SampleMusicDelay): scrolling slowly settled the
+	// wheel between steps, and the chart preview, density graph etc. loaded
+	// every song it passed
+	if (delayedchartupdatewaiting &&
+		(bForce || g_StartedLoadingAt.Ago() >= SAMPLE_MUSIC_DELAY)) {
 		if (g_ScreenStartedLoadingAt
 			  .Ago() > // not sure if i need the "moving fast" check -mina
 			SAMPLE_MUSIC_DELAY_INIT)
@@ -382,6 +388,7 @@ ScreenSelectMusic::PlayCurrentSongSampleMusic(bool bForcePlay, bool bForceAccura
 		// keysounded chart without a preview file: mix its keysounds
 		if (pSong != nullptr &&
 			m_sSampleMusicToPlay == KeysoundPreview::PathFor(pSong)) {
+			HitchProf::Timer prof("keysound preview prepare", 0.5);
 			const auto sPath = KeysoundPreview::Prepare(pSong,
 														pSteps,
 														m_fSampleStartSeconds,
@@ -414,7 +421,10 @@ ScreenSelectMusic::PlayCurrentSongSampleMusic(bool bForcePlay, bool bForceAccura
 		  SAMPLE_MUSIC_FALLBACK_FADE_IN_SECONDS;
 		FallbackMusic.bAlignBeat = ALIGN_MUSIC_BEATS;
 		FallbackMusic.bApplyMusicRate = false;
-		SOUND->PlayMusic(PlayParams);
+		{
+			HitchProf::Timer prof("PlayMusic " + PlayParams.sFile, 0.5);
+			SOUND->PlayMusic(PlayParams);
+		}
 		GAMESTATE->SetPaused(false);
 		MESSAGEMAN->Broadcast("PlayingSampleMusic");
 	}
@@ -1524,6 +1534,7 @@ ScreenSelectMusic::SwitchToPreferredDifficulty()
 void
 ScreenSelectMusic::AfterMusicChange()
 {
+	HitchProf::Timer prof("AfterMusicChange", 0.5);
 	auto* pSong = m_MusicWheel.GetSelectedSong();
 	GAMESTATE->m_pCurSong.Set(pSong);
 	if (pSong == nullptr) {

@@ -13,7 +13,7 @@ end
 local allowedCustomization = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).CustomizeGameplay
 local o2jam = isO2JamPlay()
 local PW, PH = 290, 933
-local zoom = SCREEN_HEIGHT / 1080
+local zoom = ecfnScale() -- fitted 1920x1080 scale (narrower screens: smaller)
 local BAR_Y, BAR_H = 112, 600
 
 local total = 1
