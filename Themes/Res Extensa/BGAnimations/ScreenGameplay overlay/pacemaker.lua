@@ -13,7 +13,7 @@ end
 local allowedCustomization = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).CustomizeGameplay
 local o2jam = isO2JamPlay()
 local PW, PH = 290, 933
-local zoom = SCREEN_HEIGHT / 1080
+local zoom = ecfnScale() -- fitted 1920x1080 scale (narrower screens: smaller)
 local BAR_Y, BAR_H = 112, 600
 
 local total = 1
@@ -349,6 +349,14 @@ return Def.ActorFrame {
 	end,
 	PracticeModeResetMessageCommand = function(self)
 		reset()
+	end,
+	-- the rival's score (Rival row) comes with the chart's ranking board
+	BMSBoardLoadedMessageCommand = function(self, params)
+		local steps = GAMESTATE:GetCurrentSteps()
+		if params and steps and params.chartkey == steps:GetChartKey() then
+			targetRate, targetRow, targetText = getPacemakerRate(pbRate)
+			refresh()
+		end
 	end,
 	BMSPaceMessageCommand = function(self, msg)
 		cur.ex = msg.ex or 0

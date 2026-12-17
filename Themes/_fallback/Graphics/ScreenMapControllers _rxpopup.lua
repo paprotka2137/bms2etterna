@@ -4,8 +4,9 @@
 -- onCmd / offCmd: the engine's commands that show and hide it.
 local head, body, onCmd, offCmd = ...
 local W, H = 1920, 1080
-local scale = SCREEN_HEIGHT / H
+local scale = math.min(SCREEN_HEIGHT / H, SCREEN_WIDTH / W)
 local side = (SCREEN_WIDTH / scale - W) / 2 + 2
+local vside = math.max(0, (SCREEN_HEIGHT / scale - H) / 2) + 2
 local ink = color("#0a0a0a")
 
 local function fadeIn(self, a)
@@ -19,11 +20,11 @@ local box = Def.ActorFrame {
 	InitCommand = function(self)
 		-- over the screen's header and footer too
 		self:draworder(150)
-		self:xy((SCREEN_WIDTH - W * scale) / 2, 0):zoom(scale)
+		self:xy((SCREEN_WIDTH - W * scale) / 2, (SCREEN_HEIGHT - H * scale) / 2):zoom(scale)
 	end,
 	Def.Quad {
 		InitCommand = function(self)
-			self:halign(0):valign(0):xy(-side, 0):zoomto(W + side * 2, H):diffuse(ink):diffusealpha(0)
+			self:halign(0):valign(0):xy(-side, -vside):zoomto(W + side * 2, H + vside * 2):diffuse(ink):diffusealpha(0)
 		end,
 		[onCmd .. "Command"] = function(self) fadeIn(self, 0.92) end,
 		[offCmd .. "Command"] = fadeOut,
@@ -37,15 +38,15 @@ local box = Def.ActorFrame {
 	},
 	Def.Quad {
 		InitCommand = function(self)
-			self:halign(0):valign(0):xy(120, 464):zoomto(120, 14):diffuse(rxColor("lime")):diffusealpha(0)
+			self:halign(0):valign(0):xy(120, 464):zoomto(120, 14):diffuse(rxkcColor("lime")):diffusealpha(0)
 		end,
 		[onCmd .. "Command"] = function(self) fadeIn(self) end,
 		[offCmd .. "Command"] = fadeOut,
 	},
-	LoadFont(rxFont.heavy) .. {
+	LoadFont(rxkcFont.heavy) .. {
 		InitCommand = function(self)
-			self:halign(0):valign(1):xy(120, 440):zoom(rxZoom(rxFont.heavy, 44))
-			self:settext(head):diffuse(rxColor("lime")):diffusealpha(0)
+			self:halign(0):valign(1):xy(120, 440):zoom(rxkcZoom(rxkcFont.heavy, 44))
+			self:settext(head):diffuse(rxkcColor("lime")):diffusealpha(0)
 		end,
 		[onCmd .. "Command"] = function(self) fadeIn(self) end,
 		[offCmd .. "Command"] = fadeOut,
@@ -53,9 +54,9 @@ local box = Def.ActorFrame {
 }
 
 -- the text; a SetText command can bring its own (param.Text)
-local text = LoadFont(rxFont.heavy) .. {
+local text = LoadFont(rxkcFont.heavy) .. {
 	InitCommand = function(self)
-		local z = rxZoom(rxFont.heavy, 28)
+		local z = rxkcZoom(rxkcFont.heavy, 28)
 		self:halign(0):valign(0):xy(120, 510):zoom(z):wrapwidthpixels(1680 / z)
 		self:settext(body or ""):diffuse(color("#ffffff")):diffusealpha(0)
 	end,

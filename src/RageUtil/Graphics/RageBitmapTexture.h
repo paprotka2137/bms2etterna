@@ -5,9 +5,31 @@
 
 #include "RageTexture.h"
 
+#include "RageDisplay.h"
+
+#include <string>
+
 class RageBitmapTexture : public RageTexture
 {
   public:
+	/* Everything a texture needs before the display gets it: the image read
+	 * and converted to the display's format. Prepare() runs on any thread
+	 * (RageTexturePreload does it in the background); off the main thread it
+	 * gives up on files it can't read, the main thread then says why. */
+	struct Prepared
+	{
+		RageTextureID actualID;
+		RageSurface* img = nullptr;
+		RagePixelFormat pixfmt = RagePixelFormat_RGBA8;
+		std::string hints;
+		int sourceW = 0, sourceH = 0;
+		int imageW = 0, imageH = 0;
+		int textureW = 0, textureH = 0;
+	};
+	static bool Prepare(const RageTextureID& id,
+						Prepared& out,
+						bool bMainThread);
+
 	RageBitmapTexture(const RageTextureID& name);
 	~RageBitmapTexture() override;
 	/* only called by RageTextureManager::InvalidateTextures */

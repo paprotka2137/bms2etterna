@@ -10,7 +10,7 @@ if dir:sub(1, 1) ~= "/" then
 end
 dir = dir .. "BGAnimations/ScreenEvaluation decorations/ecfn/"
 local W, H = 1920, 1080
-local scale = SCREEN_HEIGHT / H
+local scale = ecfnScale()
 
 local function top(y, h)
 	return H - y - h
@@ -500,10 +500,10 @@ local slowColor = color("#ffa050")
 local t = Def.ActorFrame {
 	Name = "ECFNResult",
 	InitCommand = function(self)
-		self:xy((SCREEN_WIDTH - W * scale) / 2, 0):zoom(scale)
+		self:xy(ecfnOX(), ecfnOY()):zoom(scale)
 	end,
 	OnCommand = function(self)
-		self:xy((SCREEN_WIDTH - W * scale) / 2, 0):zoom(scale)
+		self:xy(ecfnOX(), ecfnOY()):zoom(scale)
 	end,
 }
 
@@ -530,7 +530,7 @@ local function rankPictures(rank)
 	return nil
 end
 
-t[#t + 1] = Box(0, 0, W, H, color("0,0,0,1"))
+t[#t + 1] = Box(-W, -H, W * 3, H * 3, color("0,0,0,1"))
 
 -- the picture is stretched to fill the whole screen (nothing is cut off)
 local picture = cleared and rankPictures(curRank) or nil
@@ -539,7 +539,8 @@ local function centerPicture(self)
 	-- the layout is 1920x1080 zoomed to the screen height, so on wider
 	-- screens the frame does not reach the edges: cover those too
 	local side = math.max(0, (SCREEN_WIDTH / scale - W) / 2)
-	self:stretchto(-side, 0, W + side, H)
+	local vside = math.max(0, (SCREEN_HEIGHT / scale - H) / 2)
+	self:stretchto(-side, -vside, W + side, H + vside)
 end
 if picture then
 	t[#t + 1] = Def.Sprite {
@@ -674,11 +675,27 @@ local function simulateGauge(name, samples)
 	local out = {}
 	local value = p[3]
 	local k = 1
+	-- O2Jam pills (Player::O2JamPill): 15 COOLs in a row give one, 5 at most;
+	-- a BAD uses one up and counts as a COOL, anything but a COOL starts over
+	local pills, streak = 0, 0
 	for i = 1, samples do
 		local tEnd = (i / samples) * finalSecond
 		while k <= #order and order[k][1] <= tEnd do
+			local jg = order[k][4]
+			if o2jam then
+				if jg == 4 and pills > 0 then
+					pills, streak, jg = pills - 1, 0, 1
+				elseif jg <= 2 then
+					streak = streak + 1
+					if streak >= 15 then
+						streak, pills = 0, math.min(pills + 1, 5)
+					end
+				else
+					streak = 0
+				end
+			end
 			if value > 0 or not p[1] then
-				local inc = change[order[k][4]]
+				local inc = change[jg]
 				if inc < 0 and value < p[7] then
 					inc = inc * p[8]
 				end
@@ -740,7 +757,11 @@ local function gaugeLife(name, samples)
 		pss:GetBMSGaugeRecord(gaugeIndex[name] - 1, finalSecond / math.max(score:GetMusicRate(), 0.01), samples)
 	if rec then
 		life = rec
-	elseif not usedGAS and name == gaugeName and isCurrentPlay then
+	-- the life record is only the gauge on an engine without gauge records:
+	-- a score opened from song select is rebuilt from its replay, has no
+	-- gauge record, and its life record is Etterna's own life bar (it
+	-- empties and refills on its own rules), so the gauge is replayed then
+	elseif not usedGAS and name == gaugeName and isCurrentPlay and not pss.GetBMSGaugeRecord then
 		-- the life record is kept in real seconds (chart time / rate)
 		local rate = score:GetMusicRate()
 		rate = rate > 0 and rate or 1

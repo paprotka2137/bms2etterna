@@ -155,6 +155,9 @@ class SongManager
 		int songsPlayed = 0; // songs whose notes ended (failed one included)
 		bool finished = false;
 		bool cleared = false;
+		// autoplay was on in a song of the course: the course result is
+		// not sent to the ranking site
+		bool autoplay = false;
 		float gauge = 100.F;	 // course gauge left, percent
 		int judges[6] = {};		 // PG GR GD BD PR (miss+dropped LN), empty POOR
 		int maxCombo = 0;		 // best combo of a single song

@@ -2352,6 +2352,7 @@ class LunaSongManager : public Luna<SongManager>
 		setB("active", p->InBMSCourse());
 		setB("finished", c.finished);
 		setB("cleared", c.cleared);
+		setB("autoplay", c.autoplay);
 		setN("gauge", c.gauge);
 		setS("classGauge", gauges[std::clamp(c.classGauge, 0, 2)]);
 		setN("songsPlayed", c.songsPlayed);
@@ -2376,6 +2377,13 @@ class LunaSongManager : public Luna<SongManager>
 			lua_rawseti(L, -2, static_cast<int>(i) + 1);
 		}
 		lua_setfield(L, -2, "scoreKeys");
+		// the course's charts in play order, for the ranking site's check
+		lua_newtable(L);
+		for (size_t i = 0; i < c.playlist.chartlist.size(); i++) {
+			lua_pushstring(L, c.playlist.chartlist[i].key.c_str());
+			lua_rawseti(L, -2, static_cast<int>(i) + 1);
+		}
+		lua_setfield(L, -2, "chartKeys");
 		return 1;
 	}
 	static auto GetAllSongs(T* p, lua_State* L) -> int
@@ -2624,7 +2632,12 @@ class LunaPlaylist : public Luna<Playlist>
 	{
 		lua_newtable(L);
 		for (size_t i = 0; i < p->chartlist.size(); ++i) {
-			p->chartlist[i].songptr->PushSelf(L);
+			// a chart that isn't loaded (not in the song folders) has none:
+			// nil instead of a crash
+			if (p->chartlist[i].songptr != nullptr)
+				p->chartlist[i].songptr->PushSelf(L);
+			else
+				lua_pushnil(L);
 			lua_rawseti(L, -2, i + 1);
 		}
 		return 1;
@@ -2634,7 +2647,12 @@ class LunaPlaylist : public Luna<Playlist>
 	{
 		lua_newtable(L);
 		for (size_t i = 0; i < p->chartlist.size(); ++i) {
-			p->chartlist[i].stepsptr->PushSelf(L);
+			// a chart that isn't loaded (not in the song folders) has none:
+			// nil instead of a crash
+			if (p->chartlist[i].stepsptr != nullptr)
+				p->chartlist[i].stepsptr->PushSelf(L);
+			else
+				lua_pushnil(L);
 			lua_rawseti(L, -2, i + 1);
 		}
 		return 1;

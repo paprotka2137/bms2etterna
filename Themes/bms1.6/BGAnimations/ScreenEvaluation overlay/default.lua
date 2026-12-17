@@ -4,8 +4,8 @@ if hideMSD() then
 	t[#t + 1] = LoadActor("../_cursor")
 	return t
 end
-t[#t + 1] = LoadActor("../_frame")
-t[#t + 1] = LoadActor("../_PlayerInfo")
+t[#t + 1] = LoadActor("../_frame.lua")
+t[#t + 1] = LoadActor("../_PlayerInfo.lua")
 
 translated_info = {
 	Title = THEME:GetString("ScreenEvaluation", "Title"),

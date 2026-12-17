@@ -12,8 +12,13 @@ end
 local function picRect()
 	local s = ecfnScale()
 	local ox = (SCREEN_WIDTH - 1920 * s) / 2
-	local x0, y0 = 0, 56 * s
-	local x1, y1 = ox + 1346 * s, 730 * s
+	-- the chart browser layout (browser.lua): a picture card on top of the
+	-- right column
+	if BMS16BrowserLayout then
+		return ox + 1374 * s, ecfnY(92), 522 * s, 248 * s
+	end
+	local x0, y0 = 0, ecfnY(56)
+	local x1, y1 = ox + 1346 * s, ecfnY(730)
 	return x0, y0, x1 - x0, y1 - y0
 end
 
@@ -32,6 +37,12 @@ return Def.ActorFrame {
 		end,
 		CurrentSongChangedMessageCommand = function(self)
 			self:queuecommand("Wait")
+		end,
+		BMS16BrowserStateMessageCommand = function(self, params)
+			BMS16BrowserLayout = params.open
+			self.want = songPicture()
+			self:stoptweening()
+			self:queuecommand("Load")
 		end,
 		WaitCommand = function(self)
 			self.want = songPicture()
@@ -67,13 +78,22 @@ return Def.ActorFrame {
 			self:halign(0):valign(0):xy(x, y):zoomto(w, h)
 			self:diffuse(color("0,0,0,0.38"))
 		end,
+		BMS16BrowserStateMessageCommand = function(self, params)
+			BMS16BrowserLayout = params.open
+			local x, y, w, h = picRect()
+			self:xy(x, y):zoomto(w, h)
+		end,
 	},
 	-- bms1.6: the wheel is a list box: a raised frame, the column header
 	-- and the sunken list the rows scroll in (1920x1080 space)
 	Def.ActorFrame {
 		InitCommand = function(self)
 			local s = ecfnScale()
-			self:xy((SCREEN_WIDTH - 1920 * s) / 2, 0):zoom(s)
+			self:xy(ecfnOX(), ecfnOY()):zoom(s)
+		end,
+		-- gone with the wheel in the chart browser layout
+		BMS16BrowserStateMessageCommand = function(self, params)
+			self:visible(not params.open)
 		end,
 		-- the cinema layout: a narrower list box, see-through
 		vgPanel(1358, 62, 550, 844, "bg", 0.8),

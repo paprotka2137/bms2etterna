@@ -351,13 +351,22 @@ local function pick(cands, ch)
 end
 
 -- {song, steps, chartkey} per course chart, nil where it is missing;
--- second value: how many were found
+-- second value: how many were found. A course chart with "chartkey" (its
+-- hash, written by tools/dan_chartkeys.py) is exactly that chart or missing:
+-- a title can also match another chart, which then got played instead.
 function D.resolve(course)
 	local idx = index()
 	local out, found = {}, 0
 	for i, ch in ipairs(course.charts or {}) do
 		local hit
-		for _, t in ipairs({ch.local_title, ch.table_title, ch.title}) do
+		if type(ch.chartkey) == "string" and ch.chartkey ~= "" then
+			local st = SONGMAN:GetStepsByChartKey(ch.chartkey)
+			local song = st and SONGMAN:GetSongByChartKey(ch.chartkey)
+			if st and song then
+				hit = {song = song, steps = st, chartkey = ch.chartkey}
+			end
+		end
+		for _, t in ipairs((hit or ch.chartkey) and {} or {ch.local_title, ch.table_title, ch.title}) do
 			local cands = t and idx[norm(t)]
 			if cands and #cands > 0 then
 				hit = pick(cands, ch)
@@ -580,6 +589,9 @@ end
 
 -- called once by the eval screen with SONGMAN:GetBMSCourseResult()
 function D.finish(res)
+	-- autoplay was on in a song of the course: the run is no clear and
+	-- leaves no trace (no attempt, clear or best score, never sent)
+	D.lastAutoplay = res ~= nil and res.autoplay == true
 	if not res or not res.finished then
 		return
 	end
@@ -588,6 +600,9 @@ function D.finish(res)
 		return -- the eval screen was loaded again
 	end
 	D.lastFinished = key
+	if D.lastAutoplay then
+		return
+	end
 
 	local recs = D.records()
 	local r = recs[res.id] or {}
@@ -611,6 +626,10 @@ function D.finish(res)
 	pcall(IniFile.WriteFile, recordPath(), recs)
 
 	-- the ranking site keeps every attempt, the profile shows the best clear
+	-- autoplay was on in a song: never sent
+	if res.autoplay then
+		return
+	end
 	if BMSRanking and BMSRanking.loggedIn and BMSRanking.loggedIn() then
 		local c = D.byId(res.id) or {}
 		local j = res.judges or {}
@@ -649,6 +668,8 @@ function D.finish(res)
 			max_combo = tostring(res.maxCombo or 0),
 			notes = tostring(res.notes or 0),
 			score_keys = table.concat(res.scoreKeys or {}, ","),
+			-- the charts played, the site checks them against the course
+			chart_keys = table.concat(res.chartKeys or {}, ","),
 			gauge_graph = graph,
 		}, function(status, body)
 			MESSAGEMAN:Broadcast("BMSDanUploaded", {ok = status == 200, body = body})
@@ -659,6 +680,9 @@ end
 
 -- best EX score, miss count and lamp of a course, for the course result
 function D.saveCourseBest(id, ex, miss, lamp)
+	if D.lastAutoplay then
+		return
+	end
 	local recs = D.records()
 	local r = recs[id]
 	if not r then

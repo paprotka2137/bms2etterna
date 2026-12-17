@@ -37,14 +37,17 @@ BMSClearCalc::Version() -> int
 }
 
 auto
-BMSClearCalc::Compute(const std::vector<NoteInfo>& rows, float total)
-  -> BMSClearResult
+BMSClearCalc::Compute(const std::vector<NoteInfo>& rows,
+					  float total,
+					  float rate) -> BMSClearResult
 {
 	BMSClearResult r;
 	SetParams();
 	if (!paramsOk)
 		return r; // version 0: not worked out
 	r.version = BMS_CALC_VERSION;
+	if (rate <= 0.F)
+		rate = 1.F;
 	// the notes like the Lua's readNotes: by row, then column 0..6
 	std::vector<double> t;
 	std::vector<int> col;
@@ -53,7 +56,7 @@ BMSClearCalc::Compute(const std::vector<NoteInfo>& rows, float total)
 	for (const auto& row : rows) {
 		for (auto c = 0; c < 7; c++) {
 			if ((row.notes & (1u << c)) != 0u) {
-				t.push_back(row.rowTime);
+				t.push_back(row.rowTime / rate);
 				col.push_back(c);
 			}
 		}

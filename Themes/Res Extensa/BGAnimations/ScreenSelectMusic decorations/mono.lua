@@ -75,6 +75,7 @@ end
 
 -- everything shown for the chart that does not need the replays
 local function readChart()
+	local mark = rxProfMarks and rxProfMarks("readChart") or function() end
 	local song = GAMESTATE:GetCurrentSong()
 	local steps = GAMESTATE:GetCurrentSteps()
 	data = {song = song, steps = steps}
@@ -82,6 +83,7 @@ local function readChart()
 		return
 	end
 	data.level, data.levelRow = getBMSLevelDisplay(song, steps)
+	mark("level")
 	data.bga = song:HasBGChanges()
 	data.txt = song:HasLyrics()
 	if not steps then
@@ -98,7 +100,9 @@ local function readChart()
 	data.taps = math.max(0, notes - longs)
 	data.mines = rv:GetValue("RadarCategory_Mines")
 	data.maxEx = math.max(notes * 2, 1)
+	mark("radar")
 	local total = steps:GetBMSTotal()
+	mark("total")
 	data.total = (total and total > 0) and total or nil
 	-- O2Jam charts: a long note is judged twice, the score is the DMJam
 	-- score (100.000 at most, kept in thousandths) and there is no TOTAL
@@ -118,18 +122,23 @@ local function readChart()
 	-- the display BPMs already have the music rate in them
 	data.minBpm = math.floor(bpms[1] + 0.5)
 	data.maxBpm = math.floor(bpms[2] + 0.5)
+	mark("length")
 
 	-- scores: lamps and best values from plays at 1.0x or faster like the
 	-- result screen, play counts and the local ranking from every play
+	-- only the plays of the play mode (BMS / O2Jam) and rate picked now
 	local all = {}
 	local rates = SCOREMAN:GetScoresByKey(steps:GetChartKey())
 	if rates then
 		for _, hsl in pairs(rates) do
 			for _, s in ipairs(hsl:GetScores()) do
-				all[#all + 1] = s
+				if not bmsScoreInView or bmsScoreInView(s, steps) then
+					all[#all + 1] = s
+				end
 			end
 		end
 	end
+	mark("scores " .. #all)
 	data.plays = #all
 	data.clears = 0
 	data.lamp = 0
@@ -137,7 +146,8 @@ local function readChart()
 		if s:GetWifeGrade() ~= "Grade_Failed" then
 			data.clears = data.clears + 1
 		end
-		if s:GetMusicRate() > 0.999 then
+		-- the list holds only the picked rate's plays already
+		if bmsScoreInView or s:GetMusicRate() > 0.999 then
 			local ex = exScore(s)
 			if data.best == nil or ex > data.bestEx then
 				data.best = s
@@ -161,6 +171,7 @@ local function readChart()
 		data.nextEx = data.dj == 1 and data.maxEx or djBorder(data.dj - 1, data.maxEx)
 	end
 
+	mark("best")
 	table.sort(all, function(a, b)
 		local ea, eb = exScore(a), exScore(b)
 		if ea ~= eb then
@@ -177,6 +188,7 @@ local function readChart()
 		end
 	end
 	data.latestPos = latestPos
+	mark("sort")
 end
 
 -- FAST/SLOW of the best play from its replay, on the LR2 windows it was
@@ -257,13 +269,24 @@ local function readDensity()
 		return
 	end
 	densityCache[key] = {}
-	local all = steps:GetCDGraphVectors(rate)
-	if not all or not all[1] or #all[1] == 0 then
-		return
+	-- one pass over the notes for all three (the game's own GetCDGraphVectors
+	-- copied them three times)
+	local nps, longs, mines
+	if steps.GetCDGraphDensity then
+		local all = steps:GetCDGraphDensity(rate)
+		if not all or not all[1] or #all[1] == 0 then
+			return
+		end
+		nps, longs, mines = all[1], all[2] or {}, all[3] or {}
+	else
+		local all = steps:GetCDGraphVectors(rate)
+		if not all or not all[1] or #all[1] == 0 then
+			return
+		end
+		nps = all[1]
+		longs = steps:GetCDGraphVectors(rate, "TapNoteType_HoldHead") or {}
+		mines = steps:GetCDGraphVectors(rate, "TapNoteType_Mine") or {}
 	end
-	local nps = all[1]
-	local longs = steps:GetCDGraphVectors(rate, "TapNoteType_HoldHead") or {}
-	local mines = steps:GetCDGraphVectors(rate, "TapNoteType_Mine") or {}
 	local n = #nps
 	local peak, sum = 0, 0
 	for i = 1, n do
@@ -328,15 +351,22 @@ local function readClearDifficulty()
 	end
 	-- the chart's main skillset (Scripts/BMSClearCalc.lua), under the graph
 	if getBMSMainSkillsets then
-		local okS, sk = pcall(getBMSMainSkillsets, data.steps, data.rate or 1)
+		local okS, sk = pcall(rxProfWrap and rxProfWrap("getBMSMainSkillsets", getBMSMainSkillsets) or getBMSMainSkillsets, data.steps, data.rate or 1)
 		if okS then
 			data.skillsets = sk
 		end
 	end
-	local ok, e, _, h, pe, ph = pcall(getBMSClearDifficulty, data.steps, data.rate or 1)
+	local ok, e, _, h, pe, ph = pcall(rxProfWrap and rxProfWrap("getBMSClearDifficulty", getBMSClearDifficulty) or getBMSClearDifficulty, data.steps, data.rate or 1)
 	if ok then
 		data.easyClear, data.hardClear, data.clearPrefix, data.hardPrefix = e, h, pe, ph or pe
 	end
+end
+
+if rxProfWrap then
+	readChart = rxProfWrap("readChart", readChart)
+	readReplay = rxProfWrap("readReplay", readReplay)
+	readDensity = rxProfWrap("readDensity", readDensity)
+	readClearDifficulty = rxProfWrap("readClearDifficulty", readClearDifficulty)
 end
 
 ---------------------------------------------------------------------------
@@ -366,6 +396,42 @@ local function queueChart(self)
 	end
 end
 local PW = R - L
+
+-- the steps of HeavyCommand, one a frame; each stops if the wheel moved on
+local heavySteps = {
+	function(self)
+		readChart()
+		if rxRequestChartTables then
+			rxRequestChartTables(data.steps)
+		end
+		readClearDifficulty()
+		self:playcommand("Refresh")
+	end,
+	function(self)
+		readDensity()
+		self:playcommand("Graph")
+		self:playcommand("Refresh")
+	end,
+	function(self)
+		readReplay()
+		self:playcommand("Refresh")
+		self:playcommand("Picture")
+	end,
+}
+local function heavyStep(self)
+	if self.heavyId ~= currentChartId() then
+		return
+	end
+	local step = heavySteps[self.heavyStep]
+	if not step then
+		return
+	end
+	self.heavyStep = self.heavyStep + 1
+	step(self)
+	if heavySteps[self.heavyStep] then
+		self:queuecommand("HeavyStep")
+	end
+end
 
 local function songOnly(get)
 	return function()
@@ -408,6 +474,15 @@ local t = Def.ActorFrame {
 	end,
 	CurrentRateChangedMessageCommand = function(self)
 		self:queuecommand("Heavy")
+		self:queuecommand("WheelLamps")
+	end,
+	-- lamps go by the play mode and rate picked now: the bars draw them again
+	WheelLampsCommand = function(self)
+		local top = SCREENMAN:GetTopScreen()
+		local wheel = top and top.GetMusicWheel and top:GetMusicWheel()
+		if wheel and wheel.RebuildWheelItems then
+			wheel:RebuildWheelItems()
+		end
 	end,
 	DelayedChartUpdateMessageCommand = function(self)
 		self:GetChild("HeavyTimer"):playcommand("Wait")
@@ -419,6 +494,7 @@ local t = Def.ActorFrame {
 		-- another mode reads the chart again (rules, scores)
 		if params and params.kind == "PlayMode" then
 			self:playcommand("Heavy")
+			self:queuecommand("WheelLamps")
 			return
 		end
 		self:playcommand("Refresh")
@@ -431,20 +507,19 @@ local t = Def.ActorFrame {
 		self.chartQueued = false
 		readChart()
 		data.density = nil
-		self:playcommand("Refresh")
-		self:playcommand("Graph")
+		local p = rxProf or function(_, f, ...) return f(...) end
+		p("Chart.Refresh", self.playcommand, self, "Refresh")
+		p("Chart.Graph", self.playcommand, self, "Graph")
 	end,
+	-- the wheel stopped on a chart: the slow reads (notes, replay, clear
+	-- levels) one per frame, so no single frame waits for all of them
 	HeavyCommand = function(self)
-		readChart()
-		if rxRequestChartTables then
-			rxRequestChartTables(data.steps)
-		end
-		readDensity()
-		readReplay()
-		readClearDifficulty()
-		self:playcommand("Refresh")
-		self:playcommand("Graph")
-		self:playcommand("Picture")
+		self.heavyId = currentChartId()
+		self.heavyStep = 1
+		heavyStep(self)
+	end,
+	HeavyStepCommand = function(self)
+		heavyStep(self)
 	end,
 	Def.Actor {
 		Name = "HeavyTimer",
@@ -467,7 +542,7 @@ do
 	-- only an ActorFrame has an update function: the frame moves its thumb
 	local f = Def.ActorFrame {
 		InitCommand = function(self)
-			self:xy((SCREEN_WIDTH - W * scale) / 2, 0):zoom(scale)
+			self:xy(ecfnOX(), ecfnOY()):zoom(scale)
 			self:SetUpdateFunction(function(af)
 				local scr = SCREENMAN:GetTopScreen()
 				local wheel = scr and scr.GetMusicWheel and scr:GetMusicWheel()
@@ -536,7 +611,7 @@ end
 local p = Def.ActorFrame {
 	Name = "Panels",
 	InitCommand = function(self)
-		self:xy((SCREEN_WIDTH - W * scale) / 2, 0):zoom(scale)
+		self:xy(ecfnOX(), ecfnOY()):zoom(scale)
 	end,
 	BeginCommand = function(self)
 		self.preview = false
@@ -934,7 +1009,14 @@ do
 	local y0 = 330
 	local options = {
 		{
-			label = THEME:GetString("GeneralInfo", "ProfileArrange"),
+			-- DP / 10K: this is the 1P side's option, the 2P one is below
+			label = function()
+				local l = THEME:GetString("GeneralInfo", "ProfileArrange")
+				if isBMSDoubleStyle(GAMESTATE:GetCurrentStyle()) and hasBMSArrange2P() then
+					return l .. " 1P"
+				end
+				return l
+			end,
 			value = getBMSArrangeText,
 			click = function(event)
 				if event == "DeviceButton_left mouse button" then
@@ -1025,40 +1107,80 @@ do
 			end,
 		},
 	}
-	-- a 2x2 grid in the right column, over the best score
-	local cw = (RR - RL) / 2
-	for i, o in ipairs(options) do
-		local x = RL + ((i - 1) % 2) * cw
-		local y0 = y0 + math.floor((i - 1) / 2) * 92
-		if type(o.label) == "function" then
-			p[#p + 1] = rxText(rxFont.normal, x, y0 + 14, 13, 0, cw - 16, function()
-				return string.upper(o.label())
-			end, rxColor("muted"))
-		else
-			p[#p + 1] = rxLabel(rxFont.normal, x, y0 + 14, 13, 0, string.upper(o.label), rxColor("muted"), cw - 16)
-		end
-		p[#p + 1] = rxText(rxFont.heavy, x, y0 + 46, 32, 0, cw - 16, function()
-			return o.value()
-		end, rxColor("white"))
-		p[#p + 1] = rxClick(x, y0, cw - 8, 70, o.click, noTab)
+	-- DP / 10K: the 2P side's own lanes (SAME = the 1P option on both sides)
+	-- and FLIP (the sides swap)
+	local function dp()
+		return hasBMSArrange2P() and isBMSDoubleStyle(GAMESTATE:GetCurrentStyle())
 	end
-	-- the play mode, one line under the grid: BMS or O2Jam rules, Auto lets
-	-- the chart decide
-	local my = y0 + 184
-	p[#p + 1] = rxLabel(rxFont.normal, RL, my, 13, 0, "MODE", rxColor("muted"), 80)
-	p[#p + 1] = rxText(rxFont.semibold, RL + 80, my, 20, 0, RR - RL - 96, function()
-		if not data.steps then
-			return nil
+	local lanes2P = {
+		label = "LANES 2P",
+		value = getBMSArrange2PText,
+		click = function(event)
+			if event == "DeviceButton_left mouse button" then
+				changeBMSArrange2P(1)
+			elseif event == "DeviceButton_right mouse button" then
+				changeBMSArrange2P(-1)
+			end
+		end,
+	}
+	local flip = {
+		label = "FLIP",
+		value = function()
+			return getBMSFlip() and "On" or "Off"
+		end,
+		click = function(event)
+			if event == "DeviceButton_left mouse button" or event == "DeviceButton_right mouse button" then
+				toggleBMSFlip()
+			end
+		end,
+	}
+	-- one layout for SP (2x2: lanes, gauge / auto shift, judge) and one for
+	-- DP (user asked 2026-12-15, 2x3: lanes 1P, lanes 2P / gauge, auto shift
+	-- / judge, flip), the mode small under the grid; Refresh shows the one of
+	-- the key mode picked
+	local function layout(list, pitch, valuePx, modeY, forDP)
+		local f = Def.ActorFrame {
+			RefreshCommand = function(self)
+				self:visible(dp() == forDP)
+			end,
+		}
+		local cw = (RR - RL) / 2
+		for i, o in ipairs(list) do
+			local x = RL + ((i - 1) % 2) * cw
+			local y = y0 + math.floor((i - 1) / 2) * pitch
+			if type(o.label) == "function" then
+				f[#f + 1] = rxText(rxFont.normal, x, y + 14, 13, 0, cw - 16, function()
+					return string.upper(o.label())
+				end, rxColor("muted"))
+			else
+				f[#f + 1] = rxLabel(rxFont.normal, x, y + 14, 13, 0, string.upper(o.label), rxColor("muted"), cw - 16)
+			end
+			f[#f + 1] = rxText(rxFont.heavy, x, y + 46, valuePx, 0, cw - 16, function()
+				return o.value()
+			end, rxColor("white"))
+			f[#f + 1] = rxClick(x, y, cw - 8, pitch - 10, o.click, noTab)
 		end
-		return getBMSPlayModeText(data.steps)
-	end, rxColor("text"))
-	p[#p + 1] = rxClick(RL, my - 14, RR - RL - 8, 28, function(event)
-		if event == "DeviceButton_left mouse button" then
-			changeBMSOption("PlayMode", 1)
-		elseif event == "DeviceButton_right mouse button" then
-			changeBMSOption("PlayMode", -1)
-		end
-	end, noTab)
+		-- the play mode, one line under the grid: BMS or O2Jam rules, Auto
+		-- lets the chart decide
+		local my = y0 + modeY
+		f[#f + 1] = rxLabel(rxFont.normal, RL, my, 13, 0, "MODE", rxColor("muted"), 80)
+		f[#f + 1] = rxText(rxFont.semibold, RL + 80, my, forDP and 17 or 20, 0, RR - RL - 96, function()
+			if not data.steps then
+				return nil
+			end
+			return getBMSPlayModeText(data.steps)
+		end, rxColor("text"))
+		f[#f + 1] = rxClick(RL, my - 14, RR - RL - 8, 28, function(event)
+			if event == "DeviceButton_left mouse button" then
+				changeBMSOption("PlayMode", 1)
+			elseif event == "DeviceButton_right mouse button" then
+				changeBMSOption("PlayMode", -1)
+			end
+		end, noTab)
+		return f
+	end
+	p[#p + 1] = layout(options, 92, 32, 184, false)
+	p[#p + 1] = layout({options[1], lanes2P, options[2], options[3], options[4], flip}, 78, 30, 3 * 78 + 6, true)
 end
 
 ---------------------------------------------------------------------------

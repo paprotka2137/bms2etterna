@@ -37,16 +37,90 @@ end
 -- the sort cell cycles through these, the skin has pictures for some of them
 local sorts = {"SortOrder_Group", "SortOrder_Title", "SortOrder_Artist", "SortOrder_BPM", "SortOrder_Length"}
 local sortFrames = {SortOrder_Title = 0, SortOrder_Artist = 1, SortOrder_BPM = 2, SortOrder_Length = 3}
+-- Res Extensa r4: then by difficulty: the good enough rating EASY / HARD and
+-- the O2Jam level, which are table files in the folder sort
+-- (Scripts/RXDiffTables.lua)
+for _, d in ipairs(RXDiffTables or {}) do
+	sorts[#sorts + 1] = d
+end
+local function wheelOf()
+	local top = SCREENMAN:GetTopScreen()
+	return top and top.GetMusicWheel and top:GetMusicWheel()
+end
+-- the difficulty "sort" being shown: the folder sort inside one of its tables
+local function diffSort()
+	local wheel = wheelOf()
+	if not wheel or not wheel.GetBrowsePath or GAMESTATE:GetSortOrder() ~= "SortOrder_Group" then
+		return nil
+	end
+	local path = wheel:GetBrowsePath()
+	if path[1] ~= "Tables" then
+		return nil
+	end
+	for _, d in ipairs(RXDiffTables or {}) do
+		if d.id == path[2] then
+			return d
+		end
+	end
+	return nil
+end
 local function nextSort()
-	local cur = GAMESTATE:GetSortOrder()
+	local cur = diffSort() or GAMESTATE:GetSortOrder()
 	local i = 0
 	for k, v in ipairs(sorts) do
 		if v == cur then
 			i = k
 		end
 	end
-	local wheel = SCREENMAN:GetTopScreen():GetMusicWheel()
-	wheel:ChangeSort(sorts[i % #sorts + 1])
+	local wheel = wheelOf()
+	local to = sorts[i % #sorts + 1]
+	if type(to) == "table" then
+		if not wheel.SetBrowsePath then
+			return
+		end
+		if GAMESTATE:GetSortOrder() ~= "SortOrder_Group" then
+			wheel:ChangeSort("SortOrder_Group")
+		end
+		wheel:SetBrowsePath({"Tables", to.id})
+	else
+		if to == "SortOrder_Group" and wheel.SetBrowsePath then
+			-- back from a difficulty table: the packs
+			wheel:SetBrowsePath({"Songs"})
+		end
+		wheel:ChangeSort(to)
+	end
+end
+
+-- the key mode shown in the wheel, picked with the key mode button (like Res
+-- Extensa): 7K, 9K, 10K, DP (14K), every mode. FILTERMAN:SetKeyModeFilter is
+-- the engine side (Song charts and the wheel's song list follow it).
+local keyModes = {
+	{st = "StepsType_Kb7_Single", label = "7 KEYS"},
+	{st = "StepsType_Kb7_Nine", label = "9 KEYS"},
+	{st = "StepsType_Kb7_Double10", label = "10 KEYS"},
+	{st = "StepsType_Kb7_Double14", label = "14 KEYS"},
+	{st = nil, label = "ALL KEYS"},
+}
+local function keyModeIndex()
+	local cur = FILTERMAN.GetKeyModeFilter and FILTERMAN:GetKeyModeFilter() or nil
+	for i, m in ipairs(keyModes) do
+		if m.st == cur then
+			return i
+		end
+	end
+	return #keyModes
+end
+local function nextKeyMode(dir)
+	if not FILTERMAN.SetKeyModeFilter then
+		return
+	end
+	local i = (keyModeIndex() - 1 + (dir or 1)) % #keyModes + 1
+	FILTERMAN:SetKeyModeFilter(keyModes[i].st)
+	local wheel = wheelOf()
+	if wheel then
+		wheel:ReloadSongList()
+	end
+	MESSAGEMAN:Broadcast("RXKeyModeChanged")
 end
 
 local t = Def.ActorFrame {
@@ -135,26 +209,24 @@ local t = Def.ActorFrame {
 			self:halign(0):valign(0):xy(1364, 76):zoomto(158, 40)
 		end,
 	},
-	-- DP (14K, 10K): the key mode box says so over the 7KEYS picture
+	-- the key mode cell: a click picks the next key mode shown in the wheel
+	-- (right click the one before); the 7KEYS picture shows for 7K, the
+	-- others are written over it
 	Def.ActorFrame {
 		BeginCommand = function(self)
 			self:queuecommand("Mode")
 		end,
-		CurrentStepsChangedMessageCommand = function(self)
-			self:queuecommand("Mode")
-		end,
-		CurrentStepsP1ChangedMessageCommand = function(self)
+		RXKeyModeChangedMessageCommand = function(self)
 			self:queuecommand("Mode")
 		end,
 		ModeCommand = function(self)
-			local steps = GAMESTATE:GetCurrentSteps()
-			local st = steps and steps:GetStepsType()
-			local label = st == "StepsType_Kb7_Double14" and "14 KEYS"
-				or st == "StepsType_Kb7_Double10" and "10 KEYS" or nil
-			self:visible(label ~= nil)
-			self:GetChild("Label"):settext(label or "")
+			local m = keyModes[keyModeIndex()]
+			local label = m.st ~= "StepsType_Kb7_Single" and m.label or nil
+			self:GetChild("Back"):visible(label ~= nil)
+			self:GetChild("Label"):visible(label ~= nil):settext(label or "")
 		end,
 		Def.Quad {
+			Name = "Back",
 			InitCommand = function(self)
 				self:halign(0):valign(0):xy(1364, 76):zoomto(158, 40):diffuse(color("0.05,0.07,0.1,1"))
 			end,
@@ -163,6 +235,30 @@ local t = Def.ActorFrame {
 			Name = "Label",
 			InitCommand = function(self)
 				self:xy(1364 + 79, 96):zoom(0.9):maxwidth(140 / 0.9)
+			end,
+		},
+		Def.Quad {
+			Name = "Hover",
+			InitCommand = function(self)
+				self:halign(0):valign(0):xy(1364, 76):zoomto(158, 40):diffuse(color("1,1,1,0.12")):visible(false)
+			end,
+		},
+		UIElements.QuadButton(1, 1) .. {
+			InitCommand = function(self)
+				self:halign(0):valign(0):xy(1364, 76):zoomto(158, 40):diffusealpha(0)
+			end,
+			MouseOverCommand = function(self)
+				self:GetParent():GetChild("Hover"):visible(true)
+			end,
+			MouseOutCommand = function(self)
+				self:GetParent():GetChild("Hover"):visible(false)
+			end,
+			MouseDownCommand = function(self, params)
+				if params.event == "DeviceButton_left mouse button" then
+					nextKeyMode(1)
+				elseif params.event == "DeviceButton_right mouse button" then
+					nextKeyMode(-1)
+				end
 			end,
 		},
 	},
@@ -183,8 +279,11 @@ local t = Def.ActorFrame {
 		SortOrderChangedMessageCommand = function(self)
 			self:queuecommand("Sort")
 		end,
+		BrowsePathChangedMessageCommand = function(self)
+			self:queuecommand("Sort")
+		end,
 		SortCommand = function(self)
-			local f = sortFrames[GAMESTATE:GetSortOrder()]
+			local f = not diffSort() and sortFrames[GAMESTATE:GetSortOrder()] or nil
 			self:visible(f ~= nil)
 			if f then
 				self:setstate(f)
@@ -202,8 +301,16 @@ local t = Def.ActorFrame {
 		SortOrderChangedMessageCommand = function(self)
 			self:queuecommand("Sort")
 		end,
+		BrowsePathChangedMessageCommand = function(self)
+			self:queuecommand("Sort")
+		end,
 		SortCommand = function(self)
 			local cur = GAMESTATE:GetSortOrder()
+			local d = diffSort()
+			if d then
+				self:settext(d.label)
+				return
+			end
 			if cur == nil or sortFrames[cur] then
 				self:settext("")
 				return

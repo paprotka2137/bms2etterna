@@ -1,6 +1,7 @@
 list(APPEND GLOBAL_FILES_SRC
 	"SoloCalc.cpp"
 	"GameLoop.cpp"
+	"HitchProfiler.cpp"
 	"global.cpp"
 	"rngthing.cpp"
 	"SpecialFiles.cpp"
@@ -9,6 +10,7 @@ list(APPEND GLOBAL_FILES_SRC
 list(APPEND GLOBAL_FILES_HPP
 	"SoloCalc.h"
 	"GameLoop.h"
+	"HitchProfiler.h"
 	"global.h"
 	"OptionsBinding.h"
 	"SpecialFiles.h"

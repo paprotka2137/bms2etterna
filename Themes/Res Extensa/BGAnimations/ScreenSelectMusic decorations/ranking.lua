@@ -85,6 +85,12 @@ local t = Def.ActorFrame {
 			self:playcommand("Load")
 		end
 	end,
+	-- the local list and the site's (1.0x only) go by the rate picked now
+	CurrentRateChangedMessageCommand = function(self)
+		if onTab then
+			self:playcommand("Load")
+		end
+	end,
 	CurrentStepsChangedMessageCommand = function(self)
 		if onTab then
 			-- wait until the wheel stops before asking the site
@@ -108,15 +114,20 @@ local t = Def.ActorFrame {
 		localPage = 0
 		selected = nil
 		local steps = GAMESTATE:GetCurrentSteps()
-		local rates = ck and SCOREMAN:GetScoresByKey(ck)
+		-- the chart's own key: the site's "O" key of an O2Jam mode play is
+		-- not a local one
+		local rates = steps and SCOREMAN:GetScoresByKey(steps:GetChartKey())
 		if not steps or not rates then
 			return
 		end
 		local notes = steps:GetRadarValues(PLAYER_1):GetValue("RadarCategory_Notes")
 		local list = {}
+		-- only the plays of the play mode (BMS / O2Jam) and rate picked now
 		for _, hsl in pairs(rates) do
 			for _, sc in ipairs(hsl:GetScores()) do
-				list[#list + 1] = sc
+				if not bmsScoreInView or bmsScoreInView(sc, steps) then
+					list[#list + 1] = sc
+				end
 			end
 		end
 		local tns = function(sc, x)

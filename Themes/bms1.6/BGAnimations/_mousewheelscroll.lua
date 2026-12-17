@@ -17,6 +17,10 @@ local function scrollInput(event)
 	elseif event.type == "InputEventType_FirstPress" then
 	    local DI_Button = event.DeviceInput.button
 
+		-- bms1.6: the chart browser scrolls itself while the mouse is over it
+		if BMS16BrowserOver and BMS16BrowserOver() then
+			return false
+		end
 		if DI_Button == "DeviceButton_mousewheel up" then
 			moving = true
 			if pressingtab == true and not whee:IsSettled() then

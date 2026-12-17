@@ -88,6 +88,8 @@ local function loadGR()
 	BMSGoodRatingFile = out
 	return out
 end
+-- for BMSMPInfo.lua (other players' ratings in multiplayer)
+S.goodRatings = loadGR
 
 -- a chart calcrating.json has no rating for (an unranked chart): the game
 -- calc's numbers from Save/BMSCache/gamecalc.txt (Scripts/BMSCalcCache.lua in

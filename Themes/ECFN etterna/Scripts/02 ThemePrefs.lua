@@ -66,6 +66,7 @@ function ReceptorSize()
 		ExportOnCancel = true,
 		Choices = RSChoices,
 		LoadSelections = function(self, list, pn)
+			if syncKeyModeSettings then syncKeyModeSettings(pn) end
 			local prefs = playerConfig:get_data(pn_to_profile_slot(pn)).ReceptorSize
 			list[prefs] = true
 		end,
@@ -174,6 +175,62 @@ function ComboText()
 			local value
 			value = list[2]
 			playerConfig:get_data(pn_to_profile_slot(pn)).ComboText = value
+			playerConfig:set_dirty(pn_to_profile_slot(pn))
+			playerConfig:save(pn_to_profile_slot(pn))
+		end
+	}
+	setmetatable(t, t)
+	return t
+end
+
+-- DP / 10K: one judgment and combo per side, shown under the side the note
+-- was on (LR2 / IIDX DP), instead of one in the middle
+function SplitJudgment()
+	local t = {
+		Name = "SplitJudgment",
+		LayoutType = "ShowAllInRow",
+		SelectType = "SelectOne",
+		OneChoiceForAllPlayers = false,
+		ExportOnChange = false,
+		ExportOnCancel = true,
+		Choices = {THEME:GetString("OptionNames", "Off"), THEME:GetString("OptionNames", "On")},
+		LoadSelections = function(self, list, pn)
+			if playerConfig:get_data(pn_to_profile_slot(pn)).SplitJudgment then
+				list[2] = true
+			else
+				list[1] = true
+			end
+		end,
+		SaveSelections = function(self, list, pn)
+			playerConfig:get_data(pn_to_profile_slot(pn)).SplitJudgment = list[2]
+			playerConfig:set_dirty(pn_to_profile_slot(pn))
+			playerConfig:save(pn_to_profile_slot(pn))
+		end
+	}
+	setmetatable(t, t)
+	return t
+end
+
+-- 7k: the combo as Etterna shows it, or BMS style (LR2: the number right
+-- after the judgment)
+function ComboStyle()
+	local t = {
+		Name = "ComboStyle",
+		LayoutType = "ShowAllInRow",
+		SelectType = "SelectOne",
+		OneChoiceForAllPlayers = false,
+		ExportOnChange = false,
+		ExportOnCancel = true,
+		Choices = {"Etterna", "BMS"},
+		LoadSelections = function(self, list, pn)
+			if playerConfig:get_data(pn_to_profile_slot(pn)).ComboStyle == 1 then
+				list[2] = true
+			else
+				list[1] = true
+			end
+		end,
+		SaveSelections = function(self, list, pn)
+			playerConfig:get_data(pn_to_profile_slot(pn)).ComboStyle = list[2] and 1 or 0
 			playerConfig:set_dirty(pn_to_profile_slot(pn))
 			playerConfig:save(pn_to_profile_slot(pn))
 		end
@@ -769,6 +826,7 @@ function LaneCover()
 			THEME:GetString("OptionNames", "Hidden")
 		},
 		LoadSelections = function(self, list, pn)
+			if syncKeyModeSettings then syncKeyModeSettings(pn) end
 			local pref = playerConfig:get_data(pn_to_profile_slot(pn)).LaneCover
 			list[pref + 1] = true
 		end,

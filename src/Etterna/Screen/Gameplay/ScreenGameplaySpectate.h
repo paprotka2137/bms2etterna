@@ -29,6 +29,10 @@ class ScreenGameplaySpectate : public ScreenGameplay
 	SongOptions m_OldSongOptions;
 	int m_iOldStageSeed{ 0 };
 	int m_iSpectateSeed{ 0 };
+	// live: the song waits while the player's presses for it are not here
+	// yet (NSMAN->liveDataSeconds)
+	bool m_bLiveBuffering{ false };
+	void UpdateLiveBuffer();
 
 	void SaveStats() override;
 	void StageFinished(bool bBackedOut) override;

@@ -188,6 +188,10 @@ PlayerOptions::Init()
 	m_iBMSFLNGap = 6;
 	m_iBMSSLNLength = 12;
 	m_sBMSLanes = "1234567";
+	m_bBMSArrange2P = false;
+	m_BMSArrange2P = BMSArrange_Off;
+	m_sBMSLanes2P = "1234567";
+	m_bBMSFlip = false;
 	m_bBMSAutoShift = false;
 	m_BMSMinGauge = BMSGauge_Easy;
 	m_bBMSJudgeAuto = false;
@@ -255,6 +259,10 @@ PlayerOptions::Approach(const PlayerOptions& other, float fDeltaSeconds)
 	DO_COPY(m_iBMSFLNGap);
 	DO_COPY(m_iBMSSLNLength);
 	DO_COPY(m_sBMSLanes);
+	DO_COPY(m_bBMSArrange2P);
+	DO_COPY(m_BMSArrange2P);
+	DO_COPY(m_sBMSLanes2P);
+	DO_COPY(m_bBMSFlip);
 	DO_COPY(m_bBMSAutoShift);
 	DO_COPY(m_BMSMinGauge);
 	DO_COPY(m_bBMSJudgeAuto);
@@ -316,6 +324,44 @@ PlayerOptions::GetString(bool bForceNoteSkin) const
 	std::vector<std::string> v;
 	GetMods(v, bForceNoteSkin);
 	return join(", ", v);
+}
+
+// mod names of one side's lane arrangement, prefix "" (1P / whole chart)
+// or "P2" (DP / 10K 2P side)
+static void
+AddBMSArrangeMods(std::vector<std::string>& AddTo,
+				  BMSArrange arrange,
+				  const std::string& lanes,
+				  const std::string& prefix)
+{
+	switch (arrange) {
+		case BMSArrange_Mirror:
+			AddTo.push_back(prefix + "BMSMirror");
+			break;
+		case BMSArrange_Random:
+			AddTo.push_back(prefix + "BMSRandom");
+			break;
+		case BMSArrange_RRandom:
+			AddTo.push_back(prefix + "BMSRRandom");
+			break;
+		case BMSArrange_CRandom:
+			AddTo.push_back(prefix + "BMSCRandom");
+			// the white/blue pattern the lanes keep
+			AddTo.push_back(prefix + "Colors" + lanes);
+			break;
+		case BMSArrange_SRandom:
+			AddTo.push_back(prefix + "BMSSRandom");
+			break;
+		case BMSArrange_HRandom:
+			AddTo.push_back(prefix + "BMSHRandom");
+			break;
+		case BMSArrange_Custom:
+			AddTo.push_back(prefix + "Lanes" + lanes);
+			break;
+		case BMSArrange_Off:
+		default:
+			break;
+	}
 }
 
 void
@@ -545,34 +591,17 @@ PlayerOptions::GetMods(std::vector<std::string>& AddTo, bool bForceNoteSkin) con
 	if (m_bBMSJudgeAuto)
 		AddTo.push_back("AutoJudge");
 
-	switch (m_BMSArrange) {
-		case BMSArrange_Mirror:
-			AddTo.push_back("BMSMirror");
-			break;
-		case BMSArrange_Random:
-			AddTo.push_back("BMSRandom");
-			break;
-		case BMSArrange_RRandom:
-			AddTo.push_back("BMSRRandom");
-			break;
-		case BMSArrange_CRandom:
-			AddTo.push_back("BMSCRandom");
-			// the white/blue pattern the lanes keep
-			AddTo.push_back("Colors" + m_sBMSLanes);
-			break;
-		case BMSArrange_SRandom:
-			AddTo.push_back("BMSSRandom");
-			break;
-		case BMSArrange_HRandom:
-			AddTo.push_back("BMSHRandom");
-			break;
-		case BMSArrange_Custom:
-			AddTo.push_back("Lanes" + m_sBMSLanes);
-			break;
-		case BMSArrange_Off:
-		default:
-			break;
+	AddBMSArrangeMods(AddTo, m_BMSArrange, m_sBMSLanes, "");
+	// DP / 10K 2P side: the same names with a P2 prefix ("P2BMSOff" when the
+	// 2P side is played as is while the 1P side is arranged)
+	if (m_bBMSArrange2P) {
+		if (m_BMSArrange2P == BMSArrange_Off)
+			AddTo.push_back("P2BMSOff");
+		else
+			AddBMSArrangeMods(AddTo, m_BMSArrange2P, m_sBMSLanes2P, "P2");
 	}
+	if (m_bBMSFlip)
+		AddTo.push_back("BMSFlip");
 
 	switch (m_BMSPlayMode) {
 		case BMSPlayMode_BMS:
@@ -695,6 +724,52 @@ PlayerOptions::FromString(const std::string& sMultipleMods)
 					   "Player. Ignoring.", s.c_str());
 		}
 	}
+}
+
+// one side's arrangement mod (lower case, without a P2 prefix) into
+// arrange/lanes; false when it isn't one
+static auto
+ParseBMSArrangeMod(const std::string& sBit,
+				   bool on,
+				   BMSArrange& arrange,
+				   std::string& lanes) -> bool
+{
+	if (sBit == "bmsoff" || sBit == "bmsmirror" || sBit == "bmsrandom" ||
+		sBit == "bmsrrandom" || sBit == "bmscrandom" || sBit == "bmssrandom" ||
+		sBit == "bmshrandom") {
+		if (!on || sBit == "bmsoff")
+			arrange = BMSArrange_Off;
+		else if (sBit == "bmsmirror")
+			arrange = BMSArrange_Mirror;
+		else if (sBit == "bmsrandom")
+			arrange = BMSArrange_Random;
+		else if (sBit == "bmsrrandom")
+			arrange = BMSArrange_RRandom;
+		else if (sBit == "bmscrandom")
+			arrange = BMSArrange_CRandom;
+		else if (sBit == "bmssrandom")
+			arrange = BMSArrange_SRandom;
+		else
+			arrange = BMSArrange_HRandom;
+		return true;
+	}
+	if (sBit.size() == 13 && sBit.compare(0, 6, "colors") == 0) {
+		if (on) {
+			lanes = sBit.substr(6);
+			arrange = BMSArrange_CRandom;
+		}
+		return true;
+	}
+	if (sBit.size() > 5 && sBit.compare(0, 5, "lanes") == 0) {
+		if (!on)
+			arrange = BMSArrange_Off;
+		else {
+			lanes = sBit.substr(5);
+			arrange = BMSArrange_Custom;
+		}
+		return true;
+	}
+	return false;
 }
 
 bool
@@ -836,6 +911,19 @@ PlayerOptions::FromOneModString(const std::string& sOneMod,
 			m_BMSJudgeRank = BMSJudgeRank_VeryHard;
 		else
 			m_BMSJudgeRank = BMSJudgeRank_Easy;
+	} else if (sBit == "bmsflip" && (forReplay || !DLMAN->InGameplay())) {
+		m_bBMSFlip = on;
+	} else if (sBit.size() > 2 && sBit.compare(0, 2, "p2") == 0 &&
+			   (forReplay || !DLMAN->InGameplay()) &&
+			   ParseBMSArrangeMod(sBit.substr(2),
+								  on,
+								  m_BMSArrange2P,
+								  m_sBMSLanes2P)) {
+		// the 2P side's own arrangement: "no P2BMSRandom" gives the 2P
+		// side back to the 1P option
+		m_bBMSArrange2P = on;
+		if (!on)
+			m_BMSArrange2P = BMSArrange_Off;
 	} else if ((sBit == "bmsoff" || sBit == "bmsmirror" ||
 				sBit == "bmsrandom" || sBit == "bmsrrandom" ||
 				sBit == "bmscrandom" ||
@@ -1357,6 +1445,10 @@ PlayerOptions::operator==(const PlayerOptions& other) const
 	COMPARE(m_iBMSFLNGap);
 	COMPARE(m_iBMSSLNLength);
 	COMPARE(m_sBMSLanes);
+	COMPARE(m_bBMSArrange2P);
+	COMPARE(m_BMSArrange2P);
+	COMPARE(m_sBMSLanes2P);
+	COMPARE(m_bBMSFlip);
 	COMPARE(m_bBMSAutoShift);
 	COMPARE(m_BMSMinGauge);
 	COMPARE(m_bBMSJudgeAuto);
@@ -1420,6 +1512,10 @@ PlayerOptions::operator=(PlayerOptions const& other)
 	CPY(m_iBMSFLNGap);
 	CPY(m_iBMSSLNLength);
 	CPY(m_sBMSLanes);
+	CPY(m_bBMSArrange2P);
+	CPY(m_BMSArrange2P);
+	CPY(m_sBMSLanes2P);
+	CPY(m_bBMSFlip);
 	CPY(m_bBMSAutoShift);
 	CPY(m_BMSMinGauge);
 	CPY(m_bBMSJudgeAuto);
@@ -1589,14 +1685,28 @@ PlayerOptions::ContainsTransformOrTurn() const
 	return false;
 }
 
+static auto
+IsSeededBMSArrange(BMSArrange a) -> bool
+{
+	return a == BMSArrange_Random || a == BMSArrange_RRandom ||
+		   a == BMSArrange_CRandom || a == BMSArrange_SRandom ||
+		   a == BMSArrange_HRandom;
+}
+
 bool
 PlayerOptions::UsesSeededBMSArrange() const
 {
-	return m_BMSArrange == BMSArrange_Random ||
-		   m_BMSArrange == BMSArrange_RRandom ||
-		   m_BMSArrange == BMSArrange_CRandom ||
-		   m_BMSArrange == BMSArrange_SRandom ||
-		   m_BMSArrange == BMSArrange_HRandom;
+	return IsSeededBMSArrange(m_BMSArrange) ||
+		   (m_bBMSArrange2P && IsSeededBMSArrange(m_BMSArrange2P));
+}
+
+void
+PlayerOptions::DropSeededBMSArrange()
+{
+	if (IsSeededBMSArrange(m_BMSArrange))
+		m_BMSArrange = BMSArrange_Off;
+	if (IsSeededBMSArrange(m_BMSArrange2P))
+		m_BMSArrange2P = BMSArrange_Off;
 }
 
 std::vector<std::string>
@@ -1720,6 +1830,10 @@ PlayerOptions::GetSavedPrefsString() const
 	SAVE(m_iBMSFLNGap);
 	SAVE(m_iBMSSLNLength);
 	SAVE(m_sBMSLanes);
+	SAVE(m_bBMSArrange2P);
+	SAVE(m_BMSArrange2P);
+	SAVE(m_sBMSLanes2P);
+	SAVE(m_bBMSFlip);
 	SAVE(m_bBMSAutoShift);
 	SAVE(m_BMSMinGauge);
 	SAVE(m_bBMSJudgeAuto);
@@ -1754,6 +1868,10 @@ PlayerOptions::ResetPrefs(ResetPrefsType type)
 	CPY(m_iBMSFLNGap);
 	CPY(m_iBMSSLNLength);
 	CPY(m_sBMSLanes);
+	CPY(m_bBMSArrange2P);
+	CPY(m_BMSArrange2P);
+	CPY(m_sBMSLanes2P);
+	CPY(m_bBMSFlip);
 	CPY(m_bBMSAutoShift);
 	CPY(m_BMSMinGauge);
 	CPY(m_bBMSJudgeAuto);
@@ -1812,6 +1930,32 @@ class LunaPlayerOptions : public Luna<PlayerOptions>
 	SECENUM_INTERFACE(MinGaugeSetting, BMSMinGauge, BMSGauge);
 	SECENUM_INTERFACE(JudgeRankSetting, BMSJudgeRank, BMSJudgeRank);
 	SECENUM_INTERFACE(ArrangeSetting, BMSArrange, BMSArrange);
+	SECENUM_INTERFACE(Arrange2PSetting, BMSArrange2P, BMSArrange);
+	static int BMSLanes2P(T* p, lua_State* L)
+	{
+		const auto original = p->m_sBMSLanes2P;
+		if (lua_isstring(L, 1) && !DLMAN->InGameplay())
+			p->m_sBMSLanes2P = SArg(1);
+		lua_pushstring(L, original.c_str());
+		return 1;
+	}
+	// DP / 10K: true = the 2P side uses Arrange2PSetting/BMSLanes2P
+	static int BMSArrange2P(T* p, lua_State* L)
+	{
+		const auto original = p->m_bBMSArrange2P;
+		if (lua_isboolean(L, 1) && !DLMAN->InGameplay())
+			p->m_bBMSArrange2P = BArg(1);
+		lua_pushboolean(L, original);
+		return 1;
+	}
+	static int BMSFlip(T* p, lua_State* L)
+	{
+		const auto original = p->m_bBMSFlip;
+		if (lua_isboolean(L, 1) && !DLMAN->InGameplay())
+			p->m_bBMSFlip = BArg(1);
+		lua_pushboolean(L, original);
+		return 1;
+	}
 	SECENUM_INTERFACE(PlayModeSetting, BMSPlayMode, BMSPlayMode);
 	SECENUM_INTERFACE(LNModSetting, BMSLNMod, BMSLNMod);
 	static int BMSLanes(T* p, lua_State* L)
@@ -2257,6 +2401,10 @@ class LunaPlayerOptions : public Luna<PlayerOptions>
 		ADD_METHOD(FLNGap);
 		ADD_METHOD(SLNLength);
 		ADD_METHOD(BMSLanes);
+		ADD_METHOD(Arrange2PSetting);
+		ADD_METHOD(BMSLanes2P);
+		ADD_METHOD(BMSArrange2P);
+		ADD_METHOD(BMSFlip);
 		ADD_METHOD(BMSAutoShift);
 		ADD_METHOD(BMSJudgeAuto);
 		ADD_METHOD(BatteryLives);

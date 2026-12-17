@@ -14,6 +14,10 @@ local W = ECFNWindow
 local tab = 4
 local listY = W.top + 80
 local rows = 17
+
+-- bms1.6: as many rows as fit above the window's bottom edge (the page
+-- buttons sit under the rows, the 1-8 tabs under the window)
+rows = math.max(8, math.min(rows, math.floor((W.bottom() - listY - 24) / W.rowH)))
 local mode = "best"
 -- mode "skill": the BEST plays on charts of this skillset (picked in SKILLS)
 local skillKey = nil

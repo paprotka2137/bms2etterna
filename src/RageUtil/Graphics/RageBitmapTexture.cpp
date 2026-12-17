@@ -1,4 +1,5 @@
 #include "Etterna/Globals/global.h"
+#include "Etterna/Globals/HitchProfiler.h"
 #include "RageBitmapTexture.h"
 #include "RageDisplay.h"
 #include "Core/Services/Locator.hpp"
@@ -8,6 +9,7 @@
 #include "RageSurfaceUtils_Zoom.h"
 #include "RageSurface_Load.h"
 #include "RageTextureManager.h"
+#include "RageTexturePreload.h"
 #include "RageUtil/Utils/RageUtil.h"
 #include "Etterna/Globals/StepMania.h"
 #include "arch/Dialog/Dialog.h"
@@ -74,19 +76,18 @@ RageBitmapTexture::Reload()
  * Dither forces dithering when loading 16-bit textures.
  * Stretch forces the loaded image to fill the texture completely.
  */
-void
-RageBitmapTexture::Create()
+bool
+RageBitmapTexture::Prepare(const RageTextureID& id, Prepared& out, bool bMainThread)
 {
-	auto actualID = GetID();
+	auto actualID = id;
 
 	ASSERT(!actualID.filename.empty());
-
-	delete m_pSurface;
 
 	/* Load the image into a RageSurface. */
 	std::string error;
 	RageSurface* pImg = nullptr;
-	if (actualID.filename == TEXTUREMAN->GetScreenTextureID().filename) {
+	if (bMainThread &&
+		actualID.filename == TEXTUREMAN->GetScreenTextureID().filename) {
 		pImg = TEXTUREMAN->GetScreenSurface();
 	} else if (actualID.base64) {
 		auto b64 = actualID.filename;
@@ -96,10 +97,13 @@ RageBitmapTexture::Create()
 		}
 		pImg = RageSurfaceUtils::LoadBase64(b64, error);
 	} else {
+		HitchProf::Timer prof("  decode " + actualID.filename, 1.0);
 		pImg = RageSurfaceUtils::LoadFile(actualID.filename, error);
 	}
 
 	/* Tolerate corrupt/unknown images. */
+	if (pImg == nullptr && !bMainThread)
+		return false; // the main thread loads it again and says what's wrong
 	if (pImg == nullptr) {
 		auto warning = fmt::format(
 		  "RageBitmapTexture: Couldn't load {}: {}", actualID.filename, error);
@@ -124,7 +128,7 @@ RageBitmapTexture::Create()
 
 	// look in the file name for a format hints
 	auto sHintString =
-	  make_lower(GetID().filename + actualID.AdditionalTextureHints);
+	  make_lower(id.filename + actualID.AdditionalTextureHints);
 
 	if (sHintString.find("32bpp") != string::npos)
 		actualID.iColorDepth = 32;
@@ -162,52 +166,52 @@ RageBitmapTexture::Create()
 	actualID.iMaxSize = min(actualID.iMaxSize, DISPLAY->GetMaxTextureSize());
 
 	/* Save information about the source. */
-	m_iSourceWidth = pImg->w;
-	m_iSourceHeight = pImg->h;
+	out.sourceW = pImg->w;
+	out.sourceH = pImg->h;
 
 	/* in-game image dimensions are the same as the source graphic */
-	m_iImageWidth = m_iSourceWidth;
-	m_iImageHeight = m_iSourceHeight;
+	out.imageW = out.sourceW;
+	out.imageH = out.sourceH;
 
 	/* if "doubleres" (high resolution) and we're not allowing high res
 	 * textures, then image dimensions are half of the source */
 	if (sHintString.find("doubleres") != string::npos) {
 		if (!StepMania::GetHighResolutionTextures()) {
-			m_iImageWidth = m_iImageWidth / 2;
-			m_iImageHeight = m_iImageHeight / 2;
+			out.imageW = out.imageW / 2;
+			out.imageH = out.imageH / 2;
 		}
 	}
 
 	/* image size cannot exceed max size */
-	m_iImageWidth = min(m_iImageWidth, actualID.iMaxSize);
-	m_iImageHeight = min(m_iImageHeight, actualID.iMaxSize);
+	out.imageW = min(out.imageW, actualID.iMaxSize);
+	out.imageH = min(out.imageH, actualID.iMaxSize);
 
 	/* Texture dimensions need to be a power of two; jump to the next. */
-	m_iTextureWidth = power_of_two(m_iImageWidth);
-	m_iTextureHeight = power_of_two(m_iImageHeight);
+	out.textureW = power_of_two(out.imageW);
+	out.textureH = power_of_two(out.imageH);
 
 	/* If we're under 8x8, increase it, to avoid filtering problems on odd
 	 * hardware. */
-	if (m_iTextureWidth < 8 || m_iTextureHeight < 8) {
+	if (out.textureW < 8 || out.textureH < 8) {
 		actualID.bStretch = true;
-		m_iTextureWidth = max(8, m_iTextureWidth);
-		m_iTextureHeight = max(8, m_iTextureHeight);
+		out.textureW = max(8, out.textureW);
+		out.textureH = max(8, out.textureH);
 	}
 
-	ASSERT_M(m_iTextureWidth <= actualID.iMaxSize,
-			 ssprintf("w %i, %i", m_iTextureWidth, actualID.iMaxSize));
-	ASSERT_M(m_iTextureHeight <= actualID.iMaxSize,
-			 ssprintf("h %i, %i", m_iTextureHeight, actualID.iMaxSize));
+	ASSERT_M(out.textureW <= actualID.iMaxSize,
+			 ssprintf("w %i, %i", out.textureW, actualID.iMaxSize));
+	ASSERT_M(out.textureH <= actualID.iMaxSize,
+			 ssprintf("h %i, %i", out.textureH, actualID.iMaxSize));
 
 	if (actualID.bStretch) {
 		/* The hints asked for the image to be stretched to the texture size,
 		 * probably for tiling. */
-		m_iImageWidth = m_iTextureWidth;
-		m_iImageHeight = m_iTextureHeight;
+		out.imageW = out.textureW;
+		out.imageH = out.textureH;
 	}
 
-	if (pImg->w != m_iImageWidth || pImg->h != m_iImageHeight)
-		RageSurfaceUtils::Zoom(pImg, m_iImageWidth, m_iImageHeight);
+	if (pImg->w != out.imageW || pImg->h != out.imageH)
+		RageSurfaceUtils::Zoom(pImg, out.imageW, out.imageH);
 
 	if (actualID.iGrayscaleBits != -1 &&
 		DISPLAY->SupportsTextureFormat(RagePixelFormat_PAL)) {
@@ -293,15 +297,49 @@ RageBitmapTexture::Create()
 	/* Convert the surface to the format the display wants, so we don't have
 	 * to do this every time on reupload. */
 	RageSurfaceUtils::ConvertSurface(pImg,
-									 m_iTextureWidth,
-									 m_iTextureHeight,
+									 out.textureW,
+									 out.textureH,
 									 pfd->bpp,
 									 pfd->masks[0],
 									 pfd->masks[1],
 									 pfd->masks[2],
 									 pfd->masks[3]);
 
-	m_uTexHandle = DISPLAY->CreateTexture(pixfmt, pImg, actualID.bMipMaps);
+	out.img = pImg;
+	out.actualID = actualID;
+	out.pixfmt = pixfmt;
+	out.hints = sHintString;
+	return true;
+}
+
+void
+RageBitmapTexture::Create()
+{
+	delete m_pSurface;
+	m_pSurface = nullptr;
+
+	Prepared prep;
+	if (!RageTexturePreload::Take(GetID(), prep)) {
+		HitchProf::Timer profPrep("  load " + GetID().filename, 1.0);
+		Prepare(GetID(), prep, true);
+	}
+	auto& actualID = prep.actualID;
+	auto* pImg = prep.img;
+	const auto pixfmt = prep.pixfmt;
+	const auto& sHintString = prep.hints;
+	m_iSourceWidth = prep.sourceW;
+	m_iSourceHeight = prep.sourceH;
+	m_iImageWidth = prep.imageW;
+	m_iImageHeight = prep.imageH;
+	m_iTextureWidth = prep.textureW;
+	m_iTextureHeight = prep.textureH;
+
+	{
+		HitchProf::Timer prof(
+		  fmt::format("  upload {}x{} {}", pImg->w, pImg->h, actualID.filename),
+		  1.0);
+		m_uTexHandle = DISPLAY->CreateTexture(pixfmt, pImg, actualID.bMipMaps);
+	}
 
 	CreateFrameRects();
 

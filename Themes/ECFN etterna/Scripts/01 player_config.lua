@@ -117,8 +117,24 @@ local defaultConfig = {
 	OneShotMirror = false,
 	JudgmentText = true,
 	JudgmentSkin = "", -- 7k: folder in JudgmentSkins/, "" for the LR2 style text
+	ComboSkin = "", -- 7k: folder in ComboSkins/ (digits after the judgment), "" for text
 	ComboText = true,
+	-- DP / 10K: judgment and combo under the side the note was on
+	SplitJudgment = false,
+	-- 7k: 0 the Etterna combo (number + COMBO), 1 BMS style (the number right
+	-- after the judgment, flashing with it, like LR2)
+	ComboStyle = 0,
 	ReceptorSize = 100,
+	-- res extensa: ReceptorSize, LaneCover and LaneCoverHeight per key mode (getCurrentKeyMode);
+	-- the fields above hold the current key mode's, syncKeyModeSettings swaps them. set: the
+	-- key mode has its own values yet (one never played starts with the current ones)
+	KeyModeSettingsKM = "7K",
+	KeyModeSettings = {
+		["7K"] = {set = false, ReceptorSize = 100, LaneCover = 0, LaneCoverHeight = 10},
+		["9K"] = {set = false, ReceptorSize = 100, LaneCover = 0, LaneCoverHeight = 10},
+		["10K"] = {set = false, ReceptorSize = 100, LaneCover = 0, LaneCoverHeight = 10},
+		["16K"] = {set = false, ReceptorSize = 100, LaneCover = 0, LaneCoverHeight = 10},
+	},
 	ErrorBarCount = 30,
 	BackgroundType = 1,
 	UserName = "",

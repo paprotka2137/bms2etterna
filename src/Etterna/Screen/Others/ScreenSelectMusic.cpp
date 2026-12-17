@@ -18,6 +18,7 @@
 #include "Core/Services/Locator.hpp"
 #include "Etterna/Singletons/ScreenManager.h"
 #include "ScreenSelectMusic.h"
+#include "Etterna/Globals/HitchProfiler.h"
 #include "Etterna/Singletons/SongManager.h"
 #include "Etterna/Singletons/StatsManager.h"
 #include "Etterna/Models/StepsAndStyles/Steps.h"
@@ -289,7 +290,12 @@ ScreenSelectMusic::CheckBackgroundRequests(bool bForce)
 	// we need something similar to the previewmusic delay except for charts, so
 	// heavy duty chart specific operations can be delayed when scrolling (chord
 	// density graph, possibly chart leaderboards, etc) -mina
-	if (delayedchartupdatewaiting) {
+	// res extensa: and only once the wheel has rested on a song as long as the
+	// sample music waits (SampleMusicDelay): scrolling slowly settled the
+	// wheel between steps, and the chart preview, density graph etc. loaded
+	// every song it passed
+	if (delayedchartupdatewaiting &&
+		(bForce || g_StartedLoadingAt.Ago() >= SAMPLE_MUSIC_DELAY)) {
 		if (g_ScreenStartedLoadingAt
 			  .Ago() > // not sure if i need the "moving fast" check -mina
 			SAMPLE_MUSIC_DELAY_INIT)
@@ -382,6 +388,7 @@ ScreenSelectMusic::PlayCurrentSongSampleMusic(bool bForcePlay, bool bForceAccura
 		// keysounded chart without a preview file: mix its keysounds
 		if (pSong != nullptr &&
 			m_sSampleMusicToPlay == KeysoundPreview::PathFor(pSong)) {
+			HitchProf::Timer prof("keysound preview prepare", 0.5);
 			const auto sPath = KeysoundPreview::Prepare(pSong,
 														pSteps,
 														m_fSampleStartSeconds,
@@ -414,7 +421,10 @@ ScreenSelectMusic::PlayCurrentSongSampleMusic(bool bForcePlay, bool bForceAccura
 		  SAMPLE_MUSIC_FALLBACK_FADE_IN_SECONDS;
 		FallbackMusic.bAlignBeat = ALIGN_MUSIC_BEATS;
 		FallbackMusic.bApplyMusicRate = false;
-		SOUND->PlayMusic(PlayParams);
+		{
+			HitchProf::Timer prof("PlayMusic " + PlayParams.sFile, 0.5);
+			SOUND->PlayMusic(PlayParams);
+		}
 		GAMESTATE->SetPaused(false);
 		MESSAGEMAN->Broadcast("PlayingSampleMusic");
 	}
@@ -1524,6 +1534,7 @@ ScreenSelectMusic::SwitchToPreferredDifficulty()
 void
 ScreenSelectMusic::AfterMusicChange()
 {
+	HitchProf::Timer prof("AfterMusicChange", 0.5);
 	auto* pSong = m_MusicWheel.GetSelectedSong();
 	GAMESTATE->m_pCurSong.Set(pSong);
 	if (pSong == nullptr) {
@@ -2005,6 +2016,106 @@ ScreenSelectMusic::CachePackForRanking(const std::string& pack)
 #include "Etterna/Models/Lua/LuaBinding.h"
 
 /** @brief Allow Lua to have access to the ScreenSelectMusic. */
+// res extensa: the stage stats of a saved score rebuilt from its replay, so
+// ScreenEvaluationNormal shows it (song select's score list, and another
+// score clicked on the result screen). False with a message when it can't.
+auto
+PrepareEvalScreenForScore(HighScore* hs) -> bool
+{
+	Steps* steps = GAMESTATE->m_pCurSteps;
+
+	if (steps == nullptr || hs == nullptr ||
+		hs->GetChartKey() != steps->GetChartKey()) {
+		SCREENMAN->SystemMessage(
+		  "No chart or no HighScore is selected.");
+		return false;
+	}
+
+	SCOREMAN->PutScoreAtTheTop(hs->GetScoreKey());
+
+	// set to replay mode to disable score saving
+	GamePreferences::m_AutoPlay.Set(PC_REPLAY);
+
+	// construct the current stage stats and stuff to the best of our
+	// ability
+	StageStats ss;
+	RadarValues rv;
+	NoteData nd;
+	steps->GetNoteData(nd);
+	ss.Init();
+	SCOREMAN->camefromreplay =
+	  false; // disallow viewing online score eval screens -mina
+	auto* score = SCOREMAN->GetMostRecentScore();
+	if (score == nullptr || !score->LoadReplayData()) {
+		SCREENMAN->SystemMessage(
+		  "Failed to load Replay Data for some reason.");
+		return false;
+	}
+
+	auto* td = steps->GetTimingData();
+	REPLAYS->InitReplayPlaybackForScore(score);
+	auto* replay = REPLAYS->GetActiveReplay();
+
+	auto& pss = ss.m_player;
+	pss.m_HighScore = *score;
+	pss.CurWifeScore = score->GetWifeScore();
+	pss.m_fWifeScore = score->GetWifeScore();
+	pss.m_vNoteRowVector = score->GetNoteRowVector();
+	pss.m_vOffsetVector = score->GetOffsetVector();
+	pss.m_vTapNoteTypeVector = score->GetTapNoteTypeVector();
+	pss.m_vTrackVector = score->GetTrackVector();
+	// score->UnloadReplayData();
+	pss.m_iSongsPassed = 1;
+	pss.m_iSongsPlayed = 1;
+	// 7k: empty POORs are not in the replay, the score keeps them
+	pss.m_iEmptyPoors = score->GetEmptyPoors();
+	GAMESTATE->SetProcessedTimingData(
+	  GAMESTATE->m_pCurSteps->GetTimingData());
+	NoteDataUtil::CalculateRadarValues(nd, rv);
+	pss.m_radarPossible += rv;
+	RadarValues realRV;
+	REPLAYS->CalculateRadarValuesForReplay(*replay, realRV, rv);
+	score->SetRadarValues(realRV);
+	pss.m_radarActual += realRV;
+	GAMESTATE->SetProcessedTimingData(nullptr);
+	pss.everusedautoplay = true;
+	for (int i = TNS_Miss; i < NUM_TapNoteScore; i++) {
+		pss.m_iTapNoteScores[i] =
+		  score->GetTapNoteScore(static_cast<TapNoteScore>(i));
+	}
+	for (auto i = 0; i < NUM_HoldNoteScore; i++) {
+		pss.m_iHoldNoteScores[i] =
+		  score->GetHoldNoteScore(static_cast<HoldNoteScore>(i));
+	}
+	PlayerOptions potmp;
+	potmp.FromString(hs->GetModifiers());
+	if (!hs->GetChordCohesion() && !potmp.ContainsTransformOrTurn()) {
+		pss.m_fLifeRecord = REPLAYS->GenerateLifeRecordForReplay(*replay);
+		pss.m_ComboList = REPLAYS->GenerateComboListForReplay(*replay);
+	}
+	ss.m_vpPlayedSongs.emplace_back(GAMESTATE->m_pCurSong);
+	ss.m_vpPossibleSongs.emplace_back(GAMESTATE->m_pCurSong);
+	ss.m_fMusicRate = score->GetMusicRate();
+	STATSMAN->m_CurStageStats = ss;
+	STATSMAN->m_vPlayedStageStats.emplace_back(ss);
+
+	// set the rate so the MSD and rate display doesn't look weird
+	auto scoreRate = hs->GetMusicRate();
+	auto oldRate = GAMESTATE->m_SongOptions.GetPreferred().m_fMusicRate;
+	GAMESTATE->m_SongOptions.GetSong().m_fMusicRate = scoreRate;
+	GAMESTATE->m_SongOptions.GetCurrent().m_fMusicRate = scoreRate;
+	GAMESTATE->m_SongOptions.GetPreferred().m_fMusicRate = scoreRate;
+	MESSAGEMAN->Broadcast("RateChanged");
+
+	// set rate back to what it was before (the first score viewed knows it:
+	// one result opened from another keeps the rate from before both)
+	if (!GAMEMAN->m_bResetModifiers) {
+		GAMEMAN->m_bResetModifiers = true;
+		GAMEMAN->m_fPreviousRate = oldRate;
+	}
+	return true;
+}
+
 class LunaScreenSelectMusic : public Luna<ScreenSelectMusic>
 {
   public:
@@ -2083,8 +2194,10 @@ class LunaScreenSelectMusic : public Luna<ScreenSelectMusic>
 
 		// grade_mirror: off or mirror only
 		const auto& po = GAMESTATE->m_pPlayerState->m_PlayerOptions.GetPreferred();
-		if (po.m_BMSArrange != BMSArrange_Off &&
-			po.m_BMSArrange != BMSArrange_Mirror)
+		if ((po.m_BMSArrange != BMSArrange_Off &&
+			 po.m_BMSArrange != BMSArrange_Mirror) ||
+			(po.m_bBMSArrange2P && po.m_BMSArrange2P != BMSArrange_Off &&
+			 po.m_BMSArrange2P != BMSArrange_Mirror))
 			return fail("random lanes are not allowed in a dan course (mirror is)");
 		for (auto t : { PlayerOptions::TURN_SHUFFLE,
 						PlayerOptions::TURN_SOFT_SHUFFLE,
@@ -2254,104 +2367,14 @@ class LunaScreenSelectMusic : public Luna<ScreenSelectMusic>
 	{
 		// get the highscore from lua and fake it to the most recent score
 		auto* hs = Luna<HighScore>::check(L, 1);
-		Steps* steps = GAMESTATE->m_pCurSteps;
-
-		if (steps == nullptr || hs == nullptr ||
-			hs->GetChartKey() != steps->GetChartKey()) {
-			SCREENMAN->SystemMessage(
-			  "No chart or no HighScore is selected.");
+		if (!PrepareEvalScreenForScore(hs)) {
 			lua_pushboolean(L, false);
 			return 1;
 		}
-
-		SCOREMAN->PutScoreAtTheTop(hs->GetScoreKey());
-
-		// set to replay mode to disable score saving
-		GamePreferences::m_AutoPlay.Set(PC_REPLAY);
-
-		// construct the current stage stats and stuff to the best of our
-		// ability
-		StageStats ss;
-		RadarValues rv;
-		NoteData nd;
-		steps->GetNoteData(nd);
-		ss.Init();
-		SCOREMAN->camefromreplay =
-		  false; // disallow viewing online score eval screens -mina
-		auto* score = SCOREMAN->GetMostRecentScore();
-		if (score == nullptr || !score->LoadReplayData()) {
-			SCREENMAN->SystemMessage(
-			  "Failed to load Replay Data for some reason.");
-			lua_pushboolean(L, false);
-			return 1;
-		}
-
-		auto* td = steps->GetTimingData();
-		REPLAYS->InitReplayPlaybackForScore(score);
-		auto* replay = REPLAYS->GetActiveReplay();
-
-		auto& pss = ss.m_player;
-		pss.m_HighScore = *score;
-		pss.CurWifeScore = score->GetWifeScore();
-		pss.m_fWifeScore = score->GetWifeScore();
-		pss.m_vNoteRowVector = score->GetNoteRowVector();
-		pss.m_vOffsetVector = score->GetOffsetVector();
-		pss.m_vTapNoteTypeVector = score->GetTapNoteTypeVector();
-		pss.m_vTrackVector = score->GetTrackVector();
-		// score->UnloadReplayData();
-		pss.m_iSongsPassed = 1;
-		pss.m_iSongsPlayed = 1;
-		// 7k: empty POORs are not in the replay, the score keeps them
-		pss.m_iEmptyPoors = score->GetEmptyPoors();
-		GAMESTATE->SetProcessedTimingData(
-		  GAMESTATE->m_pCurSteps->GetTimingData());
-		NoteDataUtil::CalculateRadarValues(nd, rv);
-		pss.m_radarPossible += rv;
-		RadarValues realRV;
-		REPLAYS->CalculateRadarValuesForReplay(*replay, realRV, rv);
-		score->SetRadarValues(realRV);
-		pss.m_radarActual += realRV;
-		GAMESTATE->SetProcessedTimingData(nullptr);
-		pss.everusedautoplay = true;
-		for (int i = TNS_Miss; i < NUM_TapNoteScore; i++) {
-			pss.m_iTapNoteScores[i] =
-			  score->GetTapNoteScore(static_cast<TapNoteScore>(i));
-		}
-		for (auto i = 0; i < NUM_HoldNoteScore; i++) {
-			pss.m_iHoldNoteScores[i] =
-			  score->GetHoldNoteScore(static_cast<HoldNoteScore>(i));
-		}
-		PlayerOptions potmp;
-		potmp.FromString(hs->GetModifiers());
-		if (!hs->GetChordCohesion() && !potmp.ContainsTransformOrTurn()) {
-			pss.m_fLifeRecord = REPLAYS->GenerateLifeRecordForReplay(*replay);
-			pss.m_ComboList = REPLAYS->GenerateComboListForReplay(*replay);
-		}
-		ss.m_vpPlayedSongs.emplace_back(GAMESTATE->m_pCurSong);
-		ss.m_vpPossibleSongs.emplace_back(GAMESTATE->m_pCurSong);
-		ss.m_fMusicRate = score->GetMusicRate();
-		STATSMAN->m_CurStageStats = ss;
-		STATSMAN->m_vPlayedStageStats.emplace_back(ss);
-
-		// set the rate so the MSD and rate display doesn't look weird
-		auto scoreRate = hs->GetMusicRate();
-		auto oldRate = GAMESTATE->m_SongOptions.GetPreferred().m_fMusicRate;
-		GAMESTATE->m_SongOptions.GetSong().m_fMusicRate = scoreRate;
-		GAMESTATE->m_SongOptions.GetCurrent().m_fMusicRate = scoreRate;
-		GAMESTATE->m_SongOptions.GetPreferred().m_fMusicRate = scoreRate;
-		MESSAGEMAN->Broadcast("RateChanged");
-
-		// go
 		Locator::getLogger()->info("Viewing evaluation screen for score key {}",
-				   score->GetScoreKey().c_str());
+								   hs->GetScoreKey().c_str());
 		p->SetNextScreenName("ScreenEvaluationNormal");
 		p->StartTransitioningScreen(SM_BeginFadingOut);
-
-		// set rate back to what it was before
-		GAMEMAN->m_bResetModifiers = true;
-		GAMEMAN->m_fPreviousRate = oldRate;
-
-		// success
 		lua_pushboolean(L, true);
 		return 1;
 	}

@@ -5,7 +5,7 @@ local t
 if hideMSD() then
 	local views = BMSResultViews("mono.lua") -- every judge rank, see BMSRules.lua
 	-- result of a dan course on top
-	t = Def.ActorFrame {views, LoadActor("dancourse.lua")}
+	t = Def.ActorFrame {views, LoadActor("dancourse.lua"), LoadActor("tabboard.lua")}
 else
 	t = LoadActor("td.lua")
 end

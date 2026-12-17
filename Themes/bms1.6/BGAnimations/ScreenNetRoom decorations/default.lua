@@ -5,7 +5,7 @@ end
 
 if hideMSD() then
 	-- 7k: the ECFN lobby panel instead of the Til Death tabs and room search
-	t[#t + 1] = LoadActor("ecfn")
+	t[#t + 1] = LoadActor("rooms.lua")
 else
 	t[#t + 1] = LoadActor("../ScreenSelectMusic decorations/profile")
 	t[#t + 1] = LoadActor("roomsearch")
@@ -19,10 +19,14 @@ local g =
 		if getTabIndex() == 0 and not NSMAN:IsETTP() then
 			top:ChatboxVisible(true)
 			top:ChatboxInput(true)
-			top:InfoSetVisible(true)
+			top:InfoSetVisible(not hideMSD())
 		else
 			top:ChatboxVisible(false)
 			top:ChatboxInput(false)
+			top:InfoSetVisible(false)
+		end
+		if hideMSD() then
+			-- bms1.6: the room browser shows the room, not the engine's info box
 			top:InfoSetVisible(false)
 		end
 	end,

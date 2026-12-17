@@ -97,13 +97,13 @@ t[#t + 1] = Def.Quad {
 }
 
 -- header and footer (poster look, like the title menu)
-t[#t + 1] = rxLabel(rxFont.black, ecfnX(40), px(50), px(34), 0, "res extensa", rxColor("white"))
-t[#t + 1] = rxLabel(rxFont.heavy, ecfnX(1880), px(50), px(18), 1, "SELECT PROFILE", rxColor("lime"))
-t[#t + 1] = rxBox(ecfnX(40), px(90), ecfnX(1880) - ecfnX(40), px(2), rxColor("white"))
-t[#t + 1] = rxBox(ecfnX(40), px(1030), ecfnX(1880) - ecfnX(40), px(2), rxColor("white"))
-t[#t + 1] = rxLabel(rxFont.heavy, ecfnX(40), px(1054), px(15), 0,
+t[#t + 1] = rxLabel(rxFont.black, ecfnX(40), ecfnY(50), px(34), 0, "res extensa", rxColor("white"))
+t[#t + 1] = rxLabel(rxFont.heavy, ecfnX(1880), ecfnY(50), px(18), 1, "SELECT PROFILE", rxColor("lime"))
+t[#t + 1] = rxBox(ecfnX(40), ecfnY(90), ecfnX(1880) - ecfnX(40), px(2), rxColor("white"))
+t[#t + 1] = rxBox(ecfnX(40), ecfnY(1030), ecfnX(1880) - ecfnX(40), px(2), rxColor("white"))
+t[#t + 1] = rxLabel(rxFont.heavy, ecfnX(40), ecfnY(1054), px(15), 0,
 	"GAME MODE  " .. string.upper(GAMESTATE:GetCurrentGame():GetName()), rxColor("muted"))
-t[#t + 1] = rxLabel(rxFont.heavy, ecfnX(1880), px(1054), px(15), 1,
+t[#t + 1] = rxLabel(rxFont.heavy, ecfnX(1880), ecfnY(1054), px(15), 1,
 	"UP / DOWN  SELECT     START  DECIDE     BACK  EXIT", rxColor("muted"))
 
 ---------------------------------------------------------------------------
@@ -120,14 +120,14 @@ local detail = Def.ActorFrame {
 		self:accelerate(0.15):diffusealpha(0)
 	end,
 }
-detail[#detail + 1] = rxLabel(rxFont.heavy, ecfnX(DX), px(150), px(18), 0, "PLAYER", rxColor("muted"))
+detail[#detail + 1] = rxLabel(rxFont.heavy, ecfnX(DX), ecfnY(150), px(18), 0, "PLAYER", rxColor("muted"))
 -- avatar, or the lime letter square
-detail[#detail + 1] = rxBox(ecfnX(DX), px(180), px(AV), px(AV), rxColor("lime"))
+detail[#detail + 1] = rxBox(ecfnX(DX), ecfnY(180), px(AV), px(AV), rxColor("lime"))
 detail[#detail + 1] = Def.ActorFrame {
 	LoadFont(rxFont.black) .. {
 		Name = "Letter",
 		InitCommand = function(self)
-			self:xy(ecfnX(DX) + px(AV / 2), px(180 + AV / 2)):zoom(rxZoom(rxFont.black, px(150))):diffuse(ink)
+			self:xy(ecfnX(DX) + px(AV / 2), ecfnY(180 + AV / 2)):zoom(rxZoom(rxFont.black, px(150))):diffuse(ink)
 		end,
 		ShowCommand = function(self)
 			local e = picked()
@@ -138,7 +138,7 @@ detail[#detail + 1] = Def.ActorFrame {
 	LoadFont(rxFont.heavy) .. {
 		Name = "LetterJ",
 		InitCommand = function(self)
-			self:xy(ecfnX(DX) + px(AV / 2), px(180 + AV / 2)):zoom(rxZoom(rxFont.heavy, px(110))):diffuse(ink)
+			self:xy(ecfnX(DX) + px(AV / 2), ecfnY(180 + AV / 2)):zoom(rxZoom(rxFont.heavy, px(110))):diffuse(ink)
 		end,
 		ShowCommand = function(self)
 			local e = picked()
@@ -149,7 +149,7 @@ detail[#detail + 1] = Def.ActorFrame {
 	Def.Sprite {
 		Name = "Avatar",
 		InitCommand = function(self)
-			self:halign(0):valign(0):xy(ecfnX(DX) + px(6), px(186))
+			self:halign(0):valign(0):xy(ecfnX(DX) + px(6), ecfnY(186))
 		end,
 		ShowCommand = function(self)
 			local e = picked()
@@ -162,8 +162,8 @@ detail[#detail + 1] = Def.ActorFrame {
 	},
 }
 -- rating next to the square
-detail[#detail + 1] = rxLabel(rxFont.heavy, ecfnX(DX + AV + 40), px(200), px(18), 0, "7K RATING", rxColor("muted"))
-detail[#detail + 1] = rxText(rxFont.black, ecfnX(DX + AV + 32), px(292), px(140), 0, px(620), function()
+detail[#detail + 1] = rxLabel(rxFont.heavy, ecfnX(DX + AV + 40), ecfnY(200), px(18), 0, "7K RATING", rxColor("muted"))
+detail[#detail + 1] = rxText(rxFont.black, ecfnX(DX + AV + 32), ecfnY(292), px(140), 0, px(620), function()
 	return ratingText(picked())
 end, function()
 	local e = picked()
@@ -171,17 +171,17 @@ end, function()
 end)
 
 -- the name, huge
-detail[#detail + 1] = rxText(rxFont.black, ecfnX(DX - 6), px(486), px(150), 0, px(860), function()
+detail[#detail + 1] = rxText(rxFont.black, ecfnX(DX - 6), ecfnY(486), px(150), 0, px(860), function()
 	local e = picked()
 	return e and e.name or translated_info.NoProfile
 end, rxColor("white"))
-detail[#detail + 1] = rxBox(ecfnX(DX), px(574), px(120), px(8), rxColor("lime"))
+detail[#detail + 1] = rxBox(ecfnX(DX), ecfnY(574), px(120), px(8), rxColor("lime"))
 
 -- stats in a row
 local function stat(x, label, get)
 	return Def.ActorFrame {
-		rxLabel(rxFont.heavy, ecfnX(DX + x), px(640), px(16), 0, label, rxColor("muted")),
-		rxText(rxFont.heavy, ecfnX(DX + x), px(690), px(48), 0, px(270), get, rxColor("white")),
+		rxLabel(rxFont.heavy, ecfnX(DX + x), ecfnY(640), px(16), 0, label, rxColor("muted")),
+		rxText(rxFont.heavy, ecfnX(DX + x), ecfnY(690), px(48), 0, px(270), get, rxColor("white")),
 	}
 end
 detail[#detail + 1] = stat(0, "RATED CLEARS", function()
@@ -196,8 +196,8 @@ detail[#detail + 1] = stat(580, "PLAY TIME", function()
 	local e = picked()
 	return e and playTime(e.secs) or "-"
 end)
-detail[#detail + 1] = rxBox(ecfnX(DX), px(746), px(840), px(2), rxColor("line2"))
-detail[#detail + 1] = rxText(rxFont.normal, ecfnX(DX), px(780), px(17), 0, px(840), function()
+detail[#detail + 1] = rxBox(ecfnX(DX), ecfnY(746), px(840), px(2), rxColor("line2"))
+detail[#detail + 1] = rxText(rxFont.normal, ecfnX(DX), ecfnY(780), px(17), 0, px(840), function()
 	local e = picked()
 	if e and not e.rating then
 		return "No rating yet: it is worked out when this profile opens the song select."
@@ -218,10 +218,10 @@ local list = Def.ActorFrame {
 		self:accelerate(0.15):diffusealpha(0)
 	end,
 }
-list[#list + 1] = rxLabel(rxFont.heavy, ecfnX(LIST_X), px(LIST_Y - 26), px(18), 0, "PROFILES", rxColor("muted"))
-list[#list + 1] = rxLabel(rxFont.heavy, ecfnX(LIST_X + LIST_W), px(LIST_Y - 26), px(18), 1,
+list[#list + 1] = rxLabel(rxFont.heavy, ecfnX(LIST_X), ecfnY(LIST_Y - 26), px(18), 0, "PROFILES", rxColor("muted"))
+list[#list + 1] = rxLabel(rxFont.heavy, ecfnX(LIST_X + LIST_W), ecfnY(LIST_Y - 26), px(18), 1,
 	tostring(#profiles), rxColor("lime"))
-list[#list + 1] = rxBox(ecfnX(LIST_X), px(LIST_Y), px(LIST_W), px(2), rxColor("white"))
+list[#list + 1] = rxBox(ecfnX(LIST_X), ecfnY(LIST_Y), px(LIST_W), px(2), rxColor("white"))
 
 local function pick(i, finish)
 	if not profiles[i] then
@@ -250,7 +250,7 @@ for slot = 1, math.min(VISIBLE, #profiles) do
 	list[#list + 1] = Def.ActorFrame {
 		Name = "Row" .. slot,
 		InitCommand = function(self)
-			self:xy(ecfnX(LIST_X), px(y))
+			self:xy(ecfnX(LIST_X), ecfnY(y))
 		end,
 		-- picked: a white bar with a lime edge, text turns ink
 		Def.Quad {
@@ -359,7 +359,7 @@ if #profiles > VISIBLE then
 		end,
 		ShowCommand = function(self)
 			local frac = (top - 1) / (#profiles - VISIBLE)
-			self:y(px(LIST_Y + frac * VISIBLE * ROW_H * (1 - VISIBLE / #profiles)))
+			self:y(ecfnY(LIST_Y + frac * VISIBLE * ROW_H * (1 - VISIBLE / #profiles)))
 		end,
 	}
 end

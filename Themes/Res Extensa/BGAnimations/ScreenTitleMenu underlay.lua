@@ -45,7 +45,7 @@ t[#t + 1] = LoadFont(rxFont.black) .. {
 	Name = "Logo",
 	Text = "res",
 	InitCommand = function(self)
-		self:halign(0):valign(0.5):xy(logoX, px(150)):zoom(rxZoom(rxFont.black, px(300))):diffuse(rxColor("white"))
+		self:halign(0):valign(0.5):xy(logoX, ecfnY(150)):zoom(rxZoom(rxFont.black, px(300))):diffuse(rxColor("white"))
 	end,
 	OnCommand = function(self)
 		self:diffusealpha(0):addx(px(-60)):decelerate(0.35):addx(px(60)):diffusealpha(1)
@@ -62,7 +62,7 @@ t[#t + 1] = LoadFont(rxFont.black) .. {
 t[#t + 1] = LoadFont(rxFont.outline) .. {
 	Text = "extensa",
 	InitCommand = function(self)
-		self:halign(0):valign(0.5):xy(logoX, px(372)):zoom(rxZoom(rxFont.outline, px(300))):diffuse(rxColor("white"))
+		self:halign(0):valign(0.5):xy(logoX, ecfnY(372)):zoom(rxZoom(rxFont.outline, px(300))):diffuse(rxColor("white"))
 	end,
 	OnCommand = function(self)
 		self:diffusealpha(0):addx(px(-60)):sleep(0.08):decelerate(0.35):addx(px(60)):diffusealpha(1)
@@ -72,7 +72,7 @@ t[#t + 1] = LoadFont(rxFont.outline) .. {
 -- the version, stamped at an angle
 t[#t + 1] = Def.ActorFrame {
 	InitCommand = function(self)
-		self:xy(ecfnX(730), px(118)):rotationz(-6)
+		self:xy(ecfnX(730), ecfnY(118)):rotationz(-6)
 	end,
 	OnCommand = function(self)
 		self:diffusealpha(0):zoom(1.4):sleep(0.35):decelerate(0.15):zoom(1):diffusealpha(1)
@@ -101,9 +101,9 @@ t[#t + 1] = Def.ActorFrame {
 do
 	local x = ecfnX(1240)
 	local profile = PROFILEMAN:GetProfile(PLAYER_1)
-	t[#t + 1] = rxBox(x, px(600), px(620), px(2), rxColor("white"))
-	t[#t + 1] = rxLabel(rxFont.heavy, x, px(628), px(16), 0, "PLAYER", rxColor("muted"))
-	t[#t + 1] = rxLabel(rxFont.black, x - px(4), px(696), px(76), 0, profile and profile:GetDisplayName() or "", rxColor("white"), px(620))
+	t[#t + 1] = rxBox(x, ecfnY(600), px(620), px(2), rxColor("white"))
+	t[#t + 1] = rxLabel(rxFont.heavy, x, ecfnY(628), px(16), 0, "PLAYER", rxColor("muted"))
+	t[#t + 1] = rxLabel(rxFont.black, x - px(4), ecfnY(696), px(76), 0, profile and profile:GetDisplayName() or "", rxColor("white"), px(620))
 	local function rating()
 		if BMSSiteRating and BMSSiteRating.text then
 			local ok, v = pcall(BMSSiteRating.text)
@@ -120,18 +120,18 @@ do
 	}
 	for i, st in ipairs(stats) do
 		local sx = x + px(220) * (i - 1)
-		t[#t + 1] = rxLabel(rxFont.black, sx, px(800), px(58), 0, st[1], st[3], px(210))
-		t[#t + 1] = rxLabel(rxFont.heavy, sx + px(2), px(852), px(15), 0, st[2], rxColor("muted"))
+		t[#t + 1] = rxLabel(rxFont.black, sx, ecfnY(800), px(58), 0, st[1], st[3], px(210))
+		t[#t + 1] = rxLabel(rxFont.heavy, sx + px(2), ecfnY(852), px(15), 0, st[2], rxColor("muted"))
 	end
 end
 
 -- footer: what plays, or how to play something
-t[#t + 1] = rxBox(0, px(1000), SCREEN_WIDTH, px(2), rxColor("white"))
-t[#t + 1] = rxLabel(rxFont.heavy, ecfnX(56), px(1040), px(20), 0, "NOW PLAYING", lime)
+t[#t + 1] = rxBox(0, ecfnY(1000), SCREEN_WIDTH, px(2), rxColor("white"))
+t[#t + 1] = rxLabel(rxFont.heavy, ecfnX(56), ecfnY(1040), px(20), 0, "NOW PLAYING", lime)
 t[#t + 1] = LoadFont(rxFont.semibold) .. {
 	Name = "NowPlaying",
 	InitCommand = function(self)
-		self:halign(0):valign(0.5):xy(ecfnX(240), px(1040)):zoom(rxZoom(rxFont.semibold, px(20)))
+		self:halign(0):valign(0.5):xy(ecfnX(240), ecfnY(1040)):zoom(rxZoom(rxFont.semibold, px(20)))
 		self:maxwidth(px(900) / rxZoom(rxFont.semibold, px(20))):diffuse(rxColor("muted"))
 		self:settext("nothing  ·  click the logo for random music, right click stops it")
 	end,
@@ -139,14 +139,14 @@ t[#t + 1] = LoadFont(rxFont.semibold) .. {
 		self:settext(params.text or ""):diffuse(params.text and rxColor("text") or rxColor("muted"))
 	end,
 }
-t[#t + 1] = rxLabel(rxFont.semibold, ecfnX(1864), px(1040), px(18), 1,
+t[#t + 1] = rxLabel(rxFont.semibold, ecfnX(1864), ecfnY(1040), px(18), 1,
 	"Up / Down  select    Start  decide    Back  exit", rxColor("muted"))
 
 local playingMusic = {}
 local playingMusicCounter = 1
 t[#t + 1] = UIElements.QuadButton(1, 1) .. {
 	InitCommand = function(self)
-		self:z(2):halign(0):valign(0):xy(logoX, px(30)):zoomto(px(1150), px(470)):diffusealpha(0)
+		self:z(2):halign(0):valign(0):xy(logoX, ecfnY(30)):zoomto(px(1150), px(470)):diffusealpha(0)
 	end,
 	MouseOverCommand = function(self)
 		local logo = self:GetParent():GetChild("Logo")
@@ -235,15 +235,21 @@ for i = 1, choiceCount do
 	}
 end
 
--- r10: the song select starts on 7K (the key mode button there picks 9K,
--- 10K, DP or every mode), once per game start
+-- r10: the song select starts on the key mode picked last time (7K the
+-- first time; the key mode button there picks 9K, 10K, DP or every mode),
+-- once per game start
 t[#t + 1] = Def.Actor {
 	InitCommand = function(self)
 		if RXKeyModeDefaulted or not (FILTERMAN and FILTERMAN.SetKeyModeFilter) then
 			return
 		end
 		RXKeyModeDefaulted = true
-		pcall(FILTERMAN.SetKeyModeFilter, FILTERMAN, "StepsType_Kb7_Single")
+		-- the key mode picked last time (ecfnsearch.lua saves it), 7K at first
+		local last = themeConfig:get_data().global.LastKeyMode or "StepsType_Kb7_Single"
+		if last == "ALL" then
+			last = nil
+		end
+		pcall(FILTERMAN.SetKeyModeFilter, FILTERMAN, last)
 	end,
 }
 

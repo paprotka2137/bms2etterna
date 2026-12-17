@@ -1,6 +1,7 @@
 #include "Etterna/Globals/global.h"
 #include "Etterna/Models/Misc/Command.h"
 #include "LuaManager.h"
+#include "Etterna/Globals/HitchProfiler.h"
 #include "Etterna/Models/Lua/LuaReference.h"
 #include "Etterna/Singletons/MessageManager.h"
 #include "RageUtil/File/RageFile.h"
@@ -1302,7 +1303,11 @@ LuaHelpers::RunScriptOnStack(Lua* L,
 	lua_sethook(L, infinite_loop_preventer, LUA_MASKCOUNT, 1000000000);
 
 	// evaluate
-	int ret = lua_pcall(L, Args, ReturnValues, ErrFunc);
+	int ret;
+	{
+		HitchProf::LuaScope prof(L, ErrFunc + 1);
+		ret = lua_pcall(L, Args, ReturnValues, ErrFunc);
+	}
 	if (ret) {
 		if (ReportError) {
 			std::string lerror;

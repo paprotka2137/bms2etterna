@@ -217,4 +217,22 @@ for i = 1, choiceCount do
 	}
 end
 
+-- Res Extensa r4: the difficulty "sort" tables (Scripts/RXDiffTables.lua),
+-- once per game start, before the song select reads the tables
+t[#t + 1] = Def.Actor {
+	OnCommand = function(self)
+		self:sleep(0.2):queuecommand("Write")
+	end,
+	-- a few songs a frame, the menu keeps running
+	WriteCommand = function(self)
+		if not RXDiffTablesStep then
+			return
+		end
+		local ok, done = pcall(RXDiffTablesStep)
+		if ok and not done then
+			self:sleep(0.001):queuecommand("Write")
+		end
+	end,
+}
+
 return t

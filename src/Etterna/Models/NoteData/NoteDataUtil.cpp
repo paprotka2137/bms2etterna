@@ -3209,6 +3209,18 @@ NoteDataUtil::BMSLaneOrderOfKeymode(int arrange,
 									int seed,
 									int numTracks) -> std::string
 {
+	return BMSLaneOrderOfKeymode(
+	  arrange, customLanes, arrange, customLanes, seed, numTracks);
+}
+
+auto
+NoteDataUtil::BMSLaneOrderOfKeymode(int arrange,
+									const std::string& customLanes,
+									int arrange2P,
+									const std::string& customLanes2P,
+									int seed,
+									int numTracks) -> std::string
+{
 	// 7K and 9K: one side, the whole chart
 	if (numTracks == 7 || numTracks == 9)
 		return BMSLaneOrder(arrange, customLanes, seed, numTracks);
@@ -3218,10 +3230,15 @@ NoteDataUtil::BMSLaneOrderOfKeymode(int arrange,
 		return "";
 	const auto k = numTracks == 16 ? 7 : 5;
 	const auto p1 = BMSLaneOrder(arrange, customLanes, seed, k);
-	const auto p2 = BMSLaneOrder(arrange, customLanes, seed + 7919, k);
-	if (p1.empty() || p2.empty())
+	const auto p2 = BMSLaneOrder(arrange2P, customLanes2P, seed + 7919, k);
+	// a side played as is shows its own order while the other one moves;
+	// a side whose notes move one by one (S/H-RANDOM) has no lane order
+	const std::string same = numTracks == 16 ? "1234567" : "12345";
+	if ((p1.empty() && arrange != BMSArrange_Off) ||
+		(p2.empty() && arrange2P != BMSArrange_Off) ||
+		(p1.empty() && p2.empty()))
 		return "";
-	return p1 + " " + p2;
+	return (p1.empty() ? same : p1) + " " + (p2.empty() ? same : p2);
 }
 
 // LR2 style lane arrangement of one side (7 lanes, or 5 on 10K). The seeded
@@ -3229,14 +3246,15 @@ NoteDataUtil::BMSLaneOrderOfKeymode(int arrange,
 static void
 ApplyBMSArrangeSide(NoteData& nd,
 					StepsType st,
-					const PlayerOptions& po,
+					BMSArrange arrange,
+					const std::string& lanes,
 					int iStartIndex,
 					int iEndIndex,
 					int seed)
 {
 	const auto n = nd.GetNumTracks();
 
-	switch (po.m_BMSArrange) {
+	switch (arrange) {
 		case BMSArrange_Mirror:
 			NoteDataUtil::Turn(
 			  nd, st, NoteDataUtil::mirror, iStartIndex, iEndIndex);
@@ -3255,8 +3273,7 @@ ApplyBMSArrangeSide(NoteData& nd,
 
 	// new lane t takes the notes of chart lane iTakeFromTrack[t]
 	int iTakeFromTrack[MAX_NOTE_TRACKS];
-	if (!BMSArrangeMapping(
-		  po.m_BMSArrange, po.m_sBMSLanes, seed, n, iTakeFromTrack))
+	if (!BMSArrangeMapping(arrange, lanes, seed, n, iTakeFromTrack))
 		return;
 
 	NoteData tempNoteData;
@@ -3276,11 +3293,15 @@ ApplyBMSArrange(NoteData& nd,
 				int iEndIndex)
 {
 	const auto n = nd.GetNumTracks();
-	if (po.m_BMSArrange == BMSArrange_Off)
-		return;
 	if (n == 7 || n == 9) {
-		ApplyBMSArrangeSide(
-		  nd, st, po, iStartIndex, iEndIndex, GAMESTATE->m_iStageSeed);
+		if (po.m_BMSArrange != BMSArrange_Off)
+			ApplyBMSArrangeSide(nd,
+								st,
+								po.m_BMSArrange,
+								po.m_sBMSLanes,
+								iStartIndex,
+								iEndIndex,
+								GAMESTATE->m_iStageSeed);
 		return;
 	}
 	if (n != 16 && n != 10)
@@ -3288,6 +3309,41 @@ ApplyBMSArrange(NoteData& nd,
 
 	const auto scratch = n == 16;
 	const auto k = scratch ? 7 : 5;
+	// the 2P side's own option, or the 1P one for both sides
+	const auto arrange2P =
+	  po.m_bBMSArrange2P ? po.m_BMSArrange2P : po.m_BMSArrange;
+	const auto& lanes2P =
+	  po.m_bBMSArrange2P ? po.m_sBMSLanes2P : po.m_sBMSLanes;
+	if (!po.m_bBMSFlip && po.m_BMSArrange == BMSArrange_Off &&
+		arrange2P == BMSArrange_Off)
+		return;
+
+	// FLIP first: the 1P side (scratch + keys) and the 2P side (keys +
+	// scratch) swap, each keeps its own left to right order, so the options
+	// below act on the sides as they are played
+	if (po.m_bBMSFlip) {
+		int iTakeFromTrack[MAX_NOTE_TRACKS];
+		for (auto t = 0; t < MAX_NOTE_TRACKS; ++t)
+			iTakeFromTrack[t] = t;
+		if (scratch) {
+			iTakeFromTrack[0] = n - 1;
+			iTakeFromTrack[n - 1] = 0;
+		}
+		const auto off = scratch ? 1 : 0;
+		for (auto t = 0; t < k; ++t) {
+			iTakeFromTrack[off + t] = off + k + t;
+			iTakeFromTrack[off + k + t] = off + t;
+		}
+		NoteData flipped;
+		flipped.LoadTransformed(nd, n, iTakeFromTrack);
+		nd.CopyAll(flipped);
+		if (po.m_BMSArrange == BMSArrange_Off &&
+			arrange2P == BMSArrange_Off) {
+			nd.RevalidateATIs(std::vector<int>(), false);
+			return;
+		}
+	}
+
 	NoteData out;
 	out.SetNumTracks(n);
 	if (scratch)
@@ -3303,7 +3359,8 @@ ApplyBMSArrange(NoteData& nd,
 		half.LoadTransformed(nd, k, iTakeFromTrack);
 		ApplyBMSArrangeSide(half,
 							StepsType_kb7_single,
-							po,
+							side == 0 ? po.m_BMSArrange : arrange2P,
+							side == 0 ? po.m_sBMSLanes : lanes2P,
 							iStartIndex,
 							iEndIndex,
 							GAMESTATE->m_iStageSeed + side * 7919);

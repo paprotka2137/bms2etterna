@@ -35,28 +35,32 @@
      "table_title": "翼の折れた天使たちのレクイエム [Another]",
      "artist": "Sakamiya feat.前野",
      "level": "sl0",
-     "local_title": "翼の折れた天使たちのレクイエム[Another]"
+     "local_title": "翼の折れた天使たちのレクイエム[Another]",
+     "chartkey": "X65f63eb55cf9bb9452aa1217bfde6c9dc60ad986"
     },
     {
      "title": "アトロポスと最果の探求者",
      "table_title": "アトロポスと最果の探求者",
      "artist": "しーけー",
      "level": "sl0",
-     "local_title": "アトロポスと最果の探求者"
+     "local_title": "アトロポスと最果の探求者",
+     "chartkey": "X0ebbe917be24025b694fbb0a74473737b07082b0"
     },
     {
      "title": "Life is PIANO [Another]",
      "table_title": "Life is PIANO [Another]",
      "artist": "Junk",
      "level": "sl0",
-     "local_title": "Life is PIANO [Another]"
+     "local_title": "Life is PIANO [Another]",
+     "chartkey": "Xd5c221e4ec0f4228327726a5797a4307b29ce605"
     },
     {
      "title": "BLAZE YOUR SOUL [SP ANOTHER]",
      "table_title": "BLAZE YOUR SOUL [SP ANOTHER]",
      "artist": "sound piercer x ginkiha (mov : 1B)",
      "level": "sl0",
-     "local_title": "BLAZE YOUR SOUL [SP ANOTHER]"
+     "local_title": "BLAZE YOUR SOUL [SP ANOTHER]",
+     "chartkey": "X4581968af9655187378d764a72326330d464a363"
     }
    ]
   },
@@ -88,28 +92,32 @@
      "table_title": "IKAROS [HARD]",
      "artist": "ETIA. feat. Jenga",
      "level": "sl1",
-     "local_title": "IKAROS [HARD]"
+     "local_title": "IKAROS [HARD]",
+     "chartkey": "Xd9636cacfca59ea869106311708c78435308a024"
     },
     {
      "title": "Berry Go!! [Esteem and Love]",
      "table_title": "Berry Go!! [Esteem and Love]",
      "artist": "Freezer feat. 妃苺",
      "level": "sl1",
-     "local_title": "Berry Go!![Esteem and Love]"
+     "local_title": "Berry Go!![Esteem and Love]",
+     "chartkey": "Xcb6f513b38b7fa5a4b64803a68aeb9a15e7369ee"
     },
     {
      "title": "Latch (Flip-Flop) [Spinner+]",
      "table_title": "Latch (Flip-Flop) [Spinner+]",
      "artist": "litmus*",
      "level": "sl1",
-     "local_title": "Latch (Flip-Flop) [Spinner+]"
+     "local_title": "Latch (Flip-Flop) [Spinner+]",
+     "chartkey": "Xb7facd763a1c60b681996f9ea1495ad2982dd4b8"
     },
     {
      "title": "Brave My Soul -Flareness Heart-",
      "table_title": "Brave My Soul -Flareness Heart-",
      "artist": "uma feat. ましろ",
      "level": "sl1",
-     "local_title": "Brave My Soul-Flareness Heart-"
+     "local_title": "Brave My Soul-Flareness Heart-",
+     "chartkey": "X064ac7ff3bb151e15f855c1d81a4be6d5eb8d893"
     }
    ]
   },
@@ -141,28 +149,32 @@
      "table_title": "Sea Breeze Memory -Summer Vacation-",
      "artist": "Concordia(Aeris+Cervesia) feat.ヒトトリ",
      "level": "sl2",
-     "local_title": "Sea Breeze Memory-Summer Vacation-"
+     "local_title": "Sea Breeze Memory-Summer Vacation-",
+     "chartkey": "X264bdec0a873e6a75153a39e411cffa4ff9f21f6"
     },
     {
      "title": "Apocaliptix [Doomsayer]",
      "table_title": "Apocaliptix [Doomsayer]",
      "artist": "Juggernaut.",
      "level": "sl2",
-     "local_title": "Apocaliptix [Doomsayer]"
+     "local_title": "Apocaliptix [Doomsayer]",
+     "chartkey": "X3f7053f8275d6e498a614bf142ccb67a79738e2b"
     },
     {
      "title": "Love☆Spellcard [ZOI]",
      "table_title": "Love☆Spellcard [ZOI]",
      "artist": "uma feat. ましろ",
      "level": "sl3",
-     "local_title": "Love☆Spellcard[ZOI]"
+     "local_title": "Love☆Spellcard[ZOI]",
+     "chartkey": "X7091bea1f424953c3d3ef22867cbc06e800973f3"
     },
     {
      "title": "Re/Im [ZOI]",
      "table_title": "Re/Im [ZOI]",
      "artist": "q/stol",
      "level": "sl3",
-     "local_title": "Re/Im[ZOI]"
+     "local_title": "Re/Im[ZOI]",
+     "chartkey": "X8c03037b8376df8946b6505bbe4b5b054e0cd164"
     }
    ]
   },
@@ -194,28 +206,32 @@
      "table_title": "MAGENTA POTION [INSANE]",
      "artist": "EmoCo. × NO|SER",
      "level": "sl3",
-     "local_title": "MAGENTA POTION[INSANE]"
+     "local_title": "MAGENTA POTION[INSANE]",
+     "chartkey": "Xd1ab603a10cee3113cf7ecee9d5dd4332e5c034e"
     },
     {
      "title": "Wicked Laboratory",
      "table_title": "Wicked Laboratory",
      "artist": "BBBB / (obj:Mr.Faine)",
      "level": "sl3",
-     "local_title": "Wicked Laboratory"
+     "local_title": "Wicked Laboratory",
+     "chartkey": "X390b9361dd645a107d948226a9ea5aac2f4ef778"
     },
     {
      "title": "GLITCH SWITCH [SP INSANE]",
      "table_title": "GLITCH SWITCH [SP INSANE]",
      "artist": "GRASSEZ",
      "level": "sl3",
-     "local_title": "GLITCH SWITCH[SP INSANE]"
+     "local_title": "GLITCH SWITCH[SP INSANE]",
+     "chartkey": "X4cb2616307d28b6c4264c01da7c81f64d8114ddf"
     },
     {
      "title": "Disorder -ANOTHER-",
      "table_title": "Disorder -ANOTHER-",
      "artist": "HyuN",
      "level": "sl3",
-     "local_title": "Disorder [7K Anotherl]-ANOTHER-"
+     "local_title": "Disorder [7K Anotherl]-ANOTHER-",
+     "chartkey": "Xac6461a22a80a9db3a0f22e6731caa5a2a6ea075"
     }
    ]
   },
@@ -247,28 +263,32 @@
      "table_title": "EVERLASTING HAPPiNESS↑ [ZOI]",
      "artist": "psi",
      "level": "sl5",
-     "local_title": "EVERLASTING HAPPiNESS↑[ZOI]"
+     "local_title": "EVERLASTING HAPPiNESS↑[ZOI]",
+     "chartkey": "X0a010e9eee6a21e13cc9cf97086397a2467ad094"
     },
     {
      "title": "Mr. BLACKRUM [SP RUNOTHER -Cuba Libre-]",
      "table_title": "Mr. BLACKRUM [SP RUNOTHER -Cuba Libre-]",
      "artist": "tcheb / ドーナツシネマ / obj:ks382",
      "level": "sl4",
-     "local_title": "Mr. BLACKRUM [SP RUNOTHER -Cuba Libre-]"
+     "local_title": "Mr. BLACKRUM [SP RUNOTHER -Cuba Libre-]",
+     "chartkey": "X438d8133715a91e6bbcdd4c7aa255511eb694b23"
     },
     {
      "title": "Transfixation [STERRITE]",
      "table_title": "Transfixation [STERRITE]",
      "artist": "Hyparpax / obj.Sterrite",
      "level": "sl4",
-     "local_title": "Transfixation[STERRITE]"
+     "local_title": "Transfixation[STERRITE]",
+     "chartkey": "Xe2846b5995030490d2fa75efb70bba90758eeb82"
     },
     {
      "title": "squartatrice [HARD]",
      "table_title": "squartatrice [HARD]",
      "artist": "美樹さやか vs. 美樹さやか (fw. 美樹さやか)/差分　赤い人",
      "level": "sl5",
-     "local_title": "squartatrice[HARD]"
+     "local_title": "squartatrice[HARD]",
+     "chartkey": "Xc0cbef601205b4c5d0a9e69c94640e5ccb10f800"
     }
    ]
   },
@@ -300,28 +320,32 @@
      "table_title": "Signager -HONGKONG EXPRESS_FIX-",
      "artist": "corok-Bb",
      "level": "sl5",
-     "local_title": "Signager-HONGKONG EXPRESS_FIX-"
+     "local_title": "Signager-HONGKONG EXPRESS_FIX-",
+     "chartkey": "Xdb2d5d98f6416abebf7b69a0a6a72699b92e717d"
     },
     {
      "title": "banana man [HARD]",
      "table_title": "banana man [HARD]",
      "artist": "sa10/差分 赤い人",
      "level": "sl5",
-     "local_title": "banana man[HARD]"
+     "local_title": "banana man[HARD]",
+     "chartkey": "X277e6b299c2c34435c0331fc148b469a47c0c0b0"
     },
     {
      "title": "Wizdomiot [ABNORMAL]",
      "table_title": "Wizdomiot [ABNORMAL]",
      "artist": "ZUN remixed by LeaF",
      "level": "sl5",
-     "local_title": "Wizdomiot[ABNORMAL]"
+     "local_title": "Wizdomiot[ABNORMAL]",
+     "chartkey": "X61e54a98836793dcb70f82dba9e1a39bb3bd62ca"
     },
     {
      "title": "Ground Z.E.R.O. [ZOI]",
      "table_title": "Ground Z.E.R.O. [ZOI]",
      "artist": "kanone",
      "level": "sl7",
-     "local_title": "Ground Z.E.R.O.[ZOI]"
+     "local_title": "Ground Z.E.R.O.[ZOI]",
+     "chartkey": "Xdc294878b6585e17ff4e062d0831f9c935a28365"
     }
    ]
   },
@@ -353,28 +377,32 @@
      "table_title": "Awaking Beat-From the next generation- [W]",
      "artist": "nmk feat.橘花音",
      "level": "sl6",
-     "local_title": "Awaking Beat-From the next generation- [W]"
+     "local_title": "Awaking Beat-From the next generation- [W]",
+     "chartkey": "X6096fd7ecf56351be484ea1efdf96cb6a8ae6893"
     },
     {
      "title": "平衡世界 Parallel World [HARDEST]",
      "table_title": "平衡世界 Parallel World [HARDEST]",
      "artist": "daisan/ 差分 赤い人",
      "level": "sl7",
-     "local_title": "平衡世界 Parallel World[HARDEST]"
+     "local_title": "平衡世界 Parallel World[HARDEST]",
+     "chartkey": "X6ad245b67778240ef4bf86fc987a5a57afc186db"
     },
     {
      "title": "Absolute Future [ANOTHER+]",
      "table_title": "Absolute Future [ANOTHER+]",
      "artist": "otoshi.b",
      "level": "sl6",
-     "local_title": "Absolute Future[ANOTHER+]"
+     "local_title": "Absolute Future[ANOTHER+]",
+     "chartkey": "X7d656a721f36899abde0d31d2b3719b4075a912f"
     },
     {
      "title": "白菊 [Snother]",
      "table_title": "白菊 [Snother]",
      "artist": "立秋",
      "level": "sl6",
-     "local_title": "白菊 [Snother]"
+     "local_title": "白菊 [Snother]",
+     "chartkey": "Xea5a90b8e3275614e6f7054bc48b0cac81f7a13f"
     }
    ]
   },
@@ -406,28 +434,32 @@
      "table_title": "Remembrance [INSANE]",
      "artist": "Lian",
      "level": "sl7",
-     "local_title": "Remembrance [INSANE]"
+     "local_title": "Remembrance [INSANE]",
+     "chartkey": "Xa4557acae6f53b8c07250df626ce0355f498d69a"
     },
     {
      "title": "Astronomical Twilight [Sunrise]",
      "table_title": "Astronomical Twilight [Sunrise]",
      "artist": "anubasu-anubasu/6UT3/SHU10/U-hey/Lafale/CELLON./Kankitsu",
      "level": "sl7",
-     "local_title": "Astronomical Twilight[Sunrise]"
+     "local_title": "Astronomical Twilight[Sunrise]",
+     "chartkey": "X718467c37d4d483e3915f52d7f6f6769e1951859"
     },
     {
      "title": "Doppelganger [Eb]",
      "table_title": "Doppelganger [Eb]",
      "artist": "LeaF / obj:いい靴",
      "level": "sl7",
-     "local_title": "Doppelganger[Eb]"
+     "local_title": "Doppelganger[Eb]",
+     "chartkey": "X3bfcfc9967eb0dce06014c99b4d8905956356a49"
     },
     {
      "title": "energy night [JOY]",
      "table_title": "energy night [JOY]",
      "artist": "KAH (BGA:自動車原付　イラスト:手鞠鈴)",
      "level": "sl7",
-     "local_title": "energy night[JOY]"
+     "local_title": "energy night[JOY]",
+     "chartkey": "Xf835d863a145ab7194bbd7c7d7adf6b2902f0ada"
     }
    ]
   },
@@ -459,28 +491,32 @@
      "table_title": "Happiness Magical Kanon [HAPPY]",
      "artist": "DJ Michelle",
      "level": "sl8",
-     "local_title": "Happiness Magical Kanon [HAPPY]"
+     "local_title": "Happiness Magical Kanon [HAPPY]",
+     "chartkey": "Xc2533c4f076aa98410f4975d5249f2cae4710205"
     },
     {
      "title": "ラケシスと永遠の祈祷者 [Sanctuary]",
      "table_title": "ラケシスと永遠の祈祷者 [Sanctuary]",
      "artist": "しーけー",
      "level": "sl9",
-     "local_title": "ラケシスと永遠の祈祷者[Sanctuary]"
+     "local_title": "ラケシスと永遠の祈祷者[Sanctuary]",
+     "chartkey": "X21ad992a8df8a5288de817c1f4216cbc4b294297"
     },
     {
      "title": "Empress of Raizze [ストレッチ]",
      "table_title": "Empress of Raizze [ストレッチ]",
      "artist": "-45/わなな・BANI / obj:発汗BMS",
      "level": "sl8",
-     "local_title": "Empress of Raizze [ストレッチ]"
+     "local_title": "Empress of Raizze [ストレッチ]",
+     "chartkey": "X0e1beb2b9aadca675c24ea244d5c6ae7aeaa6933"
     },
     {
      "title": "DESPERATE -Last Battle-",
      "table_title": "DESPERATE -Last Battle-",
      "artist": "NIKITA / obj: Lennon",
      "level": "sl9",
-     "local_title": "DESPERATE -Last Battle-"
+     "local_title": "DESPERATE -Last Battle-",
+     "chartkey": "X47a797bb90e8933424fc0a415166372c37170cdf"
     }
    ]
   },
@@ -512,28 +548,32 @@
      "table_title": "Free Hand zero [ANOTHER*]",
      "artist": "菊田研究所/lactate",
      "level": "sl9",
-     "local_title": "Free Hand zero [ANOTHER*]"
+     "local_title": "Free Hand zero [ANOTHER*]",
+     "chartkey": "Xc16e3d8887e47fbd2ed19f7aeb93f0e07695d391"
     },
     {
      "title": "Andro [F]",
      "table_title": "Andro [F]",
      "artist": "紅蓮月影",
      "level": "sl9",
-     "local_title": "Andro [F]"
+     "local_title": "Andro [F]",
+     "chartkey": "X0c6bfa3d65a1b91ab99afe6ff37d3ab5323d56b2"
     },
     {
      "title": "永劫綺譚の純潔葬花 -Red Lily-",
      "table_title": "永劫綺譚の純潔葬花 -Red Lily-",
      "artist": "nmk feat.橘花音",
      "level": "sl9",
-     "local_title": "永劫綺譚の純潔葬花 -Red Lily-"
+     "local_title": "永劫綺譚の純潔葬花 -Red Lily-",
+     "chartkey": "X0f73b0b5fc6ec8560c0c90f43c66b13a91280b81"
     },
     {
      "title": "ニニ - ニサシゴ -",
      "table_title": "ニニ - ニサシゴ -",
      "artist": "テヅカ × Qayo",
      "level": "sl9",
-     "local_title": "ニニ- ニサシゴ -"
+     "local_title": "ニニ- ニサシゴ -",
+     "chartkey": "X7d8e87103e8c8b7b22d5170db944c16d06bad445"
     }
    ]
   },
@@ -565,28 +605,32 @@
      "table_title": "踊る水飛沫 [KF7]",
      "artist": "あきやまうに",
      "level": "sl10",
-     "local_title": "踊る水飛沫 [KF7]"
+     "local_title": "踊る水飛沫 [KF7]",
+     "chartkey": "Xe823d676eb90c760b573f1234398115ae2165636"
     },
     {
      "title": "Central Nucleus [INFERNO]",
      "table_title": "Central Nucleus [INFERNO]",
      "artist": "8284 / 差分 赤い人",
      "level": "sl11",
-     "local_title": "Central Nucleus [INFERNO]"
+     "local_title": "Central Nucleus [INFERNO]",
+     "chartkey": "X8700073e3191f169bcd47b480f80fd05022d630f"
     },
     {
      "title": "温泉大作戦 [温泉名人]",
      "table_title": "温泉大作戦 [温泉名人]",
      "artist": "Freezer feat. 妃苺",
      "level": "sl11",
-     "local_title": "温泉大作戦[温泉名人]"
+     "local_title": "温泉大作戦[温泉名人]",
+     "chartkey": "Xb2c81094880ed042bda05f4301b65d99368d14c8"
     },
     {
      "title": "Andromeda [yumether]",
      "table_title": "Andromeda [yumether]",
      "artist": "hurirai",
      "level": "sl11",
-     "local_title": "Andromeda [yumether]"
+     "local_title": "Andromeda [yumether]",
+     "chartkey": "Xaaeeca81d49f7b3be2156986b6bc0940b134d841"
     }
    ]
   },
@@ -618,28 +662,32 @@
      "table_title": "SYNTHETICS [CYBERTIC ETUDE]",
      "artist": "Soba Yamamori / И",
      "level": "sl11",
-     "local_title": "SYNTHETICS[CYBERTIC ETUDE]"
+     "local_title": "SYNTHETICS[CYBERTIC ETUDE]",
+     "chartkey": "Xf3f859c891b90883671fbad1afc21f57ccec6753"
     },
     {
      "title": "Wavetapper [ATHLETIC]",
      "table_title": "Wavetapper [ATHLETIC]",
      "artist": "Frums / obj :Lennon",
      "level": "sl11",
-     "local_title": "Wavetapper[ATHLETIC]"
+     "local_title": "Wavetapper[ATHLETIC]",
+     "chartkey": "X58c2e070748feec5c4e422865c195e09872005cf"
     },
     {
      "title": "Death Opera [The Phantom]",
      "table_title": "Death Opera [The Phantom]",
      "artist": "Irish Kappa",
      "level": "sl12",
-     "local_title": "Death Opera [The Phantom]"
+     "local_title": "Death Opera [The Phantom]",
+     "chartkey": "Xacde00644c883c2072580ee9fd750730f8382a8f"
     },
     {
      "title": "ヒメタイプ [LAPITHER]",
      "table_title": "ヒメタイプ [LAPITHER]",
      "artist": "ノクティス・江口・チェラム",
      "level": "sl12",
-     "local_title": "ヒメタイプ[LAPITHER]"
+     "local_title": "ヒメタイプ[LAPITHER]",
+     "chartkey": "X9deb22f8bc42abc5b6a44d0d649c6baffa0f1a04"
     }
    ]
   },
@@ -671,28 +719,32 @@
      "table_title": "Sparkling☆Sunshine!! [INSANE]",
      "artist": "otoshi.b BGI:はしたかさん",
      "level": "sl12",
-     "local_title": "Sparkling☆Sunshine!![INSANE]"
+     "local_title": "Sparkling☆Sunshine!![INSANE]",
+     "chartkey": "X081a1b4c489d859d1a6f48da262e08b19e34923d"
     },
     {
      "title": "ting ting [belong]",
      "table_title": "ting ting [belong]",
      "artist": "陳 正平",
      "level": "sl12",
-     "local_title": "ting ting[belong]"
+     "local_title": "ting ting[belong]",
+     "chartkey": "X1cbc68cbac566e2734321bb09e0f3372f419d37b"
     },
     {
      "title": "Total Eclipse of the Sun -Nightmare-",
      "table_title": "Total Eclipse of the Sun -Nightmare-",
      "artist": "-45 / selene.",
      "level": "sl12",
-     "local_title": "Total Eclipse of the Sun -Nightmare-"
+     "local_title": "Total Eclipse of the Sun -Nightmare-",
+     "chartkey": "Xaddfcebd227f4e5b66277fdcf666907c6d934e95"
     },
     {
      "title": "Terpsichore [Li]",
      "table_title": "Terpsichore [Li]",
      "artist": "Jun Kuroda",
      "level": "sl12",
-     "local_title": "Terpsichore[Li]"
+     "local_title": "Terpsichore[Li]",
+     "chartkey": "Xf176bac0f2769791154317a74e16bc584168d37c"
     }
    ]
   }

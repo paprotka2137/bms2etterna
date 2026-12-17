@@ -100,13 +100,13 @@ local detail = Def.ActorFrame {
 		self:accelerate(0.15):diffusealpha(0)
 	end,
 }
-detail[#detail + 1] = rxLabel(rxFont.normal, ecfnX(DX), px(176), px(16), 0, "PROFILE", rxColor("muted"))
+detail[#detail + 1] = rxLabel(rxFont.normal, ecfnX(DX), ecfnY(176), px(16), 0, "PROFILE", rxColor("muted"))
 -- avatar with a 1px frame
 detail[#detail + 1] = rxBox(ecfnX(DX) - 1, px(208) - 1, px(AV) + 2, px(AV) + 2, rxColor("line2"))
 detail[#detail + 1] = Def.Sprite {
 	Name = "Avatar",
 	InitCommand = function(self)
-		self:halign(0):valign(0):xy(ecfnX(DX), px(208))
+		self:halign(0):valign(0):xy(ecfnX(DX), ecfnY(208))
 	end,
 	ShowCommand = function(self)
 		local e = picked()
@@ -118,15 +118,15 @@ detail[#detail + 1] = Def.Sprite {
 	end,
 }
 -- name and the line under it
-detail[#detail + 1] = rxText(rxFont.bold, ecfnX(DX), px(472), px(72), 0, px(760), function()
+detail[#detail + 1] = rxText(rxFont.bold, ecfnX(DX), ecfnY(472), px(72), 0, px(760), function()
 	local e = picked()
 	return e and e.name or translated_info.NoProfile
 end, rxColor("white"))
-detail[#detail + 1] = rxBox(ecfnX(DX), px(528), px(64), px(2), rxColor("white"))
+detail[#detail + 1] = rxBox(ecfnX(DX), ecfnY(528), px(64), px(2), rxColor("white"))
 
 -- rating, big
-detail[#detail + 1] = rxLabel(rxFont.normal, ecfnX(DX), px(584), px(16), 0, "7K RATING", rxColor("muted"))
-detail[#detail + 1] = rxText(rxFont.light, ecfnX(DX), px(652), px(96), 0, px(560), function()
+detail[#detail + 1] = rxLabel(rxFont.normal, ecfnX(DX), ecfnY(584), px(16), 0, "7K RATING", rxColor("muted"))
+detail[#detail + 1] = rxText(rxFont.light, ecfnX(DX), ecfnY(652), px(96), 0, px(560), function()
 	return ratingText(picked())
 end, function()
 	local e = picked()
@@ -136,11 +136,11 @@ end)
 -- small stats in a row
 local function stat(x, label, get)
 	return Def.ActorFrame {
-		rxLabel(rxFont.normal, ecfnX(DX + x), px(748), px(14), 0, label, rxColor("muted")),
-		rxText(rxFont.semibold, ecfnX(DX + x), px(780), px(28), 0, px(220), get, rxColor("text")),
+		rxLabel(rxFont.normal, ecfnX(DX + x), ecfnY(748), px(14), 0, label, rxColor("muted")),
+		rxText(rxFont.semibold, ecfnX(DX + x), ecfnY(780), px(28), 0, px(220), get, rxColor("text")),
 	}
 end
-detail[#detail + 1] = rxBox(ecfnX(DX), px(718), px(680), 1, rxColor("line"))
+detail[#detail + 1] = rxBox(ecfnX(DX), ecfnY(718), px(680), 1, rxColor("line"))
 detail[#detail + 1] = stat(0, "RATED CLEARS", function()
 	local e = picked()
 	return (e and e.clears) and tostring(e.clears) or "-"
@@ -153,7 +153,7 @@ detail[#detail + 1] = stat(480, "PLAY TIME", function()
 	local e = picked()
 	return e and playTime(e.secs) or "-"
 end)
-detail[#detail + 1] = rxText(rxFont.normal, ecfnX(DX), px(840), px(16), 0, px(700), function()
+detail[#detail + 1] = rxText(rxFont.normal, ecfnX(DX), ecfnY(840), px(16), 0, px(700), function()
 	local e = picked()
 	if e and not e.rating then
 		return "No rating yet: it is worked out when this profile opens the song select."
@@ -174,10 +174,10 @@ local list = Def.ActorFrame {
 		self:accelerate(0.15):diffusealpha(0)
 	end,
 }
-list[#list + 1] = rxLabel(rxFont.normal, ecfnX(LIST_X), px(LIST_Y - 24 + 0), px(16), 0, "PROFILES", rxColor("muted"))
-list[#list + 1] = rxLabel(rxFont.normal, ecfnX(LIST_X + LIST_W), px(LIST_Y - 24), px(16), 1,
+list[#list + 1] = rxLabel(rxFont.normal, ecfnX(LIST_X), ecfnY(LIST_Y - 24 + 0), px(16), 0, "PROFILES", rxColor("muted"))
+list[#list + 1] = rxLabel(rxFont.normal, ecfnX(LIST_X + LIST_W), ecfnY(LIST_Y - 24), px(16), 1,
 	tostring(#profiles), rxColor("dim"))
-list[#list + 1] = rxBox(ecfnX(LIST_X), px(LIST_Y), px(LIST_W), 1, rxColor("line"))
+list[#list + 1] = rxBox(ecfnX(LIST_X), ecfnY(LIST_Y), px(LIST_W), 1, rxColor("line"))
 
 local function pick(i, finish)
 	if not profiles[i] then
@@ -202,7 +202,7 @@ for slot = 1, math.min(VISIBLE, #profiles) do
 	list[#list + 1] = Def.ActorFrame {
 		Name = "Row" .. slot,
 		InitCommand = function(self)
-			self:xy(ecfnX(LIST_X), px(y))
+			self:xy(ecfnX(LIST_X), ecfnY(y))
 		end,
 		-- picked background and the white bar on its left
 		Def.Quad {
@@ -307,7 +307,7 @@ if #profiles > VISIBLE then
 		end,
 		ShowCommand = function(self)
 			local frac = (top - 1) / (#profiles - VISIBLE)
-			self:y(px(LIST_Y + frac * VISIBLE * ROW_H * (1 - VISIBLE / #profiles)))
+			self:y(ecfnY(LIST_Y + frac * VISIBLE * ROW_H * (1 - VISIBLE / #profiles)))
 		end,
 	}
 end

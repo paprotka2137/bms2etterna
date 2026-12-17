@@ -139,7 +139,7 @@ t[#t + 1] = Def.Sprite {
 }
 
 -- top left screen name, strips and footer like the title menu
-t[#t + 1] = text("ECFN Normal", ecfnX(14), px(40), 26, 0, color("#ffffff"), ":SELECT PROFILE")
+t[#t + 1] = text("ECFN Normal", ecfnX(14), ecfnY(40), 26, 0, color("#ffffff"), ":SELECT PROFILE")
 local function strip(y)
 	return Def.Quad {
 		InitCommand = function(self)
@@ -173,23 +173,23 @@ local detail = Def.ActorFrame {
 		self:accelerate(0.15):diffusealpha(0)
 	end,
 }
-detail[#detail + 1] = text("ECFN Normal", ecfnX(WX + 4), px(WY - 18), 18, 0, LABEL, "PLAYER DATA")
+detail[#detail + 1] = text("ECFN Normal", ecfnX(WX + 4), ecfnY(WY - 18), 18, 0, LABEL, "PLAYER DATA")
 detail[#detail + 1] = Def.Sprite {
 	Texture = dir .. "win_profile.png",
 	InitCommand = function(self)
-		self:halign(0):valign(0):xy(ecfnX(WX), px(WY)):zoomto(px(WW), px(WH))
+		self:halign(0):valign(0):xy(ecfnX(WX), ecfnY(WY)):zoomto(px(WW), px(WH))
 	end,
 }
 -- avatar with a dark frame
 local AX, AY, AV = WX + 32, WY + 48, 200
 detail[#detail + 1] = Def.Quad {
 	InitCommand = function(self)
-		self:halign(0):valign(0):xy(ecfnX(AX - 3), px(AY - 3)):zoomto(px(AV + 6), px(AV + 6)):diffuse(color("#1a1d24"))
+		self:halign(0):valign(0):xy(ecfnX(AX - 3), ecfnY(AY - 3)):zoomto(px(AV + 6), px(AV + 6)):diffuse(color("#1a1d24"))
 	end,
 }
 detail[#detail + 1] = Def.Sprite {
 	InitCommand = function(self)
-		self:halign(0):valign(0):xy(ecfnX(AX), px(AY))
+		self:halign(0):valign(0):xy(ecfnX(AX), ecfnY(AY))
 	end,
 	ShowCommand = function(self)
 		local e = picked()
@@ -202,19 +202,19 @@ detail[#detail + 1] = Def.Sprite {
 }
 -- name, rating right of the avatar
 local NX = AX + AV + 28
-detail[#detail + 1] = text("ECFN Normal", ecfnX(NX), px(AY + 12), 16, 0, LABEL, "NAME")
-detail[#detail + 1] = text("ECFN Bar", ecfnX(NX), px(AY + 52), 40, 0, color("#ffffff"), function()
+detail[#detail + 1] = text("ECFN Normal", ecfnX(NX), ecfnY(AY + 12), 16, 0, LABEL, "NAME")
+detail[#detail + 1] = text("ECFN Bar", ecfnX(NX), ecfnY(AY + 52), 40, 0, color("#ffffff"), function()
 	local e = picked()
 	return e and e.name or translated_info.NoProfile
 end, px(WX + WW - 24 - NX))
 detail[#detail + 1] = Def.Sprite {
 	Texture = dir .. "name_line.png",
 	InitCommand = function(self)
-		self:halign(0):xy(ecfnX(NX - 6), px(AY + 84)):zoomto(px(WX + WW - 16 - NX), px(12))
+		self:halign(0):xy(ecfnX(NX - 6), ecfnY(AY + 84)):zoomto(px(WX + WW - 16 - NX), px(12))
 	end,
 }
-detail[#detail + 1] = text("ECFN Normal", ecfnX(NX), px(AY + 118), 16, 0, LABEL, "7K RATING")
-detail[#detail + 1] = text("ECFN Large", ecfnX(NX), px(AY + 168), 60, 0, LIT, function()
+detail[#detail + 1] = text("ECFN Normal", ecfnX(NX), ecfnY(AY + 118), 16, 0, LABEL, "7K RATING")
+detail[#detail + 1] = text("ECFN Large", ecfnX(NX), ecfnY(AY + 168), 60, 0, LIT, function()
 	local e = picked()
 	return ratingText(e), (e and e.rating) and LIT or color("#6a7488")
 end)
@@ -226,11 +226,11 @@ local function statRow(i, label, get)
 	return Def.ActorFrame {
 		Def.Quad {
 			InitCommand = function(self)
-				self:halign(0):valign(0):xy(ecfnX(AX), px(y)):zoomto(px(WW - 64), px(46)):diffuse(color("0,0,0,0.28"))
+				self:halign(0):valign(0):xy(ecfnX(AX), ecfnY(y)):zoomto(px(WW - 64), px(46)):diffuse(color("0,0,0,0.28"))
 			end,
 		},
-		text("ECFN Normal", ecfnX(AX + 16), px(y + 23), 18, 0, SOFT, label),
-		text("ECFN Bar", ecfnX(AX + WW - 64 - 16), px(y + 23), 26, 1, color("#ffffff"), get),
+		text("ECFN Normal", ecfnX(AX + 16), ecfnY(y + 23), 18, 0, SOFT, label),
+		text("ECFN Bar", ecfnX(AX + WW - 64 - 16), ecfnY(y + 23), 26, 1, color("#ffffff"), get),
 	}
 end
 detail[#detail + 1] = statRow(1, "RATED CLEARS", function()
@@ -245,7 +245,7 @@ detail[#detail + 1] = statRow(3, "PLAY TIME", function()
 	local e = picked()
 	return e and playTime(e.secs) or "-"
 end)
-detail[#detail + 1] = text("ECFN Normal", ecfnX(WX + 4), px(WY + WH + 26), 15, 0, SOFT, function()
+detail[#detail + 1] = text("ECFN Normal", ecfnX(WX + 4), ecfnY(WY + WH + 26), 15, 0, SOFT, function()
 	local e = picked()
 	if e and not e.rating then
 		return "NO RATING YET: IT IS WORKED OUT WHEN THIS PROFILE OPENS THE SONG SELECT"
@@ -266,7 +266,7 @@ local list = Def.ActorFrame {
 		self:accelerate(0.15):diffusealpha(0)
 	end,
 }
-list[#list + 1] = text("ECFN Normal", ecfnX(BAR_X + 4), px(LIST_Y - 18), 18, 0, LABEL,
+list[#list + 1] = text("ECFN Normal", ecfnX(BAR_X + 4), ecfnY(LIST_Y - 18), 18, 0, LABEL,
 	string.format("PROFILES  %d", #profiles))
 
 local function pick(i, finish)
@@ -297,7 +297,7 @@ for slot = 1, math.min(VISIBLE, #profiles) do
 	list[#list + 1] = Def.ActorFrame {
 		Name = "Row" .. slot,
 		InitCommand = function(self)
-			self:xy(ecfnX(BAR_X), px(y))
+			self:xy(ecfnX(BAR_X), ecfnY(y))
 		end,
 		-- the picked bar slides left inside the glowing cursor
 		ShowCommand = function(self)
@@ -409,10 +409,10 @@ end
 
 -- more rows than fit: arrows above and under the list
 if #profiles > VISIBLE then
-	list[#list + 1] = text("ECFN Normal", ecfnX(BAR_X + BAR_W / 2), px(LIST_Y + 2), 16, 0.5, SOFT, function()
+	list[#list + 1] = text("ECFN Normal", ecfnX(BAR_X + BAR_W / 2), ecfnY(LIST_Y + 2), 16, 0.5, SOFT, function()
 		return top > 1 and "MORE ABOVE" or ""
 	end)
-	list[#list + 1] = text("ECFN Normal", ecfnX(BAR_X + BAR_W / 2), px(LIST_Y + 24 + VISIBLE * ROW_H), 16, 0.5, SOFT, function()
+	list[#list + 1] = text("ECFN Normal", ecfnX(BAR_X + BAR_W / 2), ecfnY(LIST_Y + 24 + VISIBLE * ROW_H), 16, 0.5, SOFT, function()
 		return top + VISIBLE - 1 < #profiles and "MORE BELOW" or ""
 	end)
 end

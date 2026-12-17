@@ -2,7 +2,7 @@
 -- rxKCLine in Scripts/RXKeyConfig.lua): the mode chip, the six slot cells,
 -- the rule under the row and the white rule over the first row of a mode.
 -- It also shows the engine's key names short ("Key J" -> J, unmapped empty).
-local s = SCREEN_HEIGHT / 1080
+local s = math.min(SCREEN_HEIGHT / 1080, SCREEN_WIDTH / 1920)
 local K = rxKC
 local ink = color("#0a0a0a")
 local cellC = color("#181818")
@@ -68,7 +68,7 @@ local t = Def.ActorFrame {
 		self.row = row
 		local first = row ~= nil and row.first
 		self:GetChild("Chip"):visible(first)
-		self:GetChild("Tag"):settext(row and row.tag or ""):diffuse(first and ink or rxColor("dim"))
+		self:GetChild("Tag"):settext(row and row.tag or ""):diffuse(first and ink or rxkcColor("dim"))
 		self:GetChild("GroupRule"):visible(first)
 		for i = 1, 6 do
 			self:GetChild("Cell" .. i):diffuse(unusedSlot(row, i) and clear or cellC)
@@ -83,9 +83,9 @@ local t = Def.ActorFrame {
 		cell:stoptweening():stopeffect()
 		if p.wait then
 			cell:diffuse(color("#ffffff")):diffuseshift():effectperiod(0.6)
-			cell:effectcolor1(color("#ffffff")):effectcolor2(rxColor("lime"))
+			cell:effectcolor1(color("#ffffff")):effectcolor2(rxkcColor("lime"))
 		elseif p.focus then
-			cell:diffuse(rxColor("lime"))
+			cell:diffuse(rxkcColor("lime"))
 		else
 			cell:diffuse(unusedSlot(self.row, i) and clear or cellC)
 		end
@@ -104,7 +104,7 @@ local t = Def.ActorFrame {
 		Name = "GroupRule",
 		InitCommand = function(self)
 			self:halign(0):valign(0.5):xy(rxKCX(K.LEFT), -h / 2)
-			self:zoomto((K.RIGHT - K.LEFT) * s, 2 * s):diffuse(rxColor("white", 0.85)):visible(false)
+			self:zoomto((K.RIGHT - K.LEFT) * s, 2 * s):diffuse(rxkcColor("white", 0.85)):visible(false)
 		end,
 	},
 	-- the mode chip: lime on the mode's first row, a dim tag on the others
@@ -112,14 +112,14 @@ local t = Def.ActorFrame {
 		Name = "Chip",
 		InitCommand = function(self)
 			self:halign(0):valign(0.5):xy(rxKCX(K.LEFT), 0)
-			self:zoomto(K.TAGW * s, 26 * s):diffuse(rxColor("lime")):visible(false)
+			self:zoomto(K.TAGW * s, 26 * s):diffuse(rxkcColor("lime")):visible(false)
 		end,
 	},
-	LoadFont("RX Heavy") .. {
+	LoadFont("RXO Heavy") .. {
 		Name = "Tag",
 		InitCommand = function(self)
 			self:halign(0.5):valign(0.5):xy(rxKCX(K.LEFT + K.TAGW / 2), 0)
-			self:zoom(rxKCZoom(16)):diffuse(rxColor("dim"))
+			self:zoom(rxKCZoom(16)):diffuse(rxkcColor("dim"))
 		end,
 	},
 }
@@ -136,7 +136,7 @@ for i = 1, 6 do
 		Name = "Mark" .. i,
 		InitCommand = function(self)
 			self:valign(1):xy(rxKCX(K.slotX[i]), K.SLOTH * s / 2)
-			self:zoomto(K.SLOTW * s, 4 * s):diffuse(rxColor("lime")):visible(false)
+			self:zoomto(K.SLOTW * s, 4 * s):diffuse(rxkcColor("lime")):visible(false)
 		end,
 	}
 end

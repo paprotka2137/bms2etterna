@@ -115,8 +115,15 @@ local defaultConfig = {
 	CBHighlight = false,
 	OneShotMirror = false,
 	JudgmentText = true,
+	PacemakerRival = "", -- 7k: a rival's nick: pace against their best EX on the chart ("" = off)
 	JudgmentSkin = "", -- 7k: folder in JudgmentSkins/, "" for the LR2 style text
+	ComboSkin = "", -- 7k: folder in ComboSkins/ (digits after the judgment), "" for text
 	ComboText = true,
+	-- DP / 10K: judgment and combo under the side the note was on
+	SplitJudgment = false,
+	-- 7k: 0 the Etterna combo (number + COMBO), 1 BMS style (the number right
+	-- after the judgment, flashing with it, like LR2)
+	ComboStyle = 0,
 	ReceptorSize = 100,
 	-- res extensa: ReceptorSize, LaneCover and LaneCoverHeight per key mode (getCurrentKeyMode);
 	-- the fields above hold the current key mode's, syncKeyModeSettings swaps them. set: the
@@ -133,6 +140,9 @@ local defaultConfig = {
 	UserName = "",
 	PasswordToken = "",
 	CustomizeGameplay = false,
+	-- res extensa: the DP gap default (DP_DEFAULT_GAP) was put into configs
+	-- saved before it existed, once
+	DPGapDefaulted = false,
 	CustomEvaluationWindowTimings = false,
 	PracticeMode = false,
 	GameplayXYCoordinates = {
@@ -166,6 +176,11 @@ local defaultConfig = {
 -- DP 14K is 16 lanes of 64px (scratch on each side), wider than the screen
 -- at full size
 defaultConfig.GameplaySizes["16K"].NotefieldWidth = 0.75
+-- DP 14K starts with a gap between the 1P and the 2P side (pixels, Customize
+-- Gameplay > Notefield > Gap); 0.75 x (16 x 64 + 2 x 32 wide scratch) + 32
+-- still fits a 16:9 screen
+DP_DEFAULT_GAP = 32
+defaultConfig.GameplaySizes["16K"].NotefieldGap = DP_DEFAULT_GAP
 
 function getDefaultGameplaySize(obj)
 	return defaultGameplaySizes[obj]
@@ -223,7 +238,18 @@ playerConfig.load = function(self, slot)
 		defaultConfig.GameplayXYCoordinates["16K"] = coords
 	end
 	force_table_elements_to_match_type = tmp
-	return tmp2(self, slot)
+	local data = tmp2(self, slot)
+	-- configs saved before the DP gap default had 0 there: give them the
+	-- default once (a gap set in Customize Gameplay later is kept, 0 too)
+	if type(data) == "table" and not data.DPGapDefaulted then
+		local dp = data.GameplaySizes and data.GameplaySizes["16K"]
+		if dp and (dp.NotefieldGap or 0) == 0 then
+			dp.NotefieldGap = DP_DEFAULT_GAP
+		end
+		data.DPGapDefaulted = true
+		self:set_dirty(slot)
+	end
+	return data
 end
 playerConfig:load()
 

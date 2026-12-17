@@ -1,4 +1,5 @@
 #include "Display.h"
+#include "Etterna/Globals/HitchProfiler.h"
 #include "CompiledGeometry.h"
 #include "Core/Services/Locator.hpp"
 #include <cassert>
@@ -187,6 +188,7 @@ DisplayAdapter::Display::UpdateTexture(intptr_t uTexHandle,
 void
 DisplayAdapter::Display::DeleteTexture(intptr_t iTexHandle)
 {
+	HitchProf::Timer prof("  delete texture", 1.0);
 	m_Renderer->DeleteTexture(iTexHandle);
 }
 

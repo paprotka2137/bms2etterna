@@ -44,6 +44,11 @@ local t = Def.ActorFrame {
 		local s = ecfnScale()
 		self:xy((SCREEN_WIDTH - W * s) / 2, 0):zoom(s)
 	end,
+	-- the chart browser layout: the list goes on the picture in the right column
+	BMS16BrowserStateMessageCommand = function(self, params)
+		local s = ecfnScale()
+		self:xy((SCREEN_WIDTH - W * s) / 2 + (params.open and 558 * s or 0), params.open and 30 * s or 0)
+	end,
 	BeginCommand = function(self)
 		readCharts()
 		self:playcommand("Update")

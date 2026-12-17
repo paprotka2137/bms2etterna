@@ -226,21 +226,28 @@ local function bmsClearType(score, ret)
 	return getBMSLampItem(getBMSLampFromScore(score), ret)
 end
 
--- slowed down plays do not count for lamps, there are no rates in LR2
-local function countsForLamp(score)
+-- slowed down plays do not count for lamps, there are no rates in LR2.
+-- inView (song select's wheel and panels): only the plays of the play mode
+-- (BMS / O2Jam) and rate picked now (bmsScoreInView in BMSRules.lua);
+-- profile, recommend and the site rating keep every 1.0x+ play.
+local function countsForLamp(score, steps, inView)
+	if inView and bmsScoreInView then
+		return bmsScoreInView(score, steps)
+	end
 	return score:GetMusicRate() > 0.999
 end
 
 -- best lamp and the score that got it for a chart, nil if never cleared
-function getBestBMSLamp(chartKey)
+function getBestBMSLamp(chartKey, inView)
 	local best, bestScore
 	local rates = SCOREMAN:GetScoresByKey(chartKey)
 	if not rates then
 		return nil
 	end
+	local steps = SONGMAN:GetStepsByChartKey(chartKey)
 	for _, hsl in pairs(rates) do
 		for _, s in ipairs(hsl:GetScores()) do
-			if countsForLamp(s) then
+			if countsForLamp(s, steps, inView) then
 				local lamp = getBMSLampFromScore(s)
 				if lamp < 6 and (best == nil or lamp < best or
 						(lamp == best and getBMSScoreRate(s) > getBMSScoreRate(bestScore))) then
@@ -255,15 +262,16 @@ end
 
 -- the play with the best EX score of a chart (failed plays too, like BMS:
 -- a failed play with a better EX is the new best EX), nil if never played
-function getBestBMSExScore(chartKey)
+function getBestBMSExScore(chartKey, inView)
 	local best, bestEx
 	local rates = SCOREMAN:GetScoresByKey(chartKey)
 	if not rates then
 		return nil
 	end
+	local steps = SONGMAN:GetStepsByChartKey(chartKey)
 	for _, hsl in pairs(rates) do
 		for _, s in ipairs(hsl:GetScores()) do
-			if countsForLamp(s) then
+			if countsForLamp(s, steps, inView) then
 				local ex = getBMSExScore(s)
 				if bestEx == nil or ex > bestEx then
 					best, bestEx = s, ex
@@ -291,7 +299,7 @@ function getBestBMSLampForSong(song)
 			match = (dp and dpStepsTypes[stt]) or (not dp and stt == "StepsType_Kb7_Single")
 		end
 		if match then
-			local lamp = getBestBMSLamp(st:GetChartKey())
+			local lamp = getBestBMSLamp(st:GetChartKey(), true)
 			if lamp and (best == nil or lamp < best) then
 				best = lamp
 			end

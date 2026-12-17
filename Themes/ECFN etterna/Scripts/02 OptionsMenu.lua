@@ -16,7 +16,15 @@ function getPlayerOptionsList(itemSet)
 	if hideMSD() then
 		Items["Theme"] = Items["Theme"]:gsub("TT,TG,TTM,", "TT,PMG,PMT,PMR,PMP,")
 		-- judgment pictures from JudgmentSkins/, picked like a noteskin
-		Items["Main"] = Items["Main"]:gsub("NoteSk,", "NoteSk,JS,")
+		Items["Main"] = Items["Main"]:gsub("NoteSk,", "NoteSk,JS,CSK,")
+	end
+	-- 7k (all BMS key modes): the combo as Etterna or BMS style
+	if hideMSD() then
+		Items["Theme"] = Items["Theme"]:gsub("CT,", "CT,CS,")
+	end
+	-- DP / 10K: judgment and combo per side
+	if isBMSDoubleStyle ~= nil and isBMSDoubleStyle(GAMESTATE:GetCurrentStyle()) then
+		Items["Theme"] = Items["Theme"]:gsub("CT,", "CT,SJ,")
 	end
 	return Items[itemSet] .. ",NextScr"
 end

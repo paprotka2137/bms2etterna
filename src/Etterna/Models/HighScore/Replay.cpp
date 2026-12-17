@@ -215,8 +215,7 @@ Replay::GetNoteData(Steps* pSteps, bool bTransform)
 					po.m_bTurns[PlayerOptions::TURN_SOFT_SHUFFLE] = false;
 					po.m_bTurns[PlayerOptions::TURN_SUPER_SHUFFLE] = false;
 					po.m_bTurns[PlayerOptions::TURN_HRAN_SHUFFLE] = false;
-					if (po.UsesSeededBMSArrange())
-						po.m_BMSArrange = BMSArrange_Off;
+					po.DropSeededBMSArrange();
 				} else {
 					GAMESTATE->m_iStageSeed = rngSeed;
 				}
@@ -1008,16 +1007,14 @@ Replay::LoadReplayDataFull(const std::string& replayDir)
 			continue;
 		}
 
-		auto a = buffer == "1";
-		a = buffer == "2" || a;
-		a = buffer == "3" || a;
-		a = buffer == "4" || a;
-		a = buffer == "5" || a;
-		a = buffer == "6" || a;
-		a = buffer == "7" || a;
-		a = buffer == "8" || a;
-		a = buffer == "9" || a;
-		a = buffer == "0" || a;
+		// the last token is a whole number: the track, or the tap note
+		// type. 7k: DP has tracks up to 15, so it is not one digit (a check
+		// for one digit took every DP replay as broken, and the result
+		// screen opened again had no graph)
+		auto a = !buffer.empty() &&
+				 std::all_of(buffer.begin(), buffer.end(), [](char c) {
+					 return c >= '0' && c <= '9';
+				 });
 		if (!a) {
 			Locator::getLogger()->warn(
 			  "Replay data at {} appears to be HOT BROKEN GARBAGE WTF", path);

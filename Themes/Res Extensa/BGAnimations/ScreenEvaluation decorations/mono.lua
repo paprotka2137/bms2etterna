@@ -10,7 +10,7 @@ if dir:sub(1, 1) ~= "/" then
 end
 dir = dir .. "BGAnimations/ScreenEvaluation decorations/ecfn/"
 local W, H = 1920, 1080
-local scale = SCREEN_HEIGHT / H
+local scale = ecfnScale()
 
 local function top(y, h)
 	return H - y - h
@@ -389,17 +389,18 @@ local RX0, RX1 = 1380, 1856 -- right card
 local t = Def.ActorFrame {
 	Name = "RXResult",
 	InitCommand = function(self)
-		self:xy((SCREEN_WIDTH - W * scale) / 2, 0):zoom(scale)
+		self:xy(ecfnOX(), ecfnOY()):zoom(scale)
 	end,
 	OnCommand = function(self)
-		self:xy((SCREEN_WIDTH - W * scale) / 2, 0):zoom(scale)
+		self:xy(ecfnOX(), ecfnOY()):zoom(scale)
 	end,
 }
 
 -- the ground, wider than 16:9 too
 do
 	local side = math.max(0, (SCREEN_WIDTH / scale - W) / 2)
-	t[#t + 1] = Box(-side, 0, W + side * 2, H, rxColor("bg"))
+	local vside = math.max(0, (SCREEN_HEIGHT / scale - H) / 2)
+	t[#t + 1] = Box(-side, -vside, W + side * 2, H + vside * 2, rxColor("bg"))
 	local pic = song:GetBackgroundPath() or song:GetJacketPath() or song:GetBannerPath()
 	if pic then
 		-- the song's picture over the whole screen, cropped to fill it
@@ -408,7 +409,7 @@ do
 				self:LoadBackground(pic)
 				local w, h = self:GetTexture():GetSourceWidth(), self:GetTexture():GetSourceHeight()
 				local fw = W + side * 2
-				local z = math.max(fw / math.max(w, 1), H / math.max(h, 1))
+				local z = math.max(fw / math.max(w, 1), (H + vside * 2) / math.max(h, 1))
 				self:xy(W / 2, H / 2):zoomto(w * z, h * z)
 			end,
 			OnCommand = function(self)
@@ -419,7 +420,7 @@ do
 	-- a veil so the text reads: darker on the left where the numbers are
 	t[#t + 1] = Def.Quad {
 		InitCommand = function(self)
-			self:halign(0):valign(0):xy(-side, 0):zoomto(W + side * 2, H)
+			self:halign(0):valign(0):xy(-side, -vside):zoomto(W + side * 2, H + vside * 2)
 			self:diffuseleftedge(rxColor("bg", 0.9)):diffuserightedge(rxColor("bg", 0.72))
 		end,
 	}
@@ -556,11 +557,27 @@ local function simulateGauge(name, samples)
 	local out = {}
 	local value = p[3]
 	local k = 1
+	-- O2Jam pills (Player::O2JamPill): 15 COOLs in a row give one, 5 at most;
+	-- a BAD uses one up and counts as a COOL, anything but a COOL starts over
+	local pills, streak = 0, 0
 	for i = 1, samples do
 		local tEnd = (i / samples) * finalSecond
 		while k <= #order and order[k][1] <= tEnd do
+			local jg = order[k][4]
+			if o2jam then
+				if jg == 4 and pills > 0 then
+					pills, streak, jg = pills - 1, 0, 1
+				elseif jg <= 2 then
+					streak = streak + 1
+					if streak >= 15 then
+						streak, pills = 0, math.min(pills + 1, 5)
+					end
+				else
+					streak = 0
+				end
+			end
 			if value > 0 or not p[1] then
-				local inc = change[order[k][4]]
+				local inc = change[jg]
 				if inc < 0 and value < p[7] then
 					inc = inc * p[8]
 				end
@@ -611,7 +628,11 @@ local function gaugeLife(name, samples)
 		pss:GetBMSGaugeRecord(gaugeIndex[name] - 1, finalSecond / math.max(score:GetMusicRate(), 0.01), samples)
 	if rec then
 		life = rec
-	elseif not usedGAS and name == gaugeName and isCurrentPlay then
+	-- the life record is only the gauge on an engine without gauge records:
+	-- a score opened from song select is rebuilt from its replay, has no
+	-- gauge record, and its life record is Etterna's own life bar (it
+	-- empties and refills on its own rules), so the gauge is replayed then
+	elseif not usedGAS and name == gaugeName and isCurrentPlay and not pss.GetBMSGaugeRecord then
 		local rate = score:GetMusicRate()
 		rate = rate > 0 and rate or 1
 		life = pss:GetLifeRecord(finalSecond / rate, samples)

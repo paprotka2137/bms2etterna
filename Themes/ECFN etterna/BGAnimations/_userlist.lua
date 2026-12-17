@@ -80,7 +80,7 @@ local function userLabel(i)
 					-- panels of the ECFN layout, 6 names per row
 					local s = ecfnScale()
 					self:x(ecfnX(25 + 150 * ((i-1) % 6)))
-					self:y((575 + math.floor((i-1) / 6) * 28) * s)
+					self:y(ecfnY(575 + math.floor((i-1) / 6) * 28))
 					self:maxwidth(140 * s / usersZoom)
 				elseif qty < 8 then
 					self:x(usersX + (usersWidth + usersXGap) * ((i-1) % usersRowSize))

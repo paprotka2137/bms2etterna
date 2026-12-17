@@ -252,6 +252,6 @@ o[#o + 1] = Def.ActorFrame {
 	},
 }
 
-o[#o + 1] = LoadActor("packlistDisplay")
+o[#o + 1] = LoadActor("packlistDisplay.lua")
 
 return o

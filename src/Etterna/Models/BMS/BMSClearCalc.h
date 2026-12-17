@@ -31,8 +31,10 @@ struct BMSClearResult
 namespace BMSClearCalc {
 auto Version() -> int;
 // rows: serialized notes (bit c set: a tap or long note head in column c);
-// total: the chart's TOTAL (<= 0 for the LR2 default)
-auto Compute(const std::vector<NoteInfo>& rows, float total) -> BMSClearResult;
+// total: the chart's TOTAL (<= 0 for the LR2 default); rate: music rate (the
+// note times are divided by it, like the Lua's readNotes)
+auto Compute(const std::vector<NoteInfo>& rows, float total, float rate = 1.F)
+  -> BMSClearResult;
 auto ToString(const BMSClearResult& r) -> std::string;
 auto FromString(const std::string& s) -> BMSClearResult;
 } // namespace BMSClearCalc

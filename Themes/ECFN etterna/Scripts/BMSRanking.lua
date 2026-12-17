@@ -69,6 +69,10 @@ function R.chart(ck, force)
 	if not R.available() then
 		return {err = "this build of the game has no ranking support", rows = {}}
 	end
+	-- the site keeps only 1.0x plays: another rate shows none of them
+	if getBMSViewRate and math.abs(getBMSViewRate() - 1) > 0.001 then
+		return {err = "the online ranking has 1.0x plays only", rows = {}}
+	end
 	local c = R.cache[ck]
 	if c and not force and GetTimeSinceStart() - c.t < (c.board.err and 5 or 60) then
 		return c.board
@@ -104,8 +108,9 @@ function R.chart(ck, force)
 					gauge = f[12] or "",
 					date = f[13] or "",
 					-- "RANDOM 3527164": newer sites add the lane order of the play
-					lane = R.shortLane(((f[14] or ""):gsub(" %d+$", ""))),
-					laneOrder = (f[14] or ""):match("^%S+ (%d%d%d%d%d%d%d)$"),
+					-- older site rows give a picked lane order as just its digits
+					lane = R.shortLane((((f[14] or ""):match("^%d%d%d%d%d%d%d$") and "RANDOM") or (f[14] or ""):gsub(" %d+$", ""))),
+					laneOrder = (f[14] or ""):match("^%S+ (%d%d%d%d%d%d%d)$") or (f[14] or ""):match("^(%d%d%d%d%d%d%d)$"),
 					-- the play's key on the site, sent by newer versions of the site
 					key = (f[15] and f[15] ~= "") and f[15] or nil,
 				}
@@ -144,7 +149,9 @@ function R.laneOf(mods)
 	for t in string.gmatch(string.lower(mods or ""), "[^,]+") do
 		local order = t:match("^%s*lanes(%d%d%d%d%d%d%d)%s*$")
 		if order then
-			return order == "1234567" and "OFF" or order
+			-- a lane order the player picked shows as RANDOM (its lanes on
+			-- mouse over, from laneOrderOf), like on the site
+			return order == "1234567" and "OFF" or "RANDOM"
 		end
 	end
 	return "OFF"

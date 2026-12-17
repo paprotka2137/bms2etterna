@@ -3,7 +3,7 @@
 -- (every song's judgments added up, the course gauge over all songs) and the
 -- course's notes. START or BACK goes on to song select.
 local W, H = 1920, 1080
-local scale = SCREEN_HEIGHT / H
+local scale = ecfnScale()
 ---------------------------------------------------------------------------
 -- course data
 ---------------------------------------------------------------------------
@@ -159,17 +159,17 @@ local djNames = {"AAA", "AA", "A", "B", "C", "D", "E", "F"}
 local t = Def.ActorFrame {
 	Name = "RXCourseResult",
 	InitCommand = function(self)
-		self:xy((SCREEN_WIDTH - W * scale) / 2, 0):zoom(scale)
+		self:xy(ecfnOX(), ecfnOY()):zoom(scale)
 	end,
 	OnCommand = function(self)
-		self:xy((SCREEN_WIDTH - W * scale) / 2, 0):zoom(scale)
+		self:xy(ecfnOX(), ecfnOY()):zoom(scale)
 	end,
 }
 
 -- page, wider than the frame so a non 16:9 screen is covered too
 t[#t + 1] = Def.Quad {
 	InitCommand = function(self)
-		self:xy(W / 2, H / 2):zoomto(W * 2, H):diffuse(rxColor("bg"))
+		self:xy(W / 2, H / 2):zoomto(W * 3, H * 3):diffuse(rxColor("bg"))
 	end,
 }
 

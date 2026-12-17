@@ -368,6 +368,69 @@ function getBMSArrangeText()
 	return name
 end
 
+-- DP / 10K: the 2P side's own lane option. Stops: SAME (the 1P option on
+-- both sides), then OFF, MIRROR, RANDOM, R-RANDOM, S-RANDOM, H-RANDOM. Needs
+-- an engine with Arrange2PSetting.
+local arrange2PStops = {"Off", "Mirror", "Random", "RRandom", "SRandom", "HRandom"}
+local function arrange2PIndex(po)
+	if not po.BMSArrange2P or not po:BMSArrange2P() then
+		return 0
+	end
+	local cur = po:Arrange2PSetting()
+	for i, v in ipairs(arrange2PStops) do
+		if cur == "BMSArrange_" .. v then
+			return i
+		end
+	end
+	return 1
+end
+function hasBMSArrange2P()
+	local po = GAMESTATE:GetPlayerState():GetPlayerOptions("ModsLevel_Preferred")
+	return po.Arrange2PSetting ~= nil
+end
+function getBMSArrange2PText()
+	local po = GAMESTATE:GetPlayerState():GetPlayerOptions("ModsLevel_Preferred")
+	if not po.Arrange2PSetting then
+		return ""
+	end
+	local i = arrange2PIndex(po)
+	if i == 0 then
+		return THEME:GetString("OptionNames", "Arrange2PSame")
+	end
+	return getBMSOptionName("Arrange", i)
+end
+function changeBMSArrange2P(delta)
+	local ps = GAMESTATE:GetPlayerState()
+	local po = ps:GetPlayerOptions("ModsLevel_Preferred")
+	if not po.Arrange2PSetting then
+		return
+	end
+	local n = #arrange2PStops + 1
+	local i = (arrange2PIndex(po) + delta) % n
+	for _, lvl in ipairs(modsLevels) do
+		local o = ps:GetPlayerOptions(lvl)
+		o:BMSArrange2P(i > 0)
+		o:Arrange2PSetting("BMSArrange_" .. arrange2PStops[math.max(i, 1)])
+	end
+	MESSAGEMAN:Broadcast("BMSOptionChanged", {kind = "Arrange2P"})
+end
+-- DP / 10K FLIP: the 1P and 2P sides swap
+function getBMSFlip()
+	local po = GAMESTATE:GetPlayerState():GetPlayerOptions("ModsLevel_Preferred")
+	return po.BMSFlip ~= nil and po:BMSFlip() == true
+end
+function toggleBMSFlip()
+	local ps = GAMESTATE:GetPlayerState()
+	if ps:GetPlayerOptions("ModsLevel_Preferred").BMSFlip == nil then
+		return
+	end
+	local on = not getBMSFlip()
+	for _, lvl in ipairs(modsLevels) do
+		ps:GetPlayerOptions(lvl):BMSFlip(on)
+	end
+	MESSAGEMAN:Broadcast("BMSOptionChanged", {kind = "Flip"})
+end
+
 -- gauge auto shift: when the chosen gauge dies play goes on with the lower
 -- ones, the best gauge that survives decides the lamp
 function getBMSAutoShift()
@@ -624,6 +687,37 @@ function isO2JamScore(score)
 	return o2jamChartCache[ck]
 end
 
+-- Which saved scores a chart's lamps, best score and local ranking go by
+-- (user asked 2026-12-15): only the plays by the rules the chart plays by now
+-- (BMS or O2Jam mode, a score of one never shows in the other) and only the
+-- plays at the rate picked now. rate / o2 can be given (the result screen
+-- goes by the shown score's own), else the song select's.
+function getBMSViewRate()
+	local so = GAMESTATE:GetSongOptionsObject("ModsLevel_Preferred")
+	return so and so:MusicRate() or 1
+end
+function bmsScoreInView(score, steps, rate, o2)
+	if score == nil then
+		return false
+	end
+	rate = rate or getBMSViewRate()
+	if math.abs(score:GetMusicRate() - rate) > 0.001 then
+		return false
+	end
+	if o2 == nil then
+		o2 = steps ~= nil and isO2JamPlayOf(steps) or false
+	end
+	return isO2JamScore(score) == o2
+end
+-- the same for a chart key (lamps of the wheel)
+function bmsScoreInViewForKey(score, chartKey)
+	return bmsScoreInView(score, SONGMAN:GetStepsByChartKey(chartKey))
+end
+-- changes when the play mode or the rate does: caches of lamps start over
+function getBMSViewKey()
+	return getBMSPlayMode() .. ":" .. string.format("%.3f", getBMSViewRate())
+end
+
 -- O2Jam judgments of a score: COOL GOOD BAD MISS
 function getO2JamCounts(score)
 	local function tns(x)
@@ -835,12 +929,28 @@ end
 -- the 7k song select is laid out like the beatoraja ECFN skin, in its
 -- 1920x1080 space scaled to the screen height and centered. The music wheel
 -- metrics use these too.
+-- The frame is fitted into the screen whatever its aspect: on 16:9 and wider
+-- it fills the height (side gutters on 21:9), on 16:10, 4:3, 5:4 or a square
+-- window it fills the width and is centered vertically (bars above/below).
 function ecfnScale()
-	return SCREEN_HEIGHT / 1080
+	return math.min(SCREEN_HEIGHT / 1080, SCREEN_WIDTH / 1920)
+end
+
+-- left/top of the fitted 1920x1080 frame on the screen
+function ecfnOX()
+	return (SCREEN_WIDTH - 1920 * ecfnScale()) / 2
+end
+
+function ecfnOY()
+	return (SCREEN_HEIGHT - 1080 * ecfnScale()) / 2
 end
 
 function ecfnX(x)
-	return (SCREEN_WIDTH - 1920 * ecfnScale()) / 2 + x * ecfnScale()
+	return ecfnOX() + x * ecfnScale()
+end
+
+function ecfnY(y)
+	return ecfnOY() + y * ecfnScale()
 end
 
 -- ECFN clear lamp of a score, the frame order of the skin's lamp sheets:
@@ -865,14 +975,16 @@ function getBMSLampFrame(score)
 	return 4
 end
 
--- best ECFN lamp of a chart (0 when never played), plays below 1.0x don't count
+-- best ECFN lamp of a chart (0 when never played), only plays of the play
+-- mode and rate picked now (bmsScoreInView)
 function getBestBMSLampFrame(chartKey)
 	local best = 0
 	local rates = SCOREMAN:GetScoresByKey(chartKey)
 	if rates then
+		local steps = SONGMAN:GetStepsByChartKey(chartKey)
 		for _, hsl in pairs(rates) do
 			for _, s in ipairs(hsl:GetScores()) do
-				if s:GetMusicRate() > 0.999 then
+				if bmsScoreInView(s, steps) then
 					best = math.max(best, getBMSLampFrame(s))
 				end
 			end

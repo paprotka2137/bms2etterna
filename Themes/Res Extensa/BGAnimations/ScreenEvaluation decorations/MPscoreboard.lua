@@ -62,6 +62,10 @@ local function updateScoreBoard(self)
 		multiscores[i].idx = i
 	end
 	table.sort(multiscores, sortFunction)
+	-- the winner goes into the room view's history (BGAnimations/_netroom.lua)
+	if BMSNetRoomResult then
+		pcall(BMSNetRoomResult, multiscores)
+	end
 	for i = 1, #multiscores do
 		self:GetChild(i):queuecommand("UpdateNetScore")
 		if selectedUserName and multiscores[i].user == selectedUserName then

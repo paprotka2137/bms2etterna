@@ -9,7 +9,7 @@ if dir:sub(1, 1) ~= "/" then
 end
 dir = dir .. "BGAnimations/ScreenEvaluation decorations/ecfn/"
 local W, H = 1920, 1080
-local scale = SCREEN_HEIGHT / H
+local scale = ecfnScale()
 
 ---------------------------------------------------------------------------
 -- course data
@@ -320,14 +320,14 @@ local slowColor = color("#ffa050")
 local t = Def.ActorFrame {
 	Name = "ECFNCourseResult",
 	InitCommand = function(self)
-		self:xy((SCREEN_WIDTH - W * scale) / 2, 0):zoom(scale)
+		self:xy(ecfnOX(), ecfnOY()):zoom(scale)
 	end,
 	OnCommand = function(self)
-		self:xy((SCREEN_WIDTH - W * scale) / 2, 0):zoom(scale)
+		self:xy(ecfnOX(), ecfnOY()):zoom(scale)
 	end,
 }
 
-t[#t + 1] = Box(0, 0, W, H, color("0,0,0,1"))
+t[#t + 1] = Box(-W, -H, W * 3, H * 3, color("0,0,0,1"))
 
 t[#t + 1] = Img(cleared and "upper.png" or "upper_f.png", 55, 0, 1811, 165, {
 	OnCommand = function(self)

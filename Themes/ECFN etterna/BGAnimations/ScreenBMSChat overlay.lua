@@ -418,11 +418,27 @@ local function input(event)
 	local pressOrRepeat = press or event.type == "InputEventType_Repeat"
 
 	if not open then
+		-- a chat box inside the screen (the multiplayer room view,
+		-- Scripts/BMSInlineChat.lua) takes the keys while it is typed in
+		if BMSInlineChatInput then
+			local ok, taken = pcall(BMSInlineChatInput, event)
+			if ok and taken then
+				return true
+			end
+		end
 		if press and b == "DeviceButton_t" and canOpenOn(screenName) and not ctrl() and
 			not INPUTFILTER:IsBeingPressed("left alt") and not INPUTFILTER:IsBeingPressed("right alt") and
 			not SCREENMAN:get_input_redirected(PLAYER_1) then
 			setOpen(true)
 			return true
+		end
+		-- the multiplayer room view (BGAnimations/_netroom.lua) takes its keys
+		-- here, before the song select under it gets them
+		if BMSNetRoomInput then
+			local ok, taken = pcall(BMSNetRoomInput, event)
+			if ok and taken then
+				return true
+			end
 		end
 		return false
 	end
@@ -802,6 +818,18 @@ t[#t + 1] = Def.ActorFrame {
 			self:zoom(ZOOM):diffuse(ACCENT):maxwidth((SCREEN_WIDTH - 40) / ZOOM)
 		end,
 	},
+}
+
+-- every frame: stutter diagnostics while a song is played (BMSSpectate.lua)
+-- (an ActorFrame: a plain Actor has no SetUpdateFunction)
+t[#t + 1] = Def.ActorFrame {
+	InitCommand = function(self)
+		self:SetUpdateFunction(function()
+			if BMSSpectate and BMSSpectate.frameCheck then
+				BMSSpectate.frameCheck()
+			end
+		end)
+	end,
 }
 
 -- the player's corner sign while friends watch the song

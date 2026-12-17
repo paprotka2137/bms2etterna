@@ -58,9 +58,83 @@ function getBMSPBRateForCurrentChart()
 	return best
 end
 
+-- 7k: a rival as the pacemaker (the Rival row in Player Options, Theme page).
+-- When one is picked and they have a score on the chart, the goal tracker and
+-- the score graph pace against their best EX there instead of the Pacemaker
+-- setting, which is still used on charts they have not played.
+
+-- the player's rivals for the Rival row: the chat's list (sent by the site
+-- when the game logs in), the Rivals window's (key 7) and the saved one
+function getPacemakerRivalNames()
+	local seen, out = {}, {}
+	local function add(n)
+		if n and n ~= "" and not seen[string.lower(n)] then
+			seen[string.lower(n)] = true
+			out[#out + 1] = n
+		end
+	end
+	if BMSChat and BMSChat.rivals then
+		for _, n in pairs(BMSChat.rivals) do
+			add(n)
+		end
+	end
+	if BMSRivals and BMSRivals.list then
+		for _, r in ipairs(BMSRivals.list) do
+			add(r.name)
+		end
+	end
+	add(playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).PacemakerRival)
+	table.sort(out, function(a, b)
+		return string.lower(a) < string.lower(b)
+	end)
+	return out
+end
+
+-- the picked rival's best rate (0-1) on the current chart and their nick, from
+-- the ranking site's board of the chart (Scripts/BMSRanking.lua: every
+-- player's best play there, failed ones too; the site keeps 1.0x plays only).
+-- nil when no rival is picked, they have no score on the chart, or the board
+-- is not loaded yet: then it is asked for, and BMSBoardLoaded {chartkey}
+-- comes when it is in (gameplay asks again then).
+function getPacemakerRivalRate()
+	local rival = string.lower(playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).PacemakerRival or "")
+	if rival == "" or BMSRanking == nil or not BMSRanking.available() then
+		return nil
+	end
+	local steps = GAMESTATE:GetCurrentSteps()
+	local ck = steps and steps:GetChartKey()
+	if not ck then
+		return nil
+	end
+	local c = BMSRanking.cache[ck]
+	if c == nil then
+		BMSRanking.chart(ck)
+		return nil
+	end
+	for _, row in ipairs(c.board.rows or {}) do
+		if string.lower(row.name) == rival then
+			if isO2JamPlay() then
+				-- the site keeps O2Jam scores as percent * 1000
+				return math.max(0, math.min(row.ex / 100000, 1)), row.name
+			end
+			local notes = c.board.notes or 0
+			if notes <= 0 then
+				return nil
+			end
+			return math.max(0, math.min(row.ex / (notes * 2), 1)), row.name
+		end
+	end
+	return nil
+end
+
 -- the pacemaker rate (0-1), its ECFN label row (nil: drawn as text) and the
 -- text for it. pbRate is the PB from getBMSPBRateForCurrentChart.
 function getPacemakerRate(pbRate)
+	-- a rival picked in the Rival row comes first (ported from ECFN)
+	local rivalRate, rivalName = getPacemakerRivalRate()
+	if rivalRate then
+		return rivalRate, nil, "RIVAL " .. rivalName
+	end
 	local t = find(getPacemakerSetting())
 	local goal = (playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).TargetGoal or 93) / 100
 	if t[1] == "NEXT" then

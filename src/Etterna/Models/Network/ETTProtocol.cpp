@@ -19,6 +19,7 @@
 #include "rapidjson/stringbuffer.h"
 #include <curl/curl.h>
 
+#include <algorithm>
 #include <cerrno>
 #include <chrono>
 #include <cmath>
@@ -1155,6 +1156,34 @@ ETTProtocol::handleStartChart(rapidjson::Value& payload)
 	GAMESTATE->m_bHasRoomStageSeed = roomSeed;
 	if (roomSeed)
 		GAMESTATE->m_iRoomStageSeed = payload["roomseed"].GetInt();
+	// /nofail in the room: the owner decides for everyone
+	GAMESTATE->m_iRoomNoFail =
+	  payload.HasMember("nofail") && payload["nofail"].IsBool()
+		? (payload["nofail"].GetBool() ? 1 : 0)
+		: -1;
+	// /ln in the room: everyone plays the same O2Jam LN option
+	// ("off", "FLN6", "SLN12"); none sent: everyone keeps their own
+	GAMESTATE->m_iRoomLNMod = -1;
+	GAMESTATE->m_iRoomLNRows = 0;
+	if (payload.HasMember("ln") && payload["ln"].IsString()) {
+		std::string ln = payload["ln"].GetString();
+		std::transform(ln.begin(), ln.end(), ln.begin(), ::tolower);
+		const auto rows = [&ln]() {
+			if (ln.size() <= 3 ||
+				ln.find_first_not_of("0123456789", 3) != std::string::npos)
+				return 0;
+			return std::clamp(atoi(ln.c_str() + 3), 1, 192);
+		};
+		if (ln == "off") {
+			GAMESTATE->m_iRoomLNMod = BMSLNMod_Off;
+		} else if (ln.compare(0, 3, "fln") == 0) {
+			GAMESTATE->m_iRoomLNMod = BMSLNMod_FLN;
+			GAMESTATE->m_iRoomLNRows = rows();
+		} else if (ln.compare(0, 3, "sln") == 0) {
+			GAMESTATE->m_iRoomLNMod = BMSLNMod_SLN;
+			GAMESTATE->m_iRoomLNRows = rows();
+		}
+	}
 
 	auto doc = newMsg(type);
 
@@ -1617,12 +1646,37 @@ ETTProtocol::SendChat(const std::string& message, std::string tab, int type)
 	auto& allocator = doc.GetAllocator();
 
 
+	// a bare "/ln" in a room shares the sender's own O2Jam LN option with
+	// the room: the server only sees chat, so it goes along ("/ln FLN6")
+	std::string msg = message;
+	{
+		auto lower = msg;
+		std::transform(lower.begin(), lower.end(), lower.begin(), ::tolower);
+		const auto b = lower.find_first_not_of(" \t");
+		const auto e = lower.find_last_not_of(" \t");
+		if (b != std::string::npos && lower.substr(b, e - b + 1) == "/ln") {
+			const auto& po =
+			  GAMESTATE->m_pPlayerState->m_PlayerOptions.GetPreferred();
+			switch (po.m_BMSLNMod) {
+				case BMSLNMod_FLN:
+					msg = "/ln FLN" + std::to_string(po.m_iBMSFLNGap);
+					break;
+				case BMSLNMod_SLN:
+					msg = "/ln SLN" + std::to_string(po.m_iBMSSLNLength);
+					break;
+				default:
+					msg = "/ln off";
+					break;
+			}
+		}
+	}
+
 	rapidjson::Value payload(rapidjson::Type::kObjectType);
 	{
-		if (message.length() > 500) {
-			addStringMember(payload, "msg", message.substr(0, 500), allocator);
+		if (msg.length() > 500) {
+			addStringMember(payload, "msg", msg.substr(0, 500), allocator);
 		} else {
-			addStringMember(payload, "msg", message, allocator);
+			addStringMember(payload, "msg", msg, allocator);
 		}
 		addStringMember(payload, "tab", tab, allocator);
 		payload.AddMember("msgtype", type, allocator);

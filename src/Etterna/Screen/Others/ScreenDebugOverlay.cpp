@@ -24,6 +24,8 @@
 #include "ScreenSyncOverlay.h"
 #include "Etterna/Models/Songs/Song.h"
 #include "Etterna/Singletons/SongManager.h"
+#include "Etterna/Singletons/StatsManager.h"
+#include "Etterna/Singletons/DownloadManager.h"
 #include "Etterna/Globals/StepMania.h"
 #include "Etterna/Models/Misc/ThemeMetric.h"
 #include "Etterna/FileTypes/XmlToLua.h"
@@ -780,6 +782,12 @@ class DebugLineAutoplay : public IDebugLine
 			pc = (pc == PC_CPU) ? PC_HUMAN : PC_CPU;
 		else
 			pc = (pc == PC_AUTOPLAY) ? PC_HUMAN : PC_AUTOPLAY;
+		// res extensa: no autoplay (or AI) during a BMS dan course
+		if (pc != PC_HUMAN && SONGMAN->InBMSCourse()) {
+			SCREENMAN->SystemMessage("Autoplay is off in dan courses");
+			sMessageOut = "Autoplay refused: dan course";
+			return;
+		}
 		if (GamePreferences::m_AutoPlay != PC_REPLAY &&
 			GamePreferences::m_AutoPlay != PC_SPECTATE)
 			GamePreferences::m_AutoPlay.Set(pc);
@@ -787,6 +795,18 @@ class DebugLineAutoplay : public IDebugLine
 		  GamePreferences::m_AutoPlay;
 		FOREACH_MultiPlayer(p) GAMESTATE->m_pMultiPlayerState[p]
 		  ->m_PlayerController = GamePreferences::m_AutoPlay;
+
+		// res extensa: autoplay turned on during a song disqualifies the
+		// play at once, even if it is turned off before it hits a note (the
+		// score is failed, says "Autoplay" and never reaches the ranking site)
+		if (GamePreferences::m_AutoPlay != PC_HUMAN &&
+			GamePreferences::m_AutoPlay != PC_REPLAY &&
+			GamePreferences::m_AutoPlay != PC_SPECTATE &&
+			DLMAN->InGameplay()) {
+			STATSMAN->m_CurStageStats.m_bUsedAutoplay = true;
+			STATSMAN->m_CurStageStats.m_player.m_bDisqualified = true;
+			STATSMAN->m_CurStageStats.m_player.everusedautoplay = true;
+		}
 
 		// Hide Autoplay if Alt is held down
 		bool bHoldingAlt =

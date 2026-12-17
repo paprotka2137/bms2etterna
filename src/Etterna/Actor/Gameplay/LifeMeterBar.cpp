@@ -2,6 +2,7 @@
 #include "Etterna/Actor/Base/ActorUtil.h"
 #include "Etterna/Singletons/GameState.h"
 #include "LifeMeterBar.h"
+#include "Etterna/Globals/HitchProfiler.h"
 #include "Etterna/Models/Misc/PlayerState.h"
 #include "Etterna/Singletons/PrefsManager.h"
 #include "Etterna/Models/Songs/Song.h"
@@ -609,7 +610,13 @@ FindBMSValue(const Song* song,
 		const auto ext = make_lower(GetExtension(fn));
 		// charts loaded from a bms file: header first, then md5 of the file
 		if (ext == "bms" || ext == "bme" || ext == "bml" || ext == "pms") {
-			const auto value = ReadBMSHeaderValue(fn, tag);
+			// kept until the song is reloaded (ForgetBMSFileValues): the song
+			// select read the whole bms again on every wheel step
+			const auto key = "BMS " + tag + ":" + fn;
+			auto hv = smValueCache.find(key);
+			if (hv == smValueCache.end())
+				hv = smValueCache.emplace(key, ReadBMSHeaderValue(fn, tag)).first;
+			const auto value = hv->second;
 			if (valid(value)) {
 				source = "#" + tag;
 				return value;
@@ -704,6 +711,9 @@ LifeMeterBar::FindBMSTotal(const Song* song,
 						   const Steps* steps,
 						   std::string& source)
 {
+	HitchProf::Timer prof(
+	  "GetBMSTotal " + (steps != nullptr ? steps->GetFilename() : std::string()),
+	  1.0);
 	const auto total = FindBMSValue(
 	  song,
 	  steps,

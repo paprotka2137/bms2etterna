@@ -10,7 +10,7 @@ if dir:sub(1, 1) ~= "/" then
 end
 dir = dir .. "BGAnimations/ScreenEvaluation decorations/ecfn/"
 local W, H = 1920, 1080
-local scale = SCREEN_HEIGHT / H
+local scale = ecfnScale()
 
 local function top(y, h)
 	return H - y - h
@@ -210,11 +210,17 @@ local best = {ex = nil, miss = nil, lamp = 0, score = nil}
 local localScores = {}
 do
 	local rates = SCOREMAN:GetScoresByKey(steps:GetChartKey())
+	-- the plays compared with this one: the same rules (BMS / O2Jam) and the
+	-- same rate as it
+	local myRate, myO2 = score:GetMusicRate(), isO2JamScore(score)
 	if rates then
 		for _, hsl in pairs(rates) do
 			for _, s in ipairs(hsl:GetScores()) do
-				localScores[#localScores + 1] = s
-				if s:GetScoreKey() ~= score:GetScoreKey() and s:GetMusicRate() > 0.999 then
+				local same = not bmsScoreInView or bmsScoreInView(s, steps, myRate, myO2)
+				if same then
+					localScores[#localScores + 1] = s
+				end
+				if same and s:GetScoreKey() ~= score:GetScoreKey() and (bmsScoreInView or s:GetMusicRate() > 0.999) then
 					local ex = exScore(s)
 					if best.ex == nil or ex > best.ex then
 						best.ex = ex
@@ -390,10 +396,10 @@ local RX0, RX1 = 1380, 1856 -- right card
 local t = Def.ActorFrame {
 	Name = "RXResult",
 	InitCommand = function(self)
-		self:xy((SCREEN_WIDTH - W * scale) / 2, 0):zoom(scale)
+		self:xy(ecfnOX(), ecfnOY()):zoom(scale)
 	end,
 	OnCommand = function(self)
-		self:xy((SCREEN_WIDTH - W * scale) / 2, 0):zoom(scale)
+		self:xy(ecfnOX(), ecfnOY()):zoom(scale)
 	end,
 }
 

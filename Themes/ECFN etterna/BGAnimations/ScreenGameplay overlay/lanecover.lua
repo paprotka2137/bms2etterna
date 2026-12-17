@@ -21,6 +21,7 @@ local width = nfLayout.total
 local padding = 8
 local styleType = ToEnumShortString(GAMESTATE:GetCurrentStyle():GetStyleType())
 
+if syncKeyModeSettings then syncKeyModeSettings(PLAYER_1) end
 local prefsP1 = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).LaneCover
 local enabledP1 = prefsP1 ~= 0 and GAMESTATE:IsPlayerEnabled()
 local isReverseP1 = GAMESTATE:GetPlayerState():GetCurrentPlayerOptions():UsingReverse()

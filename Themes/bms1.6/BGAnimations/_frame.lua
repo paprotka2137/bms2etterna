@@ -46,14 +46,26 @@ t[#t + 1] = Def.Quad {
 	end
 }
 
--- 7k song select: a 1px line between the profile and the rest
+-- 7k: the bottom bar as a bms1.6 status bar (user asked 2026-12-16): a
+-- raised strip, the avatar in a sunken frame, the player's numbers in sunken
+-- cells, an etched line, the Refresh songs button and a status cell on the
+-- right (_PlayerInfo.lua writes the text). 1920x1080 layout units.
 if ecfn then
-	t[#t + 1] = Def.Quad {
+	local s = ecfnScale()
+	local bar = Def.ActorFrame {
 		InitCommand = function(self)
-			self:xy(ecfnX(560), SCREEN_HEIGHT - bottomFrameHeight + 8):halign(0):valign(0)
-			self:zoomto(1, bottomFrameHeight - 16):diffuse(rxColor("line"))
-		end
+			self:xy(ecfnOX(), SCREEN_HEIGHT - 1080 * s):zoom(s)
+		end,
+		vgEdges(-1000, 959, 3920, 122, false),
+		vgEdges(18, 971, 94, 94, true),
+		vgEtchV(800, 974, 92),
+		vgButtonFace(1690, 974, 210, 38, false),
+		vgField(1330, 1024, 570, 40),
 	}
+	for i = 1, 4 do
+		bar[#bar + 1] = vgField(132 + (i - 1) * 164, 1016, 156, 52)
+	end
+	t[#t + 1] = bar
 end
 
 --[[

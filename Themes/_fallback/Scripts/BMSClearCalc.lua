@@ -861,6 +861,18 @@ local function gameNumbers(steps)
 	if v ~= BMSClearCalcVersion then return false end
 	return true, sk, w
 end
+-- The same numbers from the game's C calc at any rate (from the song cache at
+-- 1.0x, worked out from the notes once per chart and rate otherwise): the Lua
+-- calc below took up to 230 ms a chart and the song select froze for it.
+-- Returns the skills (EASY, GROOVE, HARD; no EX HARD, which then shows as
+-- HARD), false when the chart has too few notes, nil when the game can't.
+local function engineSkills(steps, rate)
+	if not steps.GetBMSClearSkills then return nil end
+	local v, sk = steps:GetBMSClearSkills(rate)
+	if v ~= BMSClearCalcVersion then return nil end
+	if not sk then return false end
+	return {sk[1], sk[2], sk[3]}
+end
 function getBMSClearDifficulty(steps, rate)
 	-- res extensa: a DP 14K chart on the DP tables' δ / ★ (Scripts/DPClearCalc.lua)
 	if isDPSteps and isDPSteps(steps) and getDPClearDifficulty then
@@ -871,10 +883,16 @@ function getBMSClearDifficulty(steps, rate)
 	local key = steps:GetChartKey() .. "@" .. string.format("%.2f", rate)
 	local sk = cache[key]
 	if not sk then
-		local t, col = readNotes(steps, rate)
-		if not t then return nil end
-		sk = bmsClearSkills(t, col, steps:GetBMSTotal())
-		if not sk then return nil end
+		local esk = engineSkills(steps, rate)
+		if esk == false then return nil end
+		if esk then
+			sk = esk
+		else
+			local t, col = readNotes(steps, rate)
+			if not t then return nil end
+			sk = bmsClearSkills(t, col, steps:GetBMSTotal())
+			if not sk then return nil end
+		end
 		cache[key] = sk
 	end
 	local sc = shownScale(steps)

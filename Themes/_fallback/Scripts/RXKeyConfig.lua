@@ -1,3 +1,42 @@
+-- res extensa: the key config (ScreenMapControllers) in the Poster style for
+-- every theme, like the main menu's options screens (04 RXOptions.lua). It
+-- was Res Extensa's own (r11); moved here so ECFN, bms1.6 and the others get
+-- it too (user asked 2026-12-15). The drawing helpers below stand in for Res
+-- Extensa's rxColor / rxFont / rxZoom / rxLabel / rxHLine, on the RXO fonts
+-- and colors (Fonts/rxo), so a theme's own palette doesn't change the screen.
+local kcPalette = {line2 = "#333333", line = "#333333", muted = "#8a8a8a", dim = "#5a5a5a", white = "#ffffff", lime = "#d4ff3a", text = "#ededed", bg = "#0c0c0c"}
+function rxkcColor(name, alpha)
+	local c = color(kcPalette[name] or name)
+	if alpha then
+		c[4] = alpha
+	end
+	return c
+end
+rxkcFont = {heavy = "RXO Heavy", black = "RXO Black", normal = "RXO Normal", semibold = "RXO SemiBold"}
+local kcEm = {["RXO Heavy"] = 48, ["RXO Black"] = 96, ["RXO Normal"] = 24, ["RXO SemiBold"] = 24}
+function rxkcZoom(font, px)
+	return px / (kcEm[font] or 24)
+end
+function rxkcLabel(font, x, y, px, align, text, c, maxw)
+	local z = rxkcZoom(font, px)
+	return LoadFont(font) .. {
+		InitCommand = function(self)
+			self:xy(x, y):halign(align or 0):valign(0.5):zoom(z):diffuse(c or rxkcColor("muted"))
+			if maxw then
+				self:maxwidth(maxw / z)
+			end
+			self:settext(text)
+		end,
+	}
+end
+function rxkcHLine(x, y, w, c)
+	return Def.Quad {
+		InitCommand = function(self)
+			self:halign(0):valign(0):xy(x, y):zoomto(w, 1):diffuse(c or rxkcColor("line"))
+		end,
+	}
+end
+
 -- Res Extensa: the key config screen (ScreenMapControllers), Poster style
 -- (r11). The engine builds the rows: one per button with its name, its menu
 -- use and six key slots (1P side primary / secondary / default, then the 2P
@@ -28,20 +67,21 @@ rxKC = {
 local INK = "#0a0a0a"
 
 local function sc()
-	return SCREEN_HEIGHT / 1080
+	return math.min(SCREEN_HEIGHT / 1080, SCREEN_WIDTH / 1920)
 end
 
 function rxKCX(x)
-	return ecfnX(x)
+	return rxoX and rxoX(x) or (SCREEN_WIDTH - 1920 * sc()) / 2 + x * sc()
 end
 
+-- the 1920x1080 frame is centered vertically when the screen is narrower than 16:9
 function rxKCY(y)
-	return y * sc()
+	return (SCREEN_HEIGHT - 1080 * sc()) / 2 + y * sc()
 end
 
 -- zoom of RX Heavy (the screen's "title" and "entry" fonts) at px pixels
 function rxKCZoom(px)
-	return rxZoom("RX Heavy", px) * sc()
+	return rxkcZoom("RXO Heavy", px) * sc()
 end
 
 -- the buttons, grouped by key mode. Played columns:
@@ -160,7 +200,7 @@ function rxKCMenu(self)
 	self:settext(menuNames[s] or string.upper(s))
 	self:halign(0):valign(0.5):xy(rxKCX(rxKC.MENUX), 0):zoom(z)
 	self:maxwidth((rxKC.GROUP1 - rxKC.MENUX - 24) * sc() / z)
-	self:diffuse(rxColor("muted")):shadowlength(0)
+	self:diffuse(rxkcColor("muted")):shadowlength(0)
 end
 
 -- the key slots
@@ -183,9 +223,9 @@ function rxKCSlotPaint(self)
 	if self.rxWait or self.rxFocus then
 		c = color(INK)
 	elseif self.rxMark then
-		c = rxColor("lime")
+		c = rxkcColor("lime")
 	elseif isDefault or unused(self) then
-		c = rxColor("dim")
+		c = rxkcColor("dim")
 	else
 		c = color("#ffffff")
 	end
@@ -243,16 +283,16 @@ function rxKCHeadOn(self)
 	local z = rxKCZoom(14)
 	self:settext(string.upper(self:GetText() or ""))
 	self:halign(0.5):valign(0.5):y(0):zoom(z):shadowlength(0):stopeffect()
-	self:diffuse(rxColor("muted"))
+	self:diffuse(rxkcColor("muted"))
 end
 
 function rxKCHeadFocus(self, on)
-	self:stopeffect():diffuse(on and rxColor("lime") or rxColor("muted"))
+	self:stopeffect():diffuse(on and rxkcColor("lime") or rxkcColor("muted"))
 end
 
 -- the input devices list, small, by the title
 function rxKCDevices(self)
 	local z = rxKCZoom(16)
-	self:halign(0):valign(0):zoom(z):diffuse(rxColor("muted")):shadowlength(0)
+	self:halign(0):valign(0):zoom(z):diffuse(rxkcColor("muted")):shadowlength(0)
 	self:maxwidth(520 * sc() / z)
 end

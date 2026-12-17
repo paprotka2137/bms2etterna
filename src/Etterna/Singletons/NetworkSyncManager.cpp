@@ -970,6 +970,9 @@ class LunaNetworkSyncManager : public Luna<NetworkSyncManager>
 		p->spectating = true;
 		p->spectatingWho = who;
 		p->liveSpectate = true;
+		p->liveDataSeconds = -1000.F;
+		p->liveDataComplete = false;
+		p->liveBuffering = false;
 		REPLAYS->InitReplayPlaybackForSpectate(
 		  who, ck, FArg(3), FArg(4), FArg(5), IArg(6), SArg(7));
 		lua_pushboolean(L, true);
@@ -982,6 +985,20 @@ class LunaNetworkSyncManager : public Luna<NetworkSyncManager>
 			return 1;
 		}
 		lua_pushinteger(L, p->FeedLiveEvents(SArg(1), SArg(2)));
+		return 1;
+	}
+	// SetLiveDataTime(seconds, complete): see liveDataSeconds
+	static int SetLiveDataTime(T* p, lua_State* L)
+	{
+		if (p->liveSpectate) {
+			p->liveDataSeconds = FArg(1);
+			p->liveDataComplete = lua_toboolean(L, 2) != 0;
+		}
+		return 0;
+	}
+	static int IsLiveBuffering(T* p, lua_State* L)
+	{
+		lua_pushboolean(L, p->liveSpectate && p->liveBuffering);
 		return 1;
 	}
 	static int StopLiveSpectate(T* p, lua_State* L)
@@ -1006,6 +1023,8 @@ class LunaNetworkSyncManager : public Luna<NetworkSyncManager>
 		ADD_METHOD(StartLiveSpectate);
 		ADD_METHOD(FeedLiveEvents);
 		ADD_METHOD(StopLiveSpectate);
+		ADD_METHOD(SetLiveDataTime);
+		ADD_METHOD(IsLiveBuffering);
 		ADD_METHOD(IsLiveSpectating);
 		ADD_METHOD(GetEvalScores);
 		ADD_METHOD(GetMPLeaderboard);

@@ -188,27 +188,54 @@ JsonString(const rapidjson::Value& o, const char* key) -> std::string
 const std::string TABLE_DIR = "/Assets/BMSTables/";
 
 bool g_bLoaded = false;
+// Reload() asked to look at the files again
+bool g_bCheckFiles = false;
 std::vector<TableDef> g_JsonTables;
+// what the files held when they were read (path -> hash of the contents)
+std::map<std::string, size_t> g_FileHashes;
+// goes up every time the table definitions are read again (Build's cache)
+int g_iGeneration = 0;
 
-void
-LoadJson()
+auto
+ReadTableFiles(std::map<std::string, std::string>& contents) -> std::map<std::string, size_t>
 {
-	if (g_bLoaded) {
-		return;
-	}
-	g_bLoaded = true;
-	g_JsonTables.clear();
-
+	std::map<std::string, size_t> hashes;
 	std::vector<std::string> files;
 	FILEMAN->GetDirListingWithMultipleExtensions(
 	  TABLE_DIR, { "json" }, files, ONLY_FILE, true);
-	std::sort(files.begin(), files.end());
 	for (const auto& path : files) {
 		std::string json;
 		if (!GetFileContents(path, json)) {
 			Locator::getLogger()->warn("BMS tables: could not read {}", path);
 			continue;
 		}
+		hashes[path] = std::hash<std::string>{}(json);
+		contents[path] = std::move(json);
+	}
+	return hashes;
+}
+
+void
+LoadJson()
+{
+	if (g_bLoaded && !g_bCheckFiles) {
+		return;
+	}
+	std::map<std::string, std::string> contents;
+	auto hashes = ReadTableFiles(contents);
+	if (g_bLoaded && hashes == g_FileHashes) {
+		// the same files: nothing to read again
+		g_bCheckFiles = false;
+		return;
+	}
+	g_bLoaded = true;
+	g_bCheckFiles = false;
+	g_FileHashes = std::move(hashes);
+	++g_iGeneration;
+	g_JsonTables.clear();
+
+	// std::map: the files in name order
+	for (auto& [path, json] : contents) {
 		if (json.rfind("\xEF\xBB\xBF", 0) == 0) {
 			json.erase(0, 3);
 		}
@@ -336,14 +363,28 @@ PackTable(const std::string& group,
 	return best;
 }
 
-auto
-TitleLess(const Entry& a, const Entry& b) -> bool
+// by title, case ignored; each title is lower-cased once, not in every
+// comparison of the sort
+void
+SortByTitle(std::vector<Entry>& entries)
 {
-	const auto ta = make_lower(a.song != nullptr ? a.song->GetDisplayFullTitle()
-												 : a.title);
-	const auto tb = make_lower(b.song != nullptr ? b.song->GetDisplayFullTitle()
-												 : b.title);
-	return ta < tb;
+	std::vector<std::pair<std::string, size_t>> keys;
+	keys.reserve(entries.size());
+	for (size_t i = 0; i < entries.size(); ++i) {
+		const auto& e = entries[i];
+		keys.emplace_back(
+		  make_lower(e.song != nullptr ? e.song->GetDisplayFullTitle() : e.title),
+		  i);
+	}
+	std::stable_sort(keys.begin(), keys.end(), [](const auto& a, const auto& b) {
+		return a.first < b.first;
+	});
+	std::vector<Entry> sorted;
+	sorted.reserve(entries.size());
+	for (const auto& k : keys) {
+		sorted.emplace_back(std::move(entries[k.second]));
+	}
+	entries = std::move(sorted);
 }
 
 } // namespace
@@ -373,11 +414,36 @@ Table::NumAvailable() const -> int
 void
 Reload()
 {
-	g_bLoaded = false;
+	g_bCheckFiles = true;
 }
 
+namespace {
 auto
-Build(const std::vector<Song*>& songs) -> std::vector<Table>
+BuildTables(const std::vector<Song*>& songs) -> std::vector<Table>;
+} // namespace
+
+auto
+Build(const std::vector<Song*>& songs) -> const std::vector<Table>&
+{
+	static std::vector<Table> s_tables;
+	static std::vector<Song*> s_songs;
+	static int s_generation = -1;
+	static bool s_built = false;
+
+	LoadJson();
+	if (s_built && s_generation == g_iGeneration && s_songs == songs) {
+		return s_tables;
+	}
+	s_tables = BuildTables(songs);
+	s_songs = songs;
+	s_generation = g_iGeneration;
+	s_built = true;
+	return s_tables;
+}
+
+namespace {
+auto
+BuildTables(const std::vector<Song*>& songs) -> std::vector<Table>
 {
 	const auto defs = Definitions();
 
@@ -522,7 +588,7 @@ Build(const std::vector<Song*>& songs) -> std::vector<Table>
 			lv.level = l;
 			lv.label = d.symbol + l;
 			lv.entries = std::move(levels[l]);
-			std::stable_sort(lv.entries.begin(), lv.entries.end(), TitleLess);
+			SortByTitle(lv.entries);
 			t.levels.emplace_back(std::move(lv));
 		}
 		out.emplace_back(std::move(t));
@@ -533,5 +599,6 @@ Build(const std::vector<Song*>& songs) -> std::vector<Table>
 	});
 	return out;
 }
+} // namespace
 
 } // namespace BMSTableBrowser

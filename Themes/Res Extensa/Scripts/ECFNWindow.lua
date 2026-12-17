@@ -23,7 +23,9 @@ ECFNWindow = {
 local W = ECFNWindow
 do
 	local sh, sw = SCREEN_HEIGHT or 480, SCREEN_WIDTH or 854
-	local scale = sh / 1080
+	-- same fit as ecfnScale/ecfnX (Scripts/BMSRules.lua): the 1920x1080 frame
+	-- fitted into the screen whatever its aspect
+	local scale = math.min(sh / 1080, sw / 1920)
 	local wheelX = (sw - 1920 * scale) / 2 + 1250 * scale
 	W.width = math.floor(math.max(400, math.min(520, wheelX - W.x - 20)))
 end
@@ -81,19 +83,19 @@ function ECFNWindow.frame(tab, name, onShow)
 	-- at the top left corner
 	t[#t + 1] = Def.Quad {
 		InitCommand = function(self)
-			self:xy(W.x, W.top - 4):halign(0):valign(0):zoomto(W.width, math.max(1, 2 * SCREEN_HEIGHT / 1080))
+			self:xy(W.x, W.top - 4):halign(0):valign(0):zoomto(W.width, math.max(1, 2 * ecfnScale()))
 			self:diffuse(rxColor("white"))
 		end,
 	}
 	t[#t + 1] = Def.Quad {
 		InitCommand = function(self)
-			self:xy(W.x + W.width, W.top - 4):halign(0):valign(0):zoomto(math.max(1, 2 * SCREEN_HEIGHT / 1080), W.bottom() - W.top + 4)
+			self:xy(W.x + W.width, W.top - 4):halign(0):valign(0):zoomto(math.max(1, 2 * ecfnScale()), W.bottom() - W.top + 4)
 			self:diffuse(rxColor("white"))
 		end,
 	}
 	t[#t + 1] = Def.Quad {
 		InitCommand = function(self)
-			self:xy(W.x, W.top - 4):halign(0):valign(0):zoomto(40 * SCREEN_HEIGHT / 1080, 6 * SCREEN_HEIGHT / 1080)
+			self:xy(W.x, W.top - 4):halign(0):valign(0):zoomto(40 * ecfnScale(), 6 * ecfnScale())
 			self:diffuse(rxColor("lime"))
 		end,
 	}

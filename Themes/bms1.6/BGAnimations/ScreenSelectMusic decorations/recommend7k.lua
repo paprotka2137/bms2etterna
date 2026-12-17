@@ -29,6 +29,10 @@ local W = ECFNWindow
 local tab = 12
 local listY = W.top + 80
 local rows = 16
+
+-- bms1.6: as many rows as fit above the window's bottom edge (the page
+-- buttons sit under the rows, the 1-8 tabs under the window)
+rows = math.max(8, math.min(rows, math.floor((W.bottom() - listY - 24) / W.rowH)))
 local page = 0
 -- kept in globals so the choices stay when the screen is reloaded
 BMSRecommendMode = BMSRecommendMode or "hard"
