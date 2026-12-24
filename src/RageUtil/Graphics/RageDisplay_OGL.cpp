@@ -1,6 +1,8 @@
 #include "Etterna/Globals/global.h"
 #include "RageDisplay_OGL.h"
 #include "RageDisplay_OGL_Helpers.h"
+
+#include <atomic>
 #include "Etterna/Models/Misc/EnumHelper.h"
 #include "Etterna/Models/Misc/LocalizedString.h"
 #include "Etterna/Singletons/PrefsManager.h"
@@ -862,8 +864,24 @@ RageDisplay_Legacy::TryVideoMode(const VideoModeParams& p, bool& bNewDeviceOut)
 int
 RageDisplay_Legacy::GetMaxTextureSize() const
 {
-	GLint size;
-	glGetIntegerv(GL_MAX_TEXTURE_SIZE, &size);
+	// res extensa: asked once, on the main thread (the log line at startup).
+	// The song select's background pictures are prepared on another thread
+	// (RageTexturePreload), which has no GL context: glGetIntegerv did
+	// nothing there and the size came back as garbage, often 0, and
+	// RageBitmapTexture's "w 8, 0" assert killed the game on hover (0.2.8,
+	// OpenGL only; Vulkan keeps its own value).
+	static std::atomic<GLint> cached{ 0 };
+	auto size = cached.load();
+	if (size <= 0) {
+		GLint queried = 0;
+		glGetIntegerv(GL_MAX_TEXTURE_SIZE, &queried);
+		if (queried > 0) {
+			cached.store(queried);
+			size = queried;
+		} else {
+			size = 2048; // every GL card does at least this much
+		}
+	}
 	return size;
 }
 
@@ -958,7 +976,10 @@ RageDisplay_Legacy::CreateScreenshot()
 
 		DebugFlushGLErrors();
 
-		glReadBuffer(GL_FRONT);
+		// res extensa: the back buffer, which holds the last frame drawn.
+		// The front buffer of a window is not readable on composited
+		// desktops (Xwayland, gamescope): it came back as noise.
+		glReadBuffer(GL_BACK);
 		DebugAssertNoGLError();
 
 		glReadPixels(0,

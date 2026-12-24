@@ -433,13 +433,12 @@ Screen::PassInputToLua(const InputEventPlus& input)
 	lua_setfield(L, -2, "button");
 	Enum::Push(L, input.type);
 	lua_setfield(L, -2, "type");
-	char s[MB_LEN_MAX];
-	wctomb(s, INPUTMAN->DeviceInputToChar(input.DeviceI, true));
-	LuaHelpers::Push(L, std::string(1, s[0]));
+	// UTF-8, so keys like ö ä reach Lua whole (wctomb gave one broken byte)
+	LuaHelpers::Push(
+	  L, WcharToUTF8(INPUTMAN->DeviceInputToChar(input.DeviceI, true)));
 	lua_setfield(L, -2, "char");
-	char snm[MB_LEN_MAX];
-	wctomb(snm, INPUTMAN->DeviceInputToChar(input.DeviceI, false));
-	LuaHelpers::Push(L, std::string(1, snm[0]));
+	LuaHelpers::Push(
+	  L, WcharToUTF8(INPUTMAN->DeviceInputToChar(input.DeviceI, false)));
 	lua_setfield(L, -2, "charNoModifiers");
 	LuaHelpers::Push(
 	  L, GameButtonToString(INPUTMAPPER->GetInputScheme(), input.MenuI));

@@ -5,9 +5,12 @@
 #include "LifeMeter.h"
 #include "Etterna/Models/Misc/ThemeMetric.h"
 
+#include <map>
+
 class StreamDisplay;
 class Song;
 class Steps;
+class HighScore;
 
 /** @brief The player's life represented as a bar. */
 class LifeMeterBar : public LifeMeter
@@ -55,6 +58,17 @@ class LifeMeterBar : public LifeMeter
 	/** @brief Forget TOTAL / RANK values read off chart files, so the next
 	 * lookup reads the files again (song reload) */
 	static void ForgetBMSFileValues();
+	/** @brief One BMS gauge (0 EASY .. 4 DEATH) of a saved play, played
+	 * again from its replay with the notes judged on the given judge rank
+	 * (BMSJudgeRank), the way the gauge ran in the game: a long note counts
+	 * when it ends (a BAD when let go). out gets the gauge (0-1) by second
+	 * of the song at rate, like PlayerStageStats::m_BMSGaugeRecord. False
+	 * when it can't (no replay, O2Jam or dan course play). Empty POORs come
+	 * from the recorded input data when the score has it. */
+	static bool ReplayBMSGauge(HighScore& hs,
+							   int gauge,
+							   int rank,
+							   std::map<float, float>& out);
 
   private:
 	// BMS (beatoraja) gauge, used instead of the normal bar on 7k charts.

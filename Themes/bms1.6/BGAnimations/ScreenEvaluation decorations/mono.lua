@@ -171,11 +171,34 @@ end
 
 -- frame of the ECFN clear lamp sheet:
 -- 0 NO PLAY 1 FAILED 4 E-CLEAR 5 CLEAR 6 H-CLEAR 7 EXH-CLEAR 8 F-COMBO 9 PERFECT 10 MAX
+-- a replay's result: the engine marks the replay's own score failed (a
+-- replay counts as autoplay), its lamp is the one of the score replayed
+local function replayedScore(s)
+	if s == nil or REPLAYS == nil or
+		GAMESTATE:GetPlayerState():GetPlayerController() ~= "PlayerController_Replay" then
+		return s
+	end
+	local cur = STATSMAN:GetCurStageStats():GetPlayerStageStats():GetHighScore()
+	if cur == nil or cur:GetScoreKey() ~= s:GetScoreKey() then
+		return s
+	end
+	local r = REPLAYS:GetActiveReplay()
+	local key, ck = r and r:GetScoreKey(), r and r:GetChartKey()
+	for _, t in pairs(key and ck and SCOREMAN:GetScoresByKey(ck) or {}) do
+		for _, o in ipairs(t:GetScores()) do
+			if o:GetScoreKey() == key then
+				return o
+			end
+		end
+	end
+	return s
+end
+
 local function lampFrame(s)
 	if s == nil then
 		return 0
 	end
-	local lamp = getBMSLampFromScore(s)
+	local lamp = getBMSLampFromScore(replayedScore(s))
 	-- a full combo comes and goes with the judge rank, the clear doesn't
 	local r = viewTNS(s)
 	if r and lamp ~= 6 then
@@ -236,8 +259,14 @@ do
 		end
 	end
 	local found = false
-	for _, s in ipairs(localScores) do
+	local replayed = replayedScore(score)
+	for i, s in ipairs(localScores) do
 		if s:GetScoreKey() == score:GetScoreKey() then
+			found = true
+		elseif replayed ~= score and s:GetScoreKey() == replayed:GetScoreKey() then
+			-- a replay's result takes the place of the score replayed, it
+			-- is not a score of its own
+			localScores[i] = score
 			found = true
 		end
 	end
@@ -268,8 +297,13 @@ local targetEx = curRank == 1 and maxEx or djBorder(1)
 -- LR2 windows the score was judged on, and fast/slow per judgment from the replay
 local judgeRank = viewRank
 local windows = getBMSWindowsMs(judgeRank)
--- the gauge went by the chart's own #RANK
-local gaugeWindows = getBMSWindowsMs(chartRank or playedRank)
+-- the gauge went by the chart's own #RANK (the picked one for a chart
+-- without one). Another judge rank shows the gauge as it would have gone on
+-- that rank: the play replayed from its replay with the notes judged there.
+local gaugeRank = chartRank or playedRank
+local gaugeOnPlayedRank = not canRejudge or viewRank == gaugeRank
+local gaugeViewRank = gaugeOnPlayedRank and gaugeRank or viewRank
+local gaugeWindows = getBMSWindowsMs(gaugeViewRank)
 local finalSecond = math.max(steps:GetLastSecond(), 1)
 local td = steps:GetTimingData()
 -- O2Jam windows follow the bpm: each note by its own, the graphs by the
@@ -310,6 +344,45 @@ do
 				slow[j] = slow[j] + 1
 			elseif o < 0 then
 				fast[j] = fast[j] + 1
+			end
+		end
+	end
+	-- LR2: a long note let go before its end is one BAD whatever its head
+	-- got (Player.cpp; the totals count it so): it moves from its head's
+	-- judgment to a FAST BAD, let go early. O2Jam judges its tails apart.
+	if not o2jam then
+		local trk = replay:GetTrackVector() or {}
+		local heads = {}
+		for i in ipairs(dvt) do
+			if types[i] == "TapNoteType_HoldHead" and trk[i] and nrt[i] then
+				heads[trk[i]] = heads[trk[i]] or {}
+				table.insert(heads[trk[i]], i)
+			end
+		end
+		for _, h in pairs(heads) do
+			table.sort(h, function(a, b) return nrt[a] < nrt[b] end)
+		end
+		local moved = {}
+		for _, d in ipairs(replay:GetHoldNoteVector() or {}) do
+			local head
+			for _, i in ipairs(heads[d.track] or {}) do
+				if nrt[i] > d.row then
+					break
+				end
+				head = i
+			end
+			if head and not moved[head] then
+				moved[head] = true
+				local o = dvt[head]
+				local j = offsetJudgment(o, nil)
+				if j <= 3 then
+					if o > 0 then
+						slow[j] = slow[j] - 1
+					elseif o < 0 then
+						fast[j] = fast[j] - 1
+					end
+					fast[4] = fast[4] + 1
+				end
 			end
 		end
 	end
@@ -553,6 +626,16 @@ local usedGAS = string.lower(score:GetModifiers() or ""):find("gas", 1, true) ~=
 local shownGauge = gaugeName
 if usedGAS and not cleared then
 	shownGauge = "Easy"
+	-- it falls back to its minimum gauge (EASY unless one was set): the
+	-- lowest gauge that ran
+	if isCurrentPlay and pss.GetBMSGaugeRecord then
+		for i, g in ipairs({"Easy", "Groove", "Hard", "ExHard", "Death"}) do
+			if pss:GetBMSGaugeRecord(i - 1, 1, 1) then
+				shownGauge = g
+				break
+			end
+		end
+	end
 end
 
 -- LR2 gauge tables (same as LifeMeterBar.cpp BMS_GAUGES):
@@ -616,11 +699,27 @@ local function simulateGauge(name, samples)
 	local out = {}
 	local value = p[3]
 	local k = 1
+	-- O2Jam pills (Player::O2JamPill): 15 COOLs in a row give one, 5 at most;
+	-- a BAD uses one up and counts as a COOL, anything but a COOL starts over
+	local pills, streak = 0, 0
 	for i = 1, samples do
 		local tEnd = (i / samples) * finalSecond
 		while k <= #order and order[k][1] <= tEnd do
+			local jg = order[k][4]
+			if o2jam then
+				if jg == 4 and pills > 0 then
+					pills, streak, jg = pills - 1, 0, 1
+				elseif jg <= 2 then
+					streak = streak + 1
+					if streak >= 15 then
+						streak, pills = 0, math.min(pills + 1, 5)
+					end
+				else
+					streak = 0
+				end
+			end
 			if value > 0 or not p[1] then
-				local inc = change[order[k][4]]
+				local inc = change[jg]
 				if inc < 0 and value < p[7] then
 					inc = inc * p[8]
 				end
@@ -647,11 +746,8 @@ local gaugeLine = {
 local viewGauges = {}
 if o2jam then
 	viewGauges = {"Hard"}
-elseif usedGAS then
-	for g = 1, gaugeIndex[gaugeName] or 2 do
-		viewGauges[#viewGauges + 1] = gaugeOrder[g]
-	end
 else
+	-- with auto shift too: the gauges that didn't run are replayed
 	viewGauges = gaugeOrder
 end
 local viewIndex = 1
@@ -663,15 +759,25 @@ end
 
 local lifeCache = {}
 local function gaugeLife(name, samples)
-	if lifeCache[name] then
-		return lifeCache[name]
+	-- by gauge and sample count: callers ask for different widths
+	local cacheKey = name .. ":" .. tostring(samples)
+	if lifeCache[cacheKey] then
+		return lifeCache[cacheKey]
 	end
 	local life
-	local rec = isCurrentPlay and pss.GetBMSGaugeRecord and
-		pss:GetBMSGaugeRecord(gaugeIndex[name] - 1, finalSecond / math.max(score:GetMusicRate(), 0.01), samples)
+	local lastSecond = finalSecond / math.max(score:GetMusicRate(), 0.01)
+	local rec = gaugeOnPlayedRank and isCurrentPlay and pss.GetBMSGaugeRecord and
+		pss:GetBMSGaugeRecord(gaugeIndex[name] - 1, lastSecond, samples)
+	-- a score opened again, a gauge that didn't run or another judge rank:
+	-- the engine plays the gauge again from the replay, by the game's own
+	-- rules (a long note counts when it ends, a BAD when let go; empty POORs
+	-- are not in replays)
+	if not rec and not o2jam and score.GetBMSGaugeGraph then
+		rec = score:GetBMSGaugeGraph(gaugeIndex[name] - 1, gaugeViewRank, lastSecond, samples)
+	end
 	if rec then
 		life = rec
-	elseif not usedGAS and name == gaugeName and isCurrentPlay then
+	elseif not usedGAS and name == gaugeName and isCurrentPlay and gaugeOnPlayedRank and not pss.GetBMSGaugeRecord then
 		local rate = score:GetMusicRate()
 		rate = rate > 0 and rate or 1
 		life = pss:GetLifeRecord(finalSecond / rate, samples)
@@ -686,7 +792,7 @@ local function gaugeLife(name, samples)
 	else
 		life = simulateGauge(name, samples)
 	end
-	lifeCache[name] = life
+	lifeCache[cacheKey] = life
 	return life
 end
 
@@ -764,6 +870,9 @@ do
 		if view ~= gaugeName then
 			text = text .. "  >  " .. names[view]
 		end
+		if not o2jam and not gaugeOnPlayedRank then
+			text = text .. "  ON " .. string.upper(getBMSOptionName("JudgeRank", viewRank)) .. " JUDGE"
+		end
 		return text
 	end
 	local label = Text(rxFont.normal, GX, GY - 20, 14, 0, 500, gaugeText(), rxColor("muted"))
@@ -827,7 +936,10 @@ end
 ---------------------------------------------------------------------------
 
 local lampText = rxLampLabel(curLamp)
-if curLamp >= 4 and curLamp <= 7 then
+if curLamp == 5 then
+	-- the groove gauge's lamp label is already "CLEAR"
+	lampText = "GROOVE CLEAR"
+elseif curLamp >= 4 and curLamp <= 7 then
 	lampText = lampText .. " CLEAR"
 end
 local newLamp = curLamp > best.lamp and curLamp >= 2
@@ -1148,6 +1260,13 @@ local function rowY(k)
 	return rowY0 + rowH * (k - 1)
 end
 
+-- the result of a multiplayer round: the room's scores get a tab of their own
+if not rebuilt then
+	BMSResultView.inRoom = Var("LoadingScreen") == "ScreenNetEvaluation"
+end
+local inRoom = BMSResultView.inRoom == true
+local summaryW = inRoom and 230 or 330 -- three tabs leave less room beside them
+
 -- local ranking: every local score on this chart by EX score
 do
 	local outer = t
@@ -1169,7 +1288,7 @@ do
 	if bestPos then
 		summary = "best #" .. bestPos .. "   ·   " .. summary
 	end
-	t[#t + 1] = Text(rxFont.normal, RX1, RY, 14, 1, 330, summary, rxColor("muted"))
+	t[#t + 1] = Text(rxFont.normal, RX1, RY, 14, 1, summaryW, summary, rxColor("muted"))
 
 	for k = 1, math.min(10, #localScores) do
 		local s = localScores[k]
@@ -1212,7 +1331,7 @@ local function RankTab(label, x, isOn)
 			self:halign(0):xy(x, RY):zoom(rxZoom(rxFont.normal, 16)):settext(label)
 		end,
 		SwitchMessageCommand = function(self, p)
-			self:diffuse(isOn(p.ir) and rxColor("white") or rxColor("muted"))
+			self:diffuse(isOn(p.view) and rxColor("white") or rxColor("muted"))
 		end,
 	}
 end
@@ -1222,7 +1341,11 @@ end
 local hasIR = BMSRanking and BMSRanking.loggedIn()
 if hasIR then
 	local R = BMSRanking
+	-- the site keeps O2Jam mode plays of a BMS chart on an "O" key
 	local ck = steps:GetChartKey()
+	if o2jam and not isO2JamSteps(steps) then
+		ck = "O" .. ck:sub(2)
+	end
 	local board
 
 	local ir = Def.ActorFrame {
@@ -1248,7 +1371,7 @@ if hasIR then
 			if params.ok and not rebuilt then
 				R.sendUnrankedCalc(params.chartkey, params.response)
 			end
-			if params.chartkey == ck then
+			if params.chartkey == ck or params.chartkey == steps:GetChartKey() then
 				R.forget(ck)
 				board = R.chart(ck)
 				self:playcommand("Show")
@@ -1272,7 +1395,7 @@ if hasIR then
 
 	ir[#ir + 1] = LoadFont(rxFont.normal) .. {
 		InitCommand = function(self)
-			self:halign(1):xy(RX1, RY):zoom(rxZoom(rxFont.normal, 14)):maxwidth(330 / rxZoom(rxFont.normal, 14)):diffuse(rxColor("muted"))
+			self:halign(1):xy(RX1, RY):zoom(rxZoom(rxFont.normal, 14)):maxwidth(summaryW / rxZoom(rxFont.normal, 14)):diffuse(rxColor("muted"))
 		end,
 		ShowCommand = function(self)
 			if not board or board.err then
@@ -1376,42 +1499,201 @@ if hasIR then
 	t[#t + 1] = ir
 end
 
+-- multiplayer: everyone's score of this round, best first
+-- (Themes/_fallback/Scripts/BMSRoomScores.lua). They come from the server one
+-- by one as the players finish and stay on the judge rank each player had.
+if inRoom then
+	local ROOM_ROWS = 10
+	local list = {}
+	-- the last row is you when you are further down
+	local function rowFor(k)
+		if k == ROOM_ROWS then
+			for i = k + 1, #list do
+				if list[i].me then
+					return list[i]
+				end
+			end
+		end
+		return list[k]
+	end
+	local room = Def.ActorFrame {
+		Name = "RoomRanking",
+		BeginCommand = function(self)
+			self:playcommand("Show")
+		end,
+		NewMultiScoreMessageCommand = function(self)
+			self:playcommand("Show")
+		end,
+		ShowCommand = function(self)
+			list = BMSRoomScores(score, notes)
+			if not rebuilt then
+				BMSRoomWinner(list)
+			end
+			self:playcommand("Rows")
+		end,
+	}
+	room[#room + 1] = Text(rxFont.normal, RX1, RY, 14, 1, summaryW, "", rxColor("muted")) .. {
+		RowsCommand = function(self)
+			local place
+			for i, e in ipairs(list) do
+				if e.me then
+					place = i
+				end
+			end
+			local text = string.format("#%d of %d", place or 0, #list)
+			if viewRank ~= playedRank then
+				text = text .. "   ·   as played"
+			end
+			self:settext(text)
+		end,
+	}
+	for k = 1, ROOM_ROWS do
+		local y = rowY(k)
+		local row = Def.ActorFrame {
+			RowsCommand = function(self)
+				local e = rowFor(k)
+				self:visible(e ~= nil)
+				if e then
+					self:playcommand("Row", {row = e})
+				end
+			end,
+			OnCommand = function(self)
+				fadeIn(self, 100 + 20 * k, 100)
+			end,
+		}
+		row[#row + 1] = Box(RX0, y - rowH / 2 + 2, RX1 - RX0, rowH - 4, rxColor("white", 0.08)) .. {
+			RowCommand = function(self, p)
+				self:visible(p.row.me)
+			end,
+		}
+		row[#row + 1] = Box(RX0, y + rowH / 2 - 1, RX1 - RX0, 1, rxColor("white", 0.06))
+		row[#row + 1] = Text(rxFont.semibold, RX0 + 30, y, 17, 1, 40, "") .. {
+			RowCommand = function(self, p)
+				local r = p.row.place
+				self:settext(tostring(r))
+				self:diffuse(r == 1 and rxColor("gold") or r == 2 and rxColor("silver") or r == 3 and rxColor("bronze") or rxColor("muted"))
+			end,
+		}
+		row[#row + 1] = Box(RX0 + 42, y - 12, 6, 24, rxColor("noplay")) .. {
+			RowCommand = function(self, p)
+				self:diffuse(rxSiteLampColor(p.row.lamp))
+			end,
+		}
+		row[#row + 1] = Text(rxFont.normal, RX0 + 64, y, 16, 0, 140, "") .. {
+			RowCommand = function(self, p)
+				local e = p.row
+				local name = e.name
+				if math.abs(e.speed - score:GetMusicRate()) > 0.001 then
+					name = name .. "  " .. getRateString(notShit.round(e.speed, 3))
+				end
+				self:settext(name):diffuse(e.me and rxColor("white") or rxColor("text"))
+			end,
+		}
+		row[#row + 1] = Text(rxFont.normal, RX0 + 262, y, 14, 1, 52, "", rxColor("muted")) .. {
+			RowCommand = function(self, p)
+				self:settext("BP " .. p.row.bp)
+			end,
+		}
+		row[#row + 1] = Text(rxFont.normal, RX0 + 336, y, 14, 1, 68, "") .. {
+			RowCommand = function(self, p)
+				local e = p.row
+				self:settext(e.o2 and e.grade or string.format("%.2f%% %s", e.rate * 100, e.grade))
+			end,
+		}
+		row[#row + 1] = Text(rxFont.semibold, RX0 + 402, y, 18, 1, 62, "", rxColor("white")) .. {
+			RowCommand = function(self, p)
+				local e = p.row
+				self:settext(e.o2 and string.format("%.3f", e.ex / 1000) or tostring(e.ex))
+			end,
+		}
+		-- behind the first
+		row[#row + 1] = Text(rxFont.normal, RX1, y, 14, 1, 52, "", rxColor("muted")) .. {
+			RowCommand = function(self, p)
+				local e = p.row
+				local d = list[1].ex - e.ex
+				if e.place == 1 or list.mixed or d == 0 then
+					self:settext("")
+				elseif e.o2 then
+					self:settext(string.format("−%.3f", d / 1000))
+				else
+					self:settext(signed(-d))
+				end
+			end,
+		}
+		room[#room + 1] = row
+	end
+	t[#t + 1] = room
+end
+
+-- the tabs: {view, label, x}; the room first in multiplayer
+local rankTabs = {}
+if inRoom then
+	rankTabs = {{"room", "Room", RX0}, {"ir", "Online", RX0 + 70}, {"local", "Local", RX0 + 150}}
+else
+	rankTabs = {{"ir", "Online", RX0}, {"local", "Local", RX0 + 90}}
+end
 t[#t + 1] = Box(RX0, RY + 22, RX1 - RX0, 1, rxColor("line"))
-t[#t + 1] = RankTab("Online", RX0, function(isIR) return isIR end)
-t[#t + 1] = RankTab("Local", RX0 + 90, function(isIR) return not isIR end)
+for _, tab in ipairs(rankTabs) do
+	t[#t + 1] = RankTab(tab[2], tab[3], function(view) return view == tab[1] end)
+end
 do
-	local showIR = hasIR and true or false
+	local showView = inRoom and "room" or hasIR and "ir" or "local"
+	-- the picked tab stays when the result is built on another judge rank
+	if rebuilt and BMSResultView.tab then
+		showView = BMSResultView.tab
+	end
+	t[#t + 1] = Def.ActorFrame {
+		BeginCommand = function(self)
+			MESSAGEMAN:Broadcast("Switch", {view = showView})
+		end,
+		SwitchMessageCommand = function(self, p)
+			showView = p.view
+			BMSResultView.tab = p.view
+			local f = self:GetParent()
+			for name, view in pairs({RoomRanking = "room", IRRanking = "ir", LocalRanking = "local"}) do
+				local c = f:GetChild(name)
+				if c then
+					c:visible(view == showView)
+				end
+			end
+		end,
+	}
 	t[#t + 1] = Def.Quad {
 		Name = "TabLine",
 		InitCommand = function(self)
 			self:halign(0):valign(0):y(RY + 21):zoomto(60, 2):diffuse(rxColor("white"))
 		end,
 		SwitchMessageCommand = function(self, p)
-			self:x(p.ir and RX0 or RX0 + 90)
-		end,
-	}
-	t[#t + 1] = UIElements.QuadButton(1, 1) .. {
-		InitCommand = function(self)
-			self:halign(0):valign(0):xy(RX0 - 8, RY - 20):zoomto(180, 40):diffusealpha(0)
-		end,
-		BeginCommand = function(self)
-			self:playcommand("Switch")
-		end,
-		SwitchCommand = function(self)
-			local f = self:GetParent()
-			if f:GetChild("IRRanking") then
-				f:GetChild("IRRanking"):visible(showIR)
-			end
-			f:GetChild("LocalRanking"):visible(not showIR)
-			MESSAGEMAN:Broadcast("Switch", {ir = showIR})
-		end,
-		MouseDownCommand = function(self, params)
-			if params.event == "DeviceButton_left mouse button" and hasIR then
-				showIR = not showIR
-				self:playcommand("Switch")
+			for _, tab in ipairs(rankTabs) do
+				if tab[1] == p.view then
+					self:x(tab[3])
+				end
 			end
 		end,
 	}
+	for i, tab in ipairs(rankTabs) do
+		local x1 = tab[3] - 8
+		local x2 = rankTabs[i + 1] and rankTabs[i + 1][3] - 8 or tab[3] + 92
+		t[#t + 1] = UIElements.QuadButton(1, 1) .. {
+			InitCommand = function(self)
+				self:halign(0):valign(0):xy(x1, RY - 20):zoomto(x2 - x1, 40):diffusealpha(0)
+			end,
+			MouseDownCommand = function(self, params)
+				if params.event ~= "DeviceButton_left mouse button" then
+					return
+				end
+				local view = tab[1]
+				if not inRoom then
+					-- two tabs: a click anywhere on them switches
+					view = showView == "ir" and "local" or "ir"
+				end
+				if view == showView or (view == "ir" and not hasIR) then
+					return
+				end
+				MESSAGEMAN:Broadcast("Switch", {view = view})
+			end,
+		}
+	end
 end
 
 ---------------------------------------------------------------------------

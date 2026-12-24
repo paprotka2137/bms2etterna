@@ -4,10 +4,14 @@
 #include "Etterna/Models/Misc/Preference.h"
 #include "Core/Services/Locator.hpp"
 #include "Core/Platform/Platform.hpp"
+#include "Core/Misc/AppInfo.hpp"
+#include "Etterna/Singletons/ThemeManager.h"
+#include "Etterna/Singletons/LuaManager.h"
 #include "RageUtil/File/RageFile.h"
 #include "RageUtil/Utils/RageUtil.h"
 #include "DownloadManager.h"
 #include "Etterna/Models/NoteLoaders/NotesLoaderOJN.h"
+#include "Etterna/Models/BMS/O2JamCalc.h"
 #include "GameState.h"
 #include "ScoreManager.h"
 #include "Etterna/Models/Misc/GamePreferences.h"
@@ -6734,6 +6738,31 @@ BMSSiteKeyMode(const Steps* steps)
 	}
 }
 
+// which client sent a play, kept by the site with the score: the res extensa
+// game files version (ResExtensaVersion, raised by every release), the
+// program's own version and commit, the theme and the system
+static std::string
+BMSClientInfo()
+{
+	std::string files = "?";
+	if (LUA != nullptr) {
+		Lua* L = LUA->Get();
+		lua_getglobal(L, "ResExtensaVersion");
+		if (lua_isstring(L, -1) != 0)
+			files = lua_tostring(L, -1);
+		lua_pop(L, 1);
+		LUA->Release(L);
+	}
+	const std::string theme =
+	  THEME != nullptr ? THEME->GetCurThemeName() : std::string("?");
+	return fmt::format("Res Extensa {} (game {} {}; theme {}; {})",
+					   files,
+					   Core::AppInfo::APP_VERSION,
+					   Core::AppInfo::GIT_HASH,
+					   theme,
+					   Core::Platform::getSystem());
+}
+
 void
 DownloadManager::BMSUploadScore(
   const HighScore& hs,
@@ -6842,6 +6871,7 @@ DownloadManager::BMSUploadScore(
 		// res extensa: 7k, 9k, 10k or dp (14K with scratch), the site keeps a
 		// ranking per key mode
 		{ "keymode", BMSSiteKeyMode(steps) },
+		{ "client", BMSClientInfo() },
 	};
 	if (bO2Jam) {
 		// every note plus every long note tail (judged twice in O2Jam), so a
@@ -6852,13 +6882,23 @@ DownloadManager::BMSUploadScore(
 		  static_cast<int>(rv[RadarCategory_Notes] + rv[RadarCategory_Holds]);
 		// FLN / SLN turn taps into long notes: count the notes as played
 		PlayerOptions po;
+		// the score is sent while its play is still on screen, where option
+		// names are only read for replays
+		po.SetForReplay(true);
 		po.FromString(hs.GetModifiers());
 		if (po.m_BMSLNMod != BMSLNMod_Off &&
 			steps->GetTimingData() != nullptr) {
 			NoteData nd;
 			steps->GetNoteData(nd);
+			// on the lanes played: with S-RANDOM the long notes depend on them
+			const auto stageSeed = GAMESTATE->m_iStageSeed;
+			if (hs.GetStageSeed() == 0)
+				po.DropSeededBMSArrange();
+			else
+				GAMESTATE->m_iStageSeed = hs.GetStageSeed();
 			NoteDataUtil::TransformNoteData(
 			  nd, *steps->GetTimingData(), po, steps->m_StepsType);
+			GAMESTATE->m_iStageSeed = stageSeed;
 			// every tap and long note head, plus each long note tail
 			notes = 0;
 			for (auto t = 0; t < nd.GetNumTracks(); ++t) {
@@ -6883,8 +6923,11 @@ DownloadManager::BMSUploadScore(
 	params.insert(params.end(), extra.begin(), extra.end());
 	const auto key = hs.GetChartKey();
 	BMSRankingRequest(
-	  "POST", "/api/game/score", params, [key, done](long code, const std::string& body) {
+	  "POST", "/api/game/score", params, [this, key, siteChartKey, done](long code, const std::string& body) {
 		  Locator::getLogger()->info("BMS ranking upload: {} {}", code, body);
+		  // a 4th field "N": the site has no O2Jam calc level for this chart
+		  if (code == 200 && body.find("\tN\n") != std::string::npos)
+			  BMSSendO2Chart(siteChartKey);
 		  if (done) {
 			  done(code, body);
 			  return;
@@ -6895,6 +6938,89 @@ DownloadManager::BMSUploadScore(
 		  msg.SetParam("response", body);
 		  MESSAGEMAN->Broadcast(msg);
 	  });
+}
+
+// a chart's key on the site -> its key here ("O..." is the BMS chart "X...")
+static const Steps*
+BMSStepsOfSiteKey(std::string key)
+{
+	if (key.empty())
+		return nullptr;
+	key[0] = 'X';
+	const auto* steps = SONGMAN->GetStepsByChartkey(key);
+	return steps != nullptr && steps->m_StepsType == StepsType_kb7_single
+			 ? steps
+			 : nullptr;
+}
+
+void
+DownloadManager::BMSSendO2Chart(const std::string& siteKey,
+								std::function<void()> done)
+{
+	// once a game start for each chart
+	static std::unordered_set<std::string> sent;
+	const auto* steps = BMSStepsOfSiteKey(siteKey);
+	std::string notes;
+	if (BMSLoggedIn() && steps != nullptr && sent.insert(siteKey).second) {
+		NoteData nd;
+		steps->GetNoteData(nd);
+		notes = O2JamCalc::NoteText(nd, steps->GetTimingData());
+	}
+	if (notes.empty()) {
+		if (done)
+			done();
+		return;
+	}
+	BMSRankingRequest("POST",
+					  "/api/game/o2chart",
+					  { { "chart_key", siteKey }, { "notes", notes } },
+					  [siteKey, done](long code, const std::string& body) {
+						  Locator::getLogger()->info(
+							"O2Jam chart for the site: {} {} {}", siteKey, code, body);
+						  if (code == 0)
+							  sent.erase(siteKey); // no connection
+						  if (done)
+							  done();
+					  });
+}
+
+void
+DownloadManager::BMSSendO2Charts()
+{
+	static bool asked = false;
+	if (asked || !BMSLoggedIn())
+		return;
+	asked = true;
+	BMSRankingRequest(
+	  "GET", "/api/o2-wanted", {}, [this](long code, const std::string& body) {
+		  Document d;
+		  if (code != 200 || d.Parse(body.c_str()).HasParseError() ||
+			  !d.IsObject() || !d.HasMember("keys") || !d["keys"].IsArray())
+			  return;
+		  // the charts here, sent one after another (the rest next time)
+		  constexpr size_t MAX_CHARTS = 300;
+		  auto keys = std::make_shared<std::vector<std::string>>();
+		  for (const auto& k : d["keys"].GetArray())
+			  if (k.IsString() && keys->size() < MAX_CHARTS &&
+				  BMSStepsOfSiteKey(k.GetString()) != nullptr)
+				  keys->emplace_back(k.GetString());
+		  if (keys->empty())
+			  return;
+		  Locator::getLogger()->info(
+			"The site wants the notes of {} O2Jam charts that are here",
+			keys->size());
+		  BMSSendO2ChartList(keys, 0);
+	  });
+}
+
+void
+DownloadManager::BMSSendO2ChartList(
+  std::shared_ptr<std::vector<std::string>> keys,
+  size_t next)
+{
+	if (next < keys->size())
+		BMSSendO2Chart((*keys)[next],
+					   [this, keys, next] { BMSSendO2ChartList(keys, next + 1); });
 }
 
 // minutes east of UTC on this computer at a local date and time (with
@@ -7352,6 +7478,13 @@ class LunaDownloadManager : public Luna<DownloadManager>
 			  LUA->Release(L);
 		  },
 		  duringGameplay);
+		return 0;
+	}
+	// DLMAN:BMSSendO2Charts(): once a game start, sends the notes of the
+	// O2Jam charts the ranking site has no calc level for
+	static int BMSSendO2Charts(T* p, lua_State* L)
+	{
+		p->BMSSendO2Charts();
 		return 0;
 	}
 	// DLMAN:BMSRefreshPacks(function(ok, count) end): loads the convert
@@ -8035,6 +8168,7 @@ class LunaDownloadManager : public Luna<DownloadManager>
 		ADD_METHOD(BMSAddOsuSet);
 		ADD_METHOD(BMSIsOsuSetInstalled);
 		ADD_METHOD(BMSUploadLocalScore);
+		ADD_METHOD(BMSSendO2Charts);
 		ADD_METHOD(BMSIsLoggedIn);
 		ADD_METHOD(BMSGetName);
 		ADD_METHOD(BMSGetURL);

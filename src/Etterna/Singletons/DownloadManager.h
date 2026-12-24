@@ -626,6 +626,17 @@ class DownloadManager
 	// not kb7, not 1.0x), done is then never called
 	bool BMSUploadLocalScore(const std::string& scoreKey,
 							 std::function<void(long, const std::string&)> done);
+	// O2Jam calc levels the site doesn't have (/api/game/o2chart): sends a
+	// chart's notes, the site rates them. siteKey: the chart's key there
+	// ("O..." for a BMS chart in O2Jam mode). done is always called.
+	void BMSSendO2Chart(const std::string& siteKey,
+						std::function<void()> done = nullptr);
+	// once a game start: the same for every chart the site wants
+	// (/api/o2-wanted) that is in the song folders here
+	void BMSSendO2Charts();
+	// the charts of keys from next on, one after another
+	void BMSSendO2ChartList(std::shared_ptr<std::vector<std::string>> keys,
+							size_t next);
 	[[nodiscard]] bool BMSLoggedIn() const;
 	// the site login, the multiplayer server accepts it instead of a password
 	[[nodiscard]] std::string BMSLoginName() const;

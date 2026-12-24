@@ -27,7 +27,7 @@ project(Etterna
 # the name and version players see: window, installer, packages. The
 # executable and its folders keep the Etterna name.
 set(APP_DISPLAY_NAME "res extensa")
-set(APP_DISPLAY_VERSION "0.2.8")
+set(APP_DISPLAY_VERSION "0.2.9")
 
 ## CMake and Compiler Setup
 set(CMAKE_CXX_STANDARD 20)                                      # Minimum C++ Version
@@ -196,9 +196,9 @@ get_target_property(sources Etterna SOURCES)
 source_group(TREE ${CMAKE_SOURCE_DIR} PREFIX "Etterna" FILES ${sources})
 
 # Compile Definitions
-if(DEFINED ENV{CI})
-    target_compile_definitions(Etterna PRIVATE ALLOW_CRASH_UPLOAD)
-endif()
+# res extensa: no ALLOW_CRASH_UPLOAD, also on CI. The upload server is
+# upstream Etterna's (crash.etterna.dev), so crash dumps stay on the player's
+# computer whatever EnableMinidumpUpload says (Core/Crash/CrashpadHandler.cpp).
 
 # Static Analysis
 include(CMake/Helpers/StaticAnalysis.cmake)

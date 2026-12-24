@@ -41,6 +41,10 @@ class ScreenNetSelectMusic : public ScreenSelectMusic
 
 	bool m_bInitialSelect = false;
 	bool m_bAllowInput = false;
+
+  public:
+	// set by the theme when Back is meant for the room, not the song wheel
+	bool m_bBackLeavesRoom = false;
 };
 
 #endif

@@ -1,3 +1,6 @@
+-- res extensa: crash dumps are never uploaded (no ALLOW_CRASH_UPLOAD in
+-- CMakeLists.txt, the server is upstream Etterna's), so nothing to ask
+do return Def.ActorFrame {} end
 -- dont unncessarily load
 if PREFSMAN:GetPreference("EnableMinidumpUpload") then return Def.ActorFrame {} end
 if not PREFSMAN:GetPreference("ShowMinidumpUploadDialogue") then return Def.ActorFrame {} end

@@ -1279,6 +1279,10 @@ ScreenGameplay::Update(float fDeltaTime)
 				}
 
 				if (failed) {
+					// the chart is over: no more hits after the fail
+					if (GetPlayerInfo()->m_pPlayer != nullptr) {
+						GetPlayerInfo()->m_pPlayer->StopJudging();
+					}
 					m_pSoundMusic->StopPlaying();
 					SCREENMAN->PostMessageToTopScreen(SM_NotesEnded, 0);
 					m_LyricDisplay.Stop();

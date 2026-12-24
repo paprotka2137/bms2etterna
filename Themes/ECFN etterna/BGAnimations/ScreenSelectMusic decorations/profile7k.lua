@@ -123,7 +123,7 @@ local function lampGR(e)
 		end
 		return o2Calc[e.ck] or nil
 	end
-	if not e.lamp or e.lamp < 1 or e.lamp > 5 then
+	if e.other or not e.lamp or e.lamp < 1 or e.lamp > 5 then
 		return nil
 	end
 	local g = chartGR(e.ck, e.steps)
@@ -147,7 +147,9 @@ local function sortLists(best, top)
 	end)
 end
 
--- every 7k play, latest first
+-- every play (7K, 9K, 10K, DP), latest first. The Good enough rating and the
+-- skillsets are for 7K charts: the others (e.other) have none and sit after
+-- the rated ones in BEST
 local function gather()
 	local all = {}
 	SCOREMAN:SortRecentScoresForGame()
@@ -156,7 +158,8 @@ local function gather()
 	while hs do
 		local ck = hs:GetChartKey()
 		local steps = SONGMAN:GetStepsByChartKey(ck)
-		if steps and steps:GetStepsType() == "StepsType_Kb7_Single" then
+		if steps and isBMSStepsType(steps:GetStepsType()) then
+			local other = steps:GetStepsType() ~= "StepsType_Kb7_Single"
 			local song = SONGMAN:GetSongByChartKey(ck)
 			-- the play's rules (a BMS chart can be played in O2Jam mode)
 			local o2 = isO2JamScore(hs)
@@ -167,13 +170,14 @@ local function gather()
 			else
 				level, levelName = getBMSLevel(song, steps)
 				-- a chart in no table (not an SPxx pack): "?", not its meter
-				if level == -2 then
+				-- (9K, 10K and DP charts show their own level)
+				if level == -2 and not other then
 					levelName = "?"
 				end
 			end
 			all[#all + 1] = {
 				score = hs, ck = ck, song = song, steps = steps, level = level, levelName = levelName,
-				o2 = o2, rate = o2 and getO2JamScore(hs) / 100 or getBMSScoreRate(hs),
+				o2 = o2, other = other, rate = o2 and getO2JamScore(hs) / 100 or getBMSScoreRate(hs),
 				lamp = getBMSLampFromScore(hs),
 			}
 			local e = all[#all]
@@ -213,7 +217,7 @@ local function gather()
 				if lamp and lamp < 6 then
 					best[#best + 1] = {
 						score = bestScore, ck = e.ck, song = e.song, steps = e.steps, level = e.level,
-						levelName = e.levelName, o2 = o2, lamp = lamp,
+						levelName = e.levelName, o2 = o2, other = e.other, lamp = lamp,
 						rate = o2 and value / 100 or getBMSScoreRate(bestScore),
 						title = e.title, rateText = getRateString(notShit.round(bestScore:GetMusicRate(), 3)),
 						date = bestScore:GetDate():sub(1, 10), valid = bestScore:GetEtternaValid(),
@@ -391,7 +395,7 @@ local function skillPlays(key)
 	if not skillList or skillList.list ~= best or skillList.key ~= key then
 		local out = {}
 		for _, e in ipairs(best) do
-			local sk = not e.o2 and BMSChartSkillsets and BMSChartSkillsets(e.ck, e.steps)
+			local sk = not e.o2 and not e.other and BMSChartSkillsets and BMSChartSkillsets(e.ck, e.steps)
 			for _, k in ipairs(sk or {}) do
 				if k == key then
 					out[#out + 1] = e
@@ -459,7 +463,7 @@ t[#t + 1] = W.text(8, hY1, 0.42, 0) .. {
 		local sk = ""
 		if mode == "skill" then
 			local v = not isO2() and skillData().r[skillKey]
-			sk = "  ·  " .. skillName(skillKey) .. (v and v.rating and string.format("  ★%.2f", v.rating) or "")
+			sk = "  ·  " .. skillName(skillKey) .. (v and v.rating and ("  " .. BMSStarText(v.rating, "%.2f")) or "")
 		end
 		self:settext(profile:GetDisplayName() .. (siteLists and "  (site)" or "") .. sk)
 		self:maxwidth((W.width - 8 - 176) / 0.42)
@@ -675,7 +679,7 @@ for i = 1, rows do
 				if e and e.o2 then
 					self:settext(v and string.format("Lv%.1f", v) or ""):diffuse(color("#ff9f40"))
 				else
-					self:settext(v and string.format("★%.2f", v) or ""):diffuse(color("#ffd080"))
+					self:settext(v and BMSStarText(v, "%.2f") or ""):diffuse(color("#ffd080"))
 				end
 			end,
 		},
@@ -727,7 +731,7 @@ skillData = function()
 	if not skills or skills.list ~= best then
 		local entries = {}
 		for _, e in ipairs(best) do
-			if not e.o2 then
+			if not e.o2 and not e.other then
 				entries[#entries + 1] = {ck = e.ck, steps = e.steps, gr = e.gr or lampGR(e)}
 			end
 		end
@@ -813,7 +817,7 @@ for i, row in ipairs(skRows) do
 					return
 				end
 				local v = skillData().r[row.key]
-				self:settext(v and v.rating and string.format("★%.2f", v.rating) or "-"):diffuse(color("#ffd080"))
+				self:settext(v and v.rating and BMSStarText(v.rating, "%.2f") or "-"):diffuse(color("#ffd080"))
 			end,
 		},
 		W.text(W.width - 70, y, 0.3, 1) .. {

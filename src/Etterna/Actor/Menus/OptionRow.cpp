@@ -106,6 +106,10 @@ OptionRowType::Load(const std::string& sMetricsGroup, Actor* pParent)
 		m_ColorChosenNoFocus =
 		  THEME->GetMetricC(sMetricsGroup, "ColorChosenNoFocus");
 	}
+	m_iItemsMaxShowAll =
+	  THEME->HasMetric(sMetricsGroup, "ItemsMaxShowAll")
+		? THEME->GetMetricI(sMetricsGroup, "ItemsMaxShowAll")
+		: 0;
 	TWEEN_SECONDS.Load(sMetricsGroup, "TweenSeconds");
 	SHOW_BPM_IN_SPEED_TITLE.Load(sMetricsGroup, "ShowBpmInSpeedTitle");
 	SHOW_MOD_ICONS.Load(sMetricsGroup, "ShowModIcons");
@@ -298,7 +302,11 @@ OptionRow::InitText(RowType type)
 		// Try to fit everything on one line.
 		const float fTotalWidth =
 		  m_pParentType->ITEMS_END_X - m_pParentType->ITEMS_START_X;
-		if (fWidth > fTotalWidth) {
+		if (m_pParentType->m_iItemsMaxShowAll > 0 &&
+			m_pHand->m_Def.m_vsChoices.size() >
+			  static_cast<size_t>(m_pParentType->m_iItemsMaxShowAll))
+			m_pHand->m_Def.m_layoutType = LAYOUT_SHOW_ONE_IN_ROW;
+		else if (fWidth > fTotalWidth) {
 			const float fPossibleBaseZoom = fTotalWidth / fWidth;
 			if (fPossibleBaseZoom >= m_pParentType->ITEMS_MIN_BASE_ZOOM)
 				fBaseZoom = fPossibleBaseZoom;
@@ -793,12 +801,21 @@ OptionRow::SetSelected(PlayerNumber pn, int iChoice, bool b)
 void
 OptionRow::ApplyChosenColors()
 {
-	if (!m_pParentType->m_bColorChosen ||
-		m_pHand->m_Def.m_layoutType != LAYOUT_SHOW_ALL_IN_ROW ||
-		m_textItems.size() != m_vbSelected.size())
+	if (!m_pParentType->m_bColorChosen || m_pHand == nullptr)
 		return;
 	const auto& c = m_bRowHasFocus ? m_pParentType->m_ColorChosen
 								   : m_pParentType->m_ColorChosenNoFocus;
+	// a row showing one value: that value is the picked one
+	if (m_pHand->m_Def.m_layoutType == LAYOUT_SHOW_ONE_IN_ROW) {
+		if (m_RowType == RowType_Normal && !m_textItems.empty()) {
+			m_textItems[0]->StopTweening();
+			m_textItems[0]->SetDiffuse(c);
+		}
+		return;
+	}
+	if (m_pHand->m_Def.m_layoutType != LAYOUT_SHOW_ALL_IN_ROW ||
+		m_textItems.size() != m_vbSelected.size())
+		return;
 	// the others: the row's own color, as UpdateEnabledDisabled gives it
 	const auto bRowEnabled = !m_pHand->m_Def.m_vEnabledForPlayers.empty();
 	const RageColor other = m_bRowHasFocus ? m_pParentType->COLOR_SELECTED

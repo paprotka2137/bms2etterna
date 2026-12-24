@@ -12,6 +12,8 @@ class InputHandler_X11 : public InputHandler
 	~InputHandler_X11();
 	void Update();
 	void GetDevicesAndDescriptions(std::vector<InputDeviceInfo>& vDevicesOut);
+	wchar_t DeviceButtonToChar(DeviceButton button,
+							   bool bUseCurrentKeyModifiers) override;
 
   private:
 	// timestamp is unsigned long to match X11 Time type

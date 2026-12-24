@@ -88,7 +88,12 @@ local function toggleNoteField()
 		MESSAGEMAN:Broadcast("ChartPreviewOn") -- for banner reaction... lazy -mina
 		mcbootlarder:playcommand("SetupNoteField")
 		-- on 7k this whole frame sits off screen, the preview is moved back on
-		mcbootlarder:xy(prevX + (hideMSD() and SCREEN_WIDTH * 2 or 0), prevY)
+		-- res extensa: at the left side's margin (_chartpreview.lua)
+		if hideMSD() and rxPreviewOriginX then
+			mcbootlarder:xy(SCREEN_WIDTH * 2 + rxPreviewOriginX(), prevY)
+		else
+			mcbootlarder:xy(prevX + (hideMSD() and SCREEN_WIDTH * 2 or 0), prevY)
+		end
 		mcbootlarder:diffusealpha(1)
 
 		pOptions = GAMESTATE:GetPlayerState():GetCurrentPlayerOptions()
@@ -1053,6 +1058,10 @@ local function toggleButton(textEnabled, textDisabled, msg, x, extrawidth, y, en
 				self:GetChild("Words"):settext(ison and textEnabled or textDisabled)
 			end
 		end,
+		-- 7k: the play options come up here while Shift is held (shiftoptions.lua)
+		RXOptionsMessageCommand = function(self, params)
+			self:visible(not params.open)
+		end,
 
 		Def.Quad {
 			Name = "BG",
@@ -1098,7 +1107,7 @@ local function toggleButton(textEnabled, textDisabled, msg, x, extrawidth, y, en
 		},
 	}
 end
-local forceStart = toggleButton(translated_info["UnForceStart"], translated_info["ForceStart"], "/force", -35, 30, 11, nil, {1075, 950}) .. {
+local forceStart = toggleButton(translated_info["UnForceStart"], translated_info["ForceStart"], "/force", -35, 30, 11, nil, {1075, 900}) .. {
 	Name = "ForceStart",
 }
 local readyButton = nil
@@ -1120,7 +1129,7 @@ do
 			error "Could not find ourselves in the userlist"
 		end
 	end
-	readyButton = toggleButton(translated_info["Unready"], translated_info["Ready"], "/ready", 50, 0, 11, areWeReadiedUp, {805, 950}) .. {
+	readyButton = toggleButton(translated_info["Unready"], translated_info["Ready"], "/ready", 50, 0, 11, areWeReadiedUp, {805, 900}) .. {
 		Name = "Ready",
 		UsersUpdateMessageCommand = function(self)
 			self.ison = areWeReadiedUp()

@@ -304,6 +304,8 @@ end
 -- clear calc debug view (F5), over everything but the cursor
 if ecfn then
 	t[#t + 1] = LoadActor("calcdebug")
+	-- the DP calc's debug view, F5 on a DP chart
+	t[#t + 1] = LoadActor(THEME:GetPathB("", "_dpcalcdebug"))
 end
 t[#t + 1] = LoadActor("../_cursor")
 t[#t + 1] = LoadActor("../_halppls")

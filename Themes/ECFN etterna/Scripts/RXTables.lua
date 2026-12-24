@@ -15,15 +15,15 @@ local prefixes = {
 	-- Normal ☆ ("BMS2SM - Normal05", NormalX is ☆X) and Starlight sr ("BMS2SM - sr05")
 	normal = "\226\152\134", starlight = "sr",
 	-- DP 14K: DP delta δ, DP insane ★ (the same symbol as SP insane)
-	dpdelta = "\206\180", dpinsane = "\226\152\133",
+	dpdelta = "\206\180", dpinsane = "\226\152\133", dpoverjoy = "\226\152\133\226\152\133", dpsl = "sl", dpst = "st",
 }
-local order = {insane = 1, satellite = 2, stella = 3, overjoy = 4, delayjoy = 5, delay = 6, dystopia = 7, ude = 8, gachimijoy = 9, dpdelta = 10, dpinsane = 11, normal = 0, starlight = 12}
+local order = {insane = 1, satellite = 2, stella = 3, overjoy = 4, delayjoy = 5, delay = 6, dystopia = 7, ude = 8, gachimijoy = 9, dpdelta = 10, dpinsane = 11, dpsl = 12, dpst = 13, dpoverjoy = 14, normal = 0, starlight = 12}
 -- pack names ("BMS2SM - sl05") to tables, like the site's tools/chart_tables.py
 local packs = {
 	sp = "insane", sl = "satellite", st = "stella", oj = "overjoy", overjoy = "overjoy",
 	dl = "delayjoy", dy = "dystopia", ude = "ude", gachi = "gachimijoy",
 	normal = "normal", normalx = "normal", sr = "starlight",
-	dpdelta = "dpdelta", dpinsane = "dpinsane",
+	dpdelta = "dpdelta", dpinsane = "dpinsane", dpoverjoy = "dpoverjoy", dpsl = "dpsl", dpst = "dpst",
 }
 
 -- odd dl folders, like the site's LV_ODD and RXTableLabels: -9 is BEG, 13 MASTER

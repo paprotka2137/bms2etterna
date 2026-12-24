@@ -1,33 +1,24 @@
--- 7k: the "Dan" window (key 6): BMS dan courses (段位認定) from
--- Assets/BMSCourses/. Pick a course, START plays its charts back to back on
--- a course gauge (CLASS, EX CLASS with HARD, EX HARD CLASS with EX HARD or
--- DEATH), like LR2 / beatoraja. Lanes: off or mirror only.
+-- 7k: the "Dan" window (key 5, its look is Scripts/ECFNWindow.lua): BMS dan
+-- courses (段位認定) from Assets/BMSCourses/. The courses of a set on the left,
+-- the picked one with its charts on the right. START plays its charts back to
+-- back on a course gauge (CLASS, EX CLASS with HARD, EX HARD CLASS with EX
+-- HARD or DEATH), like LR2 / beatoraja. Lanes: off or mirror only.
+local W = ECFNWindow
 local D = BMSDan
 local tab = 11
-local frameX = 10
-local frameY = 45
--- as wide as the other 7k windows (ECFNWindow.width)
-local frameWidth = ECFNWindow and ECFNWindow.width or capWideScale(360, 400)
-local rowH = 14
-local listY = frameY + 56
-local bottomY = SCREEN_HEIGHT - 34 -- above the window strip (r4: at the bottom)
-local detailY -- set once the list size is known
+local rows = 15
+local listY = 270
 
-local onTab = false
 local sets = {}
 local setIdx = 1 -- which course file (GENOSIDE, Satellite, Stella...) is listed
 local courses = {}
-local found = {} -- [i] = {resolved, count}
+local found = {} -- [i] = {res, n}: the charts on this computer, how many
 local sel = 1
-
-local white = color("#ffffff")
-local gray = color("#8a8a8a")
-local blue = color("#d4ff3a") -- Poster (r7): the picked light is lime
-local green = color("#66ff66")
-local red = color("#ff6666")
-local gold = color("#ffd91a")
+local page = 0
 
 local gaugeFromOption = {"Class", "Class", "ExClass", "ExHardClass", "ExHardClass"}
+-- a cleared course has the color of its gauge
+local gaugeColor = {Class = rxColor("clear"), ExClass = rxColor("white"), ExHardClass = rxColor("exhard")}
 
 local function selected()
 	return courses[sel]
@@ -49,257 +40,205 @@ local function load()
 	if sel > #courses then
 		sel = 1
 	end
+	page = math.floor((sel - 1) / rows)
 end
 
-local function text(x, y, zoom, align, init)
-	return LoadFont("Common Normal") .. {
+-- a course's record: "clear" with its gauge, "failed" with the songs it got
+-- to, or nil when it was never played
+local function result(c)
+	local r = c and D.record(c.id)
+	if r and tonumber(r.cleared) == 1 then
+		return "clear", r.gauge_type or "Class", r
+	elseif r then
+		return "failed", r.best_songs or 0, r
+	end
+	return nil
+end
+-- what START plays it on
+local function courseGauge()
+	return gaugeFromOption[getBMSOption("Gauge")] or "Class"
+end
+local function startable()
+	return selected() ~= nil and found[sel].n == #selected().charts
+end
+
+local t = W.frame(tab, "BMSDan", load)
+local function showOpen(self)
+	if self.open then
+		self:playcommand("Show")
+	end
+end
+t.BMSDanSiteLoadedMessageCommand = showOpen
+-- the gauge picked on song select decides the course gauge
+t.BMSOptionChangedMessageCommand = showOpen
+t.PlayerOptionsChangedMessageCommand = showOpen
+t.BMSDanRefreshMessageCommand = showOpen
+local function refresh()
+	MESSAGEMAN:Broadcast("BMSDanRefresh")
+end
+
+local function pickSet(step)
+	setIdx = (setIdx - 1 + step) % #sets + 1
+	sel = 1
+	load()
+	refresh()
+end
+
+-- the best clear of the set on the title bar
+t[#t + 1] = W.info(function()
+	local best = D.best(sets[setIdx] and sets[setIdx].name)
+	if best then
+		local r = D.record(best.id) or {}
+		return "Best: " .. (best.short or best.name) .. "  " .. (D.gaugeNames[r.gauge_type] or "CLASS")
+	end
+	return #sets > 0 and "No dan cleared yet" or ""
+end)
+local function manySets()
+	return #sets > 1
+end
+t[#t + 1] = W.drop(0, {
+	W.button {x = W.LEFT, y = W.CONTROLS, w = 48, px = 24, label = "<", shown = manySets, click = function()
+		pickSet(-1)
+	end},
+	W.button {x = W.LEFT + 56, y = W.CONTROLS, w = 48, px = 24, label = ">", shown = manySets, click = function()
+		pickSet(1)
+	end},
+	W.text {x = W.LEFT + 128, y = W.CONTROLS, px = 32, w = 980, get = function()
+		local c = selected()
+		return c and c.set or "No dan courses (Assets/BMSCourses)"
+	end},
+})
+
+---------------------------------------------------------------------------
+-- the courses
+---------------------------------------------------------------------------
+local LIST_W = 520
+t[#t + 1] = W.list {
+	y = listY, rows = rows, x = W.LEFT - 20, w = LIST_W,
+	entry = function(i)
+		return courses[page * rows + i]
+	end,
+	id = function()
+		return setIdx .. " " .. page
+	end,
+	picked = function(_, i)
+		return page * rows + i == sel
+	end,
+	lamp = function(c)
+		local what, gauge = result(c)
+		return what == "clear" and gaugeColor[gauge] or rxColor(what == "failed" and "failed" or "noplay")
+	end,
+	click = function(_, i)
+		sel = page * rows + i
+		refresh()
+	end,
+	cols = {
+		{x = W.LEFT + 6, head = "COURSE", px = 25, w = 250, get = function(c)
+			return c.short or c.name, W.pale
+		end},
+		{x = W.LEFT + LIST_W - 40, align = 1, head = "RESULT", px = 18, w = 200, get = function(c, i)
+			local what, x = result(c)
+			local f = found[page * rows + i]
+			if what == "clear" then
+				return D.gaugeNames[x] or "CLEAR", gaugeColor[x]
+			elseif what == "failed" then
+				return "FAILED " .. x .. "/" .. #c.charts, W.red
+			elseif f.n < #c.charts then
+				return "MISSING " .. #c.charts - f.n, W.dim
+			end
+			return "-", W.dim
+		end},
+	},
+}
+t[#t + 1] = W.pager {
+	rows = rows,
+	count = function()
+		return #courses
+	end,
+	get = function()
+		return page
+	end,
+	set = function(to)
+		page = to
+		refresh()
+	end,
+}
+-- the mouse wheel goes from course to course
+W.onScroll(tab, function(delta)
+	if courses[sel + delta] then
+		sel = sel + delta
+		page = math.floor((sel - 1) / rows)
+		refresh()
+	end
+end)
+
+---------------------------------------------------------------------------
+-- the picked one: its name, the result, its charts, START
+---------------------------------------------------------------------------
+local X = 600
+local detail = {
+	ShowCommand = function(self)
+		self:visible(selected() ~= nil)
+	end,
+	W.text {x = X - 3, y = 316, px = 78, font = rxFont.heavy, w = W.RIGHT - X, get = function()
+		return selected() and (selected().short or selected().name) or ""
+	end},
+	W.text {x = X, y = 382, px = 24, w = W.RIGHT - X, get = function()
+		local what, x, r = result(selected())
+		if what == "clear" then
+			return "CLEARED ON " .. (D.gaugeNames[x] or x), gaugeColor[x]
+		elseif what == "failed" then
+			local tries = tonumber(r.attempts) or 0
+			return "FAILED ON SONG " .. math.min(tonumber(x) + 1, #selected().charts) .. (tries > 1 and " (" .. tries .. " tries)" or ""), W.red
+		end
+		return "NOT PLAYED YET", W.gray
+	end},
+	Def.Quad {
 		InitCommand = function(self)
-			self:xy(frameX + x, y):zoom(zoom):halign(align):diffuse(white)
-			self:shadowlength(0)
-			if init then
-				init(self)
-			end
+			self:halign(0):xy(X, 420):zoomto(W.END - X, 2):diffuse(W.white)
 		end,
-	}
-end
-
-local t = Def.ActorFrame {
-	Name = "BMSDan",
-	BeginCommand = function(self)
-		self:visible(false):xy(-(frameWidth + 40), 0):diffusealpha(0)
-	end,
-	OffCommand = function(self)
-		self:bouncebegin(0.2):xy(-(frameWidth + 40), 0):diffusealpha(0)
-		self:sleep(0.04):queuecommand("Invis")
-	end,
-	InvisCommand = function(self)
-		self:visible(false)
-	end,
-	OnCommand = function(self)
-		self:bouncebegin(0.2):xy(0, 0):diffusealpha(1)
-	end,
-	SetCommand = function(self)
-		self:finishtweening()
-		if getTabIndex() == tab then
-			onTab = true
-			load()
-			self:visible(true):queuecommand("On")
-			self:playcommand("Show")
-		else
-			if onTab then
-				self:queuecommand("Off")
-			end
-			onTab = false
-		end
-	end,
-	TabChangedMessageCommand = function(self)
-		self:queuecommand("Set")
-	end,
-	-- the gauge picked on song select decides the course gauge
-	BMSDanSiteLoadedMessageCommand = function(self)
-		if onTab then
-			self:playcommand("Show")
-		end
-	end,
-	BMSOptionChangedMessageCommand = function(self)
-		if onTab then
-			self:playcommand("Show")
-		end
-	end,
-	PlayerOptionsChangedMessageCommand = function(self)
-		if onTab then
-			self:playcommand("Show")
-		end
-	end,
+	},
 }
-
--- backdrop
-t[#t + 1] = Def.Quad {
-	InitCommand = function(self)
-		self:xy(frameX, frameY - 4):halign(0):valign(0):zoomto(frameWidth, bottomY - frameY + 4):diffuse(rxColor("bg", 0.97))
-	end,
-}
-
--- header: the set and the best clear
-t[#t + 1] = text(8, frameY + 12, 0.42, 0) .. {
-	ShowCommand = function(self)
-		local c = selected()
-		if c then
-			self:settext(c.set .. (#sets > 1 and ("  (" .. setIdx .. "/" .. #sets .. ")") or ""))
-		else
-			self:settext("No dan courses (Assets/BMSCourses)")
-		end
-		self:maxwidth((frameWidth - 76) / 0.42)
-	end,
-}
-
--- < > : the previous / next course set
-local function setButton(x, label, step)
-	return Def.ActorFrame {
-		UIElements.QuadButton(1, 1) .. {
-			InitCommand = function(self)
-				self:xy(frameX + x, frameY + 12):zoomto(24, 16)
-			end,
-			ShowCommand = function(self)
-				self:diffuse(#sets > 1 and blue or gray):diffusealpha(#sets > 1 and 0.22 or 0.08)
-			end,
-			MouseDownCommand = function(self, params)
-				if params.event == "DeviceButton_left mouse button" and onTab and #sets > 1 then
-					setIdx = (setIdx - 1 + step) % #sets + 1
-					sel = 1
-					load()
-					self:GetParent():GetParent():playcommand("Show")
-				end
-			end,
-		},
-		text(x, frameY + 12, 0.4, 0.5, function(self)
-			self:settext(label)
-		end),
-	}
-end
-t[#t + 1] = setButton(frameWidth - 44, "<", -1)
-t[#t + 1] = setButton(frameWidth - 16, ">", 1)
-t[#t + 1] = text(8, frameY + 30, 0.34, 0) .. {
-	ShowCommand = function(self)
-		local b = D.best(sets[setIdx] and sets[setIdx].name)
-		if b then
-			local r = D.record(b.id) or {}
-			self:settext("Best: " .. (b.short or b.name) .. "  (" .. (D.gaugeNames[r.gauge_type] or "CLASS") .. ")"):diffuse(gold)
-		else
-			self:settext("No dan cleared yet"):diffuse(gray)
-		end
-	end,
-}
-t[#t + 1] = text(frameWidth - 8, frameY + 30, 0.32, 1) .. {
-	ShowCommand = function(self)
-		local g = gaugeFromOption[getBMSOption("Gauge")] or "Class"
-		local shift = getBMSAutoShift and getBMSAutoShift() and g ~= "Class"
-		self:settext("Course gauge: " .. D.gaugeNames[g] .. (shift and " + AUTO SHIFT" or "")):diffuse(gray)
-	end,
-}
-
--- column names
-t[#t + 1] = text(8, listY - 14, 0.3, 0, function(self)
-	self:settext("COURSE"):diffuse(gray)
-end)
-t[#t + 1] = text(frameWidth - 120, listY - 14, 0.3, 0.5, function(self)
-	self:settext("CHARTS"):diffuse(gray)
-end)
-t[#t + 1] = text(frameWidth - 12, listY - 14, 0.3, 1, function(self)
-	self:settext("RESULT"):diffuse(gray)
-end)
-
-local maxRows = 13
-for i = 1, maxRows do
-	local y = listY + (i - 1) * rowH
-	t[#t + 1] = Def.ActorFrame {
-		ShowCommand = function(self)
-			self:visible(courses[i] ~= nil)
-		end,
-		UIElements.QuadButton(1, 1) .. {
-			InitCommand = function(self)
-				self:xy(frameX + 4, y):halign(0):zoomto(frameWidth - 8, rowH - 2)
-			end,
-			ShowCommand = function(self)
-				self:diffuse(i == sel and blue or white):diffusealpha(i == sel and 0.12 or 0.03)
-			end,
-			MouseDownCommand = function(self, params)
-				if params.event == "DeviceButton_left mouse button" and onTab and courses[i] then
-					sel = i
-					self:GetParent():GetParent():playcommand("Show")
-				end
-			end,
-		},
-		text(10, y, 0.32, 0) .. {
-			ShowCommand = function(self)
-				local c = courses[i]
-				if c then
-					self:settext(c.short or c.name):maxwidth((frameWidth - 150) / 0.32)
-				end
-			end,
-		},
-		text(frameWidth - 120, y, 0.3, 0.5) .. {
-			ShowCommand = function(self)
-				local c = courses[i]
-				if c then
-					local n, all = found[i].n, #c.charts
-					self:settext(n .. " / " .. all):diffuse(n == all and white or red)
-				end
-			end,
-		},
-		text(frameWidth - 12, y, 0.3, 1) .. {
-			ShowCommand = function(self)
-				local c = courses[i]
-				if not c then
-					return
-				end
-				local r = D.record(c.id)
-				if r and tonumber(r.cleared) == 1 then
-					self:settext("CLEAR " .. (D.gaugeNames[r.gauge_type] or "")):diffuse(green)
-				elseif r then
-					self:settext("FAILED " .. (r.best_songs or 0) .. "/" .. #c.charts):diffuse(red)
-				else
-					self:settext("-"):diffuse(gray)
-				end
-			end,
-		},
-	}
-end
-
--- the selected course's charts
-detailY = listY + maxRows * rowH + 4
 for k = 1, 4 do
-	local y = detailY + (k - 1) * 12
-	t[#t + 1] = text(10, y, 0.28, 0) .. {
-		ShowCommand = function(self)
-			local c = selected()
-			local ch = c and c.charts[k]
-			self:visible(ch ~= nil)
-			if not ch then
-				return
-			end
-			local r = found[sel].res[k]
-			local name = ch.table_title or ch.title
-			if r then
-				self:settext(k .. ". " .. name .. "   (" .. (D.tablesText and D.tablesText(r.chartkey) or r.song:GetGroupName()) .. ")"):diffuse(white)
-			else
-				self:settext(k .. ". " .. name .. "   MISSING"):diffuse(red)
-			end
-			self:maxwidth((frameWidth - 20) / 0.28)
-		end,
-	}
+	local y = 466 + (k - 1) * 84
+	local function chart()
+		return selected() and selected().charts[k]
+	end
+	local function hit()
+		return selected() and found[sel].res[k]
+	end
+	detail[#detail + 1] = W.text {x = X, y = y, px = 46, w = 50, color = W.dim, get = function()
+		return chart() and tostring(k) or "", W.dim
+	end}
+	detail[#detail + 1] = W.text {x = X + 56, y = y - 12, px = 27, font = rxFont.bold, w = W.RIGHT - X - 56, get = function()
+		local c = chart()
+		return c and (c.table_title or c.title) or "", hit() and W.white or W.red
+	end}
+	detail[#detail + 1] = W.text {x = X + 56, y = y + 19, px = 18, w = W.RIGHT - X - 56, get = function()
+		local h = hit()
+		if h then
+			return D.tablesText and D.tablesText(h.chartkey) or h.song:GetGroupName(), W.lime
+		end
+		return chart() and "Not on this computer" or "", W.red
+	end}
 end
-
--- START
-local startY = math.min(detailY + 4 * 12 + 8, bottomY - 12)
-t[#t + 1] = UIElements.QuadButton(1, 1) .. {
-	InitCommand = function(self)
-		self:xy(frameX + frameWidth - 8, startY):halign(1):zoomto(80, 16)
-	end,
-	ShowCommand = function(self)
-		local c = selected()
-		local ok = c and found[sel].n == #c.charts
-		self:diffuse(ok and blue or gray):diffusealpha(ok and 0.22 or 0.08)
-	end,
-	MouseDownCommand = function(self, params)
-		if params.event ~= "DeviceButton_left mouse button" or not onTab then
-			return
-		end
-		local c = selected()
-		if not c then
-			return
-		end
-		local ok, why = D.start(c)
+detail[#detail + 1] = W.text {x = X, y = 814, px = 14, text = "COURSE GAUGE", color = W.gray}
+detail[#detail + 1] = W.text {x = X, y = 842, px = 28, w = 330, get = function()
+	local g = courseGauge()
+	local shift = getBMSAutoShift and getBMSAutoShift() and g ~= "Class"
+	return D.gaugeNames[g] .. (shift and " + AUTO SHIFT" or ""), gaugeColor[g]
+end}
+detail[#detail + 1] = W.text {x = W.RIGHT, y = 814, px = 14, align = 1, text = "RULES", color = W.gray}
+detail[#detail + 1] = W.text {x = W.RIGHT, y = 842, px = 20, align = 1, text = "1.0x, lanes off or mirror"}
+detail[#detail + 1] = W.button {
+	x = X, y = 926, w = W.RIGHT - X, h = 72, px = 38, main = true, label = "START", enabled = startable,
+	click = function()
+		local ok, why = D.start(selected())
 		if not ok then
 			ms.ok("Dan: " .. tostring(why))
 		end
 	end,
 }
-t[#t + 1] = text(frameWidth - 48, startY, 0.36, 0.5, function(self)
-	self:settext("START")
-end)
-t[#t + 1] = text(8, startY, 0.3, 0, function(self)
-	self:settext("1.0x, lanes off or mirror only"):diffuse(gray)
-end)
+t[#t + 1] = W.drop(0.08, detail)
 
 return t

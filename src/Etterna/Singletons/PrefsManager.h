@@ -184,6 +184,9 @@ class PrefsManager
 	Preference<int> m_fCenterImageAddHeight;
 	Preference<bool> EnablePitchRates;
 	Preference<bool> LiftsOnOsuHolds;
+	// O2Jam mode: a missed long note disappears (true) or stays grey (false)
+	Preference<int> O2JamHideMissedLNs; // 0 Grey, 1 Disappear, 2 Normal
+	Preference<bool> HideNotesPastReceptors;
 	Preference<bool> m_bEasterEggs;
 	Preference<bool> m_bForceSnaps;
 	Preference<bool> m_AllowMultipleToasties;

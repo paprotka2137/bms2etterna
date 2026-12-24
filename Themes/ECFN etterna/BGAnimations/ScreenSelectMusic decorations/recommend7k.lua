@@ -35,9 +35,6 @@ BMSRecommendMode = BMSRecommendMode or "hard"
 BMSRecommendTables = BMSRecommendTables or {insane = true, satellite = true, stella = true, overjoy = true}
 local TABLES = {{"insane", "INSANE"}, {"satellite", "SATELLITE"}, {"stella", "STELLA"}, {"overjoy", "OVERJOY"}}
 local prefix = {insane = "★", satellite = "sl", stella = "st", overjoy = "★★"}
--- every table of tablecharts.json, so the LV column can list them all (the
--- chips above still pick which ones the rating counts)
-local ALL_TABLES = {"insane", "satellite", "stella", "overjoy", "delayjoy", "delay", "dystopia", "ude", "gachimijoy"}
 local lists = {clear = {}, hard = {}}
 -- how many charts a list shows: three pages of the window
 local SHOWN = rows * 3
@@ -175,15 +172,17 @@ local function parseTC(str)
 	if str then
 		-- where each table's part starts: {"insane":{"1":[["key","song"],...],...},"satellite":{...}}
 		local starts = {}
-		for _, t in ipairs(ALL_TABLES) do
-			local a, b = str:find('"' .. t .. '":{', 1, true)
-			if b then
-				starts[#starts + 1] = {t = t, from = b}
+		-- every table in the file, whatever its name: a table left out here would
+		-- have its charts read as the table before it
+		local from = 1
+		while true do
+			local _, b, t = str:find('[{,]"([%w_]+)":{', from)
+			if not b then
+				break
 			end
+			starts[#starts + 1] = {t = t, from = b}
+			from = b
 		end
-		table.sort(starts, function(x, y)
-			return x.from < y.from
-		end)
 		for i, s in ipairs(starts) do
 			local part = str:sub(s.from, starts[i + 1] and starts[i + 1].from or #str)
 			for l, body in part:gmatch('"([^"]+)":%[(.-)"%]%]') do
@@ -585,7 +584,7 @@ end
 t[#t + 1] = W.text(8, W.top + 12, 0.42, 0) .. {
 	ShowCommand = function(self)
 		local function fmt(v)
-			return v and string.format("★%.2f", v) or "–"
+			return v and BMSStarText(v, "%.2f") or "–"
 		end
 		if shownSkill then
 			self:settext((SKILL_SHORT[shownSkill] or shownSkill) .. " RATING " .. fmt(nowRating) ..
@@ -661,7 +660,7 @@ for _, ch in ipairs(chips) do
 				self:diffuse(weakKey and W.white or W.gray)
 			else
 				local r = skillRating[key]
-				self:settext((SKILL_SHORT[key] or key) .. " " .. (r and string.format("★%.1f", r) or "–"))
+				self:settext((SKILL_SHORT[key] or key) .. " " .. (r and BMSStarText(r, "%.1f") or "–"))
 				self:diffuse(skillColor(key))
 			end
 		end,
@@ -752,7 +751,7 @@ for i = 1, rows do
 		W.text(col.v, y, 0.3, 1) .. {
 			ShowCommand = function(self)
 				local e = entry(i)
-				self:settext(e and string.format("★%.2f", e.v) or ""):diffuse(color("#ffd080"))
+				self:settext(e and BMSStarText(e.v, "%.2f") or ""):diffuse(color("#ffd080"))
 			end,
 		},
 		W.text(col.now, y, 0.3, 0.5) .. {

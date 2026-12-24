@@ -20,6 +20,7 @@ class SongCacheIndex
 	void ResetDB();
 	void DeleteDB();
 	void CreateDBTables() const;
+	void DropSongsToReadAgain(bool wide) const;
 	bool DBEmpty{ true };
 	SQLite::Transaction* curTransaction{ nullptr };
 
@@ -38,6 +39,9 @@ class SongCacheIndex
 		cache) const;
 	// writes the BMS clear calc numbers worked out while the cache loaded
 	void FlushBMSClear() const;
+	// res extensa: keeps the numbers in steps->bmsClear for the next start (an O2Jam level worked
+	// out in song select). Written in groups and when the game closes.
+	void SaveBMSClear(const Steps* steps) const;
 	void DeleteSongFromDBByCondition(const std::string& condition) const;
 	void DeleteSongFromDB(Song* songPtr) const;
 	void DeleteSongFromDBByDir(const std::string& dir) const;

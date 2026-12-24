@@ -18,6 +18,7 @@
 #include "Etterna/Singletons/ReplayManager.h"
 
 #include <algorithm>
+#include <cfloat>
 
 static ThemeMetric<float> GRAY_ARROWS_Y_STANDARD;
 static ThemeMetric<float> GRAY_ARROWS_Y_REVERSE;
@@ -84,6 +85,7 @@ PlayerReplay::Load()
 	  REPLAYS->GetActiveReplayScore(), GetTimingWindowScale());
 	SetPlaybackEvents(replay->GeneratePlaybackEvents(iSongRow));
 	SetDroppedHolds(replay->GenerateDroppedHoldColumnsToRowsMap(iSongRow));
+	SetUpLiveInputs();
 }
 
 void
@@ -98,6 +100,10 @@ PlayerReplay::Reload()
 	  REPLAYS->GetActiveReplayScore(), GetTimingWindowScale());
 	SetPlaybackEvents(replay->GeneratePlaybackEvents(iSongRow));
 	SetDroppedHolds(replay->GenerateDroppedHoldColumnsToRowsMap(iSongRow));
+	// carry on from here: the notes before this row are gone
+	SetUpLiveInputs();
+	if (m_bLiveJudging)
+		SkipLiveInputsBefore(m_Timing->GetTimeFromRowFast(iSongRow));
 }
 
 void
@@ -106,7 +112,98 @@ PlayerReplay::UpdateLoadedReplay(int startRow)
 	auto replay = REPLAYS->GetActiveReplay();
 	SetPlaybackEvents(replay->GeneratePlaybackEvents(startRow));
 	SetDroppedHolds(replay->GenerateDroppedHoldColumnsToRowsMap(startRow));
+	SetUpLiveInputs();
+	if (m_bLiveJudging)
+		SkipLiveInputsBefore(m_Timing->GetTimeFromRowFast(startRow));
 }
+
+void
+PlayerReplay::SetUpLiveInputs()
+{
+	m_bLiveJudging = false;
+	m_bLiveStepTime = false;
+	m_vLiveInputs.clear();
+	m_iLiveInputsTaken = 0;
+
+	const auto* style = GAMESTATE->GetCurrentStyle(PLAYER_1);
+	if (style == nullptr || !style->IsBMS())
+		return;
+	auto* replay = REPLAYS->GetActiveReplay();
+	// old replays without key data (their presses are made up from the
+	// offsets, every key let go right away) are judged from the offsets
+	if (replay == nullptr || replay->HasGeneratedInputData() ||
+		replay->GetInputDataVector().empty())
+		return;
+
+	m_vLiveInputs = replay->GetInputDataVector();
+	std::stable_sort(m_vLiveInputs.begin(),
+					 m_vLiveInputs.end(),
+					 [](const InputDataEvent& a, const InputDataEvent& b) {
+						 return a.songPositionSeconds < b.songPositionSeconds;
+					 });
+	m_vbLiveDown.assign(style->m_iColsPerPlayer, false);
+	m_bLiveJudging = true;
+	Locator::getLogger()->info(
+	  "Replay judged from {} recorded key events with the play's rules",
+	  m_vLiveInputs.size());
+}
+
+void
+PlayerReplay::SkipLiveInputsBefore(float fSeconds)
+{
+	m_iLiveInputsTaken = 0;
+	while (m_iLiveInputsTaken < m_vLiveInputs.size() &&
+		   m_vLiveInputs[m_iLiveInputsTaken].songPositionSeconds < fSeconds)
+		++m_iLiveInputsTaken;
+	std::fill(m_vbLiveDown.begin(), m_vbLiveDown.end(), false);
+}
+
+void
+PlayerReplay::StepLiveInputs()
+{
+	const auto now = std::chrono::steady_clock::now();
+	const auto fNow = GAMESTATE->m_Position.m_fMusicSeconds;
+	const auto cols = static_cast<int>(m_vbLiveDown.size());
+	while (m_iLiveInputsTaken < m_vLiveInputs.size()) {
+		const auto& e = m_vLiveInputs[m_iLiveInputsTaken];
+		if (e.songPositionSeconds > fNow)
+			break;
+		++m_iLiveInputsTaken;
+		if (e.column < 0 || e.column >= cols)
+			continue;
+		m_vbLiveDown[e.column] = e.is_press;
+		m_bLiveStepTime = true;
+		m_fLiveStepSeconds = e.songPositionSeconds;
+		Player::Step(e.column, -1, now, false, !e.is_press, 0.F);
+		m_bLiveStepTime = false;
+	}
+}
+
+namespace {
+// The play's own rate judges a live replay (offsets and windows in real
+// time), even when the replay is watched at another rate
+struct ReplayRateScope
+{
+	float m_fOld = 0.F;
+	bool m_bSwapped = false;
+	explicit ReplayRateScope(float fReplayRate)
+	{
+		auto& cur = GAMESTATE->m_SongOptions.GetCurrent().m_fMusicRate;
+		if (fReplayRate > 0.F && fabsf(cur - fReplayRate) > 0.0001F) {
+			m_fOld = cur;
+			cur = fReplayRate;
+			m_bSwapped = true;
+		}
+	}
+	~ReplayRateScope()
+	{
+		if (m_bSwapped)
+			GAMESTATE->m_SongOptions.GetCurrent().m_fMusicRate = m_fOld;
+	}
+	ReplayRateScope(const ReplayRateScope&) = delete;
+	ReplayRateScope& operator=(const ReplayRateScope&) = delete;
+};
+} // namespace
 
 void
 PlayerReplay::UpdateHoldNotes(int iSongRow,
@@ -114,6 +211,8 @@ PlayerReplay::UpdateHoldNotes(int iSongRow,
 							  std::vector<TrackRowTapNote>& vTN)
 {
 	Player::UpdateHoldNotes(iSongRow, fDeltaTime, vTN);
+	if (m_bLiveJudging)
+		return;
 	ASSERT(!vTN.empty());
 
 	const auto iStartRow = vTN[0].iRow;
@@ -186,6 +285,10 @@ PlayerReplay::UpdateHoldsAndRolls(
   float fDeltaTime,
   const std::chrono::steady_clock::time_point& now)
 {
+	if (m_bLiveJudging) {
+		Player::UpdateHoldsAndRolls(fDeltaTime, now);
+		return;
+	}
 	const auto fSongBeat = GAMESTATE->m_Position.m_fSongBeat;
 	const auto iSongRow = BeatToNoteRow(fSongBeat);
 
@@ -283,6 +386,19 @@ PlayerReplay::Update(float fDeltaTime)
 	// Sure, why not?
 	if (GAMESTATE->GetPaused())
 		return;
+
+	if (m_bLiveJudging) {
+		// the same frame as the play: keys first, then holds, crossed rows,
+		// judged rows and misses
+		ReplayRateScope rate(REPLAYS->GetActiveReplay()->GetMusicRate());
+		StepLiveInputs();
+		UpdatePressedFlags();
+		UpdateHoldsAndRolls(fDeltaTime, now);
+		UpdateCrossedRows(now);
+		UpdateJudgedRows(fDeltaTime);
+		UpdateTapNotesMissedOlderThan(GetMaxStepDistanceSeconds());
+		return;
+	}
 
 	// Do replay playback updating
 	CheckForSteps(now);
@@ -443,6 +559,10 @@ PlayerReplay::CheckForSteps(const std::chrono::steady_clock::time_point& tm)
 void
 PlayerReplay::UpdatePressedFlags()
 {
+	if (m_bLiveJudging) {
+		Player::UpdatePressedFlags();
+		return;
+	}
 	const auto iNumCols =
 	  GAMESTATE->GetCurrentStyle(GetPlayerState()->m_PlayerNumber)
 		->m_iColsPerPlayer;
@@ -463,6 +583,10 @@ void
 PlayerReplay::CrossedRows(int iLastRowCrossed,
 						  const std::chrono::steady_clock::time_point& now)
 {
+	if (m_bLiveJudging) {
+		Player::CrossedRows(iLastRowCrossed, now);
+		return;
+	}
 	auto& iter = *m_pIterUncrossedRows;
 	auto iLastSeenRow = -1;
 	for (; !iter.IsAtEnd() && iter.Row() <= iLastRowCrossed; ++iter) {
@@ -506,6 +630,10 @@ PlayerReplay::CrossedRows(int iLastRowCrossed,
 void
 PlayerReplay::HandleTapRowScore(unsigned row)
 {
+	if (m_bLiveJudging) {
+		Player::HandleTapRowScore(row);
+		return;
+	}
 	const auto scoreOfLastTap =
 	  NoteDataWithScoring::LastTapNoteWithResult(m_NoteData, row).result.tns;
 	const auto iOldCombo =
@@ -588,6 +716,10 @@ PlayerReplay::HandleTapRowScore(unsigned row)
 void
 PlayerReplay::UpdateTapNotesMissedOlderThan(float fMissIfOlderThanSeconds)
 {
+	if (m_bLiveJudging) {
+		Player::UpdateTapNotesMissedOlderThan(fMissIfOlderThanSeconds);
+		return;
+	}
 	int iMissIfOlderThanThisRow;
 	const auto fEarliestTime =
 	  GAMESTATE->m_Position.m_fMusicSeconds - fMissIfOlderThanSeconds;

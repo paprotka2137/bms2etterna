@@ -3,6 +3,10 @@
 -- (BAD + POOR) count, sorted by EX score. The others come from the server
 -- every 250 ms (NSMAN:GetMPLeaderboard), our own row is live.
 -- Sits at the leaderboard position of the gameplay layout (LeaderboardX/Y).
+-- O2Jam play (COOL is W1, GOOD W3, BAD W4) ranks by the O2Jam score instead:
+-- COOL 100 and GOOD 99 points, shown as the running O2Jam score with its
+-- grade and the BAD / MISS counts, the same score the HUD shows.
+local o2jam = isO2JamPlay and isO2JamPlay() or false
 
 local ROWS = 8
 local W = 210
@@ -61,6 +65,20 @@ end
 
 local function entryOf(name, c)
 	local judged = c.w1 + c.w2 + c.w3 + c.w4 + c.w5 + c.miss
+	if o2jam then
+		local cool, good, bad = c.w1 + c.w2, c.w3, c.w4 + c.w5
+		return {
+			name = name,
+			-- ranks like the final O2Jam score does (same notes for everyone)
+			ex = cool * 100 + good * 99,
+			rate = judged > 0 and getO2JamScoreOf(cool, good, judged, judged) / 100 or nil,
+			bad = bad,
+			miss = c.miss,
+			bp = bad + c.miss,
+			combo = c.combo,
+			me = name == me,
+		}
+	end
 	local ex = c.w1 * 2 + c.w2
 	return {
 		name = name,
@@ -83,6 +101,9 @@ local function standings()
 	table.sort(list, function(a, b)
 		if a.ex ~= b.ex then
 			return a.ex > b.ex
+		end
+		if o2jam and a.bp ~= b.bp then
+			return a.bp < b.bp
 		end
 		return a.name:lower() < b.name:lower()
 	end)
@@ -128,6 +149,13 @@ local function row(i)
 			self:GetChild("Sq"):diffuse(e.me and INK or color("#262626"))
 			self:GetChild("Initial"):settext(string.upper(e.name:sub(1, 1))):diffuse(e.me and LIME or GREY)
 			self:GetChild("Name"):settext(e.name):diffuse(ink)
+			if o2jam then
+				self:GetChild("Bp"):settextf("x%d   BAD %d  MISS %d", e.combo, e.bad, e.miss):diffuse(sub)
+				local pct = (e.rate or 0) * 100
+				self:GetChild("Ex"):settext(string.format("%.2f", pct)):diffuse(ink)
+				self:GetChild("Rate"):settext(e.rate and getO2JamGrade(pct) or "--"):diffuse(sub)
+				return
+			end
 			self:GetChild("Bp"):settextf("x%d   BP %d", e.combo, e.bp):diffuse(sub)
 			self:GetChild("Ex"):settext(e.ex):diffuse(ink)
 			local dj = djLevel(e.rate)
@@ -188,6 +216,24 @@ local t = Def.ActorFrame {
 		if not mi or #list < 2 then
 			up:settext("")
 			down:settext("")
+			return
+		end
+		-- the gaps: EX points, on O2Jam score percent points
+		local function gap(a, b)
+			if o2jam then
+				return string.format("%.2f", math.abs((a.rate or 0) - (b.rate or 0)) * 100)
+			end
+			return tostring(a.ex - b.ex)
+		end
+		if o2jam then
+			if mi == 1 then
+				up:settext("LEADING  +" .. gap(list[1], list[2])):diffuse(LIME)
+				down:settext("ahead of " .. list[2].name):diffuse(GREY)
+			else
+				local a = list[mi - 1]
+				up:settext(string.format("#%d  -%s", mi - 1, gap(a, list[mi]))):diffuse(RED)
+				down:settext(list[mi + 1] and string.format("behind %s, +%s on %s", a.name, gap(list[mi], list[mi + 1]), list[mi + 1].name) or ("behind " .. a.name)):diffuse(GREY)
+			end
 			return
 		end
 		if mi == 1 then

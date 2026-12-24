@@ -337,6 +337,10 @@ class Replay
 		}
 	}
 
+	/// true when InputData was made up from the notes and offsets of an old
+	/// replay (no ghost taps, every key let go right after its press)
+	bool HasGeneratedInputData() const { return generatedInputData; }
+
 	/// true for V2 and InputData
 	bool HasColumnData() const
 	{

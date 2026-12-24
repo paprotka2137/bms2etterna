@@ -32,6 +32,11 @@ local function movableChanged(self, params)
 end
 
 local style = GAMESTATE:GetCurrentStyle()
+-- no style set yet (it happens when a screen loads before the theme set one):
+-- draw no board instead of stopping with a Lua error
+if style == nil then
+	return Def.ActorFrame {}
+end
 local cols = style:ColumnsPerPlayer()
 local hCols = math.floor(cols / 2)
 local evenCols = cols - cols%2

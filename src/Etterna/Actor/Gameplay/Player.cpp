@@ -41,6 +41,7 @@
 #include "Etterna/Models/NoteLoaders/NotesLoaderOJN.h"
 
 #include <algorithm>
+#include <cfloat>
 using std::max;
 using std::min;
 
@@ -724,8 +725,10 @@ Player::Load()
 	}
 
 	m_O2JamHolds.assign(m_NoteData.GetNumTracks(), O2JamHold{});
+	m_vfLastReleaseSeconds.assign(m_NoteData.GetNumTracks(), -FLT_MAX);
 	m_iO2JamCoolStreak = 0;
 	m_iO2JamPills = 0;
+	m_bStopJudging = false;
 
 	// Mina garbage - Mina
 	m_Timing = GAMESTATE->m_pCurSteps->GetTimingData();
@@ -871,8 +874,10 @@ Player::Reload()
 
 	m_LastTapNoteScore = TNS_None;
 	m_O2JamHolds.assign(m_NoteData.GetNumTracks(), O2JamHold{});
+	m_vfLastReleaseSeconds.assign(m_NoteData.GetNumTracks(), -FLT_MAX);
 	m_iO2JamCoolStreak = 0;
 	m_iO2JamPills = 0;
+	m_bStopJudging = false;
 
 	const auto iNoteRow = BeatToNoteRow(GAMESTATE->m_Position.m_fSongBeat);
 	m_iFirstUncrossedRow = iNoteRow - 1;
@@ -1206,6 +1211,11 @@ Player::Update(float fDeltaTime)
 		return;
 	}
 
+	// failed for real: the stage is over, nothing is judged any more
+	if (m_bStopJudging) {
+		return;
+	}
+
 	// Tell the NoteField we pressed (or didnt press) certain columns
 	UpdatePressedFlags();
 
@@ -1434,9 +1444,28 @@ Player::UpdateHoldNotes(int iSongRow,
 				if (bInitiatedNote && bIsHoldingButton) {
 					fLife = 1;
 				} else if (bLR2Hold && bInitiatedNote) {
+					// judged at the time the key was let go (a replay
+					// steps it at another frame than the play did)
+					auto fLetGo = GAMESTATE->m_Position.m_fMusicSeconds;
+					const auto fHeadSeconds =
+					  m_Timing->GetTimeFromRowFast(iStartRow);
+					for (auto& trtn : vTN) {
+						const auto t = trtn.iTrack;
+						if (t < 0 ||
+							t >= static_cast<int>(m_vfLastReleaseSeconds.size()))
+							continue;
+						std::vector<GameInput> GameI;
+						GAMESTATE
+						  ->GetCurrentStyle(GetPlayerState()->m_PlayerNumber)
+						  ->StyleInputToGameInput(t, GameI);
+						if (IsColumnDown(t, GameI))
+							continue;
+						const auto r = m_vfLastReleaseSeconds[t];
+						if (r >= fHeadSeconds - LR2_BAD_WINDOW_SEC && r < fLetGo)
+							fLetGo = r;
+					}
 					const auto fLeft =
-					  (m_Timing->GetTimeFromRowFast(iMaxEndRow) -
-					   GAMESTATE->m_Position.m_fMusicSeconds) /
+					  (m_Timing->GetTimeFromRowFast(iMaxEndRow) - fLetGo) /
 					  GAMESTATE->m_SongOptions.GetCurrent().m_fMusicRate;
 					// the release window is the chart's GOOD, like the
 					// gauge, so a play on a harder rank keeps the same
@@ -2528,6 +2557,11 @@ Player::Step(int col,
 			 bool bRelease,
 			 float padStickSeconds)
 {
+	// failed for real: presses no longer hit notes
+	if (m_bStopJudging) {
+		return;
+	}
+
 	const auto fMusicRate =
 		GAMESTATE->m_SongOptions.GetCurrent().m_fMusicRate;
 	const auto fHitUpdateDelta =
@@ -2542,6 +2576,11 @@ Player::Step(int col,
 							   : GAMESTATE->m_Position.m_fSongBeat;
 
 	const auto iSongRow = row == -1 ? BeatToNoteRow(fSongBeat) : row;
+
+	if (bRelease && col >= 0 &&
+		col < static_cast<int>(m_vfLastReleaseSeconds.size())) {
+		m_vfLastReleaseSeconds[col] = fMusicSeconds;
+	}
 
 	// O2Jam: letting go of a long note judges its tail
 	const auto bO2Jam = IsO2JamJudging();

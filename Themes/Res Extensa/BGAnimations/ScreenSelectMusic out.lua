@@ -1,3 +1,29 @@
+-- 7k: a picked song goes into the decide screen as one animation
+-- (_rxsongstart.lua); a saved score's result just comes up. (RXFlow, here and
+-- in the other files: missing until the game is restarted with Scripts/RXFlow.lua,
+-- without RXFlow.run while an older one is loaded)
+if hideMSD() and RXFlow and RXFlow.run then
+	return Def.ActorFrame {
+		StartTransitioningCommand = function(self)
+			local top = SCREENMAN:GetTopScreen()
+			local to = top and top:GetNextScreenName() or ""
+			if not GAMESTATE:GetCurrentSong() or not GAMESTATE:GetCurrentSteps() or not to:find("StageInformation", 1, true) then
+				return
+			end
+			-- the scene is made now, for the song that was picked
+			if self:GetChild("RXSongStart") then
+				self:RemoveChild("RXSongStart")
+			end
+			local scene = self:AddChildFromPath(THEME:GetPathB("", "_rxsongselect"))
+			if scene then
+				scene:playcommand("Start")
+				self:GetChild("Wait"):sleep(RXFlow.SELECT / RXFlow.SPEED)
+			end
+		end,
+		Def.Actor {Name = "Wait"},
+	}
+end
+
 local t = Def.ActorFrame {}
 
 local translated_info = {

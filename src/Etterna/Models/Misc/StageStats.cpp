@@ -566,6 +566,11 @@ FillInHighScore(const PlayerStageStats& pss,
 			po.m_bBMSAutoShift = false;
 			po.m_BMSJudgeRank = BMSJudgeRank_Easy;
 		}
+		// one side (7K, 9K): no second seed to write down ("SplitSeed")
+		const auto* playStyle = GAMESTATE->GetCurrentStyle(PLAYER_1);
+		if (playStyle == nullptr || (playStyle->m_iColsPerPlayer != 10 &&
+									 playStyle->m_iColsPerPlayer != 16))
+			po.m_bBMSSharedSeed = true;
 		auto sPlayerOptions = po.GetString();
 		if (!sPlayerOptions.empty()) {
 			asModifiers.push_back(sPlayerOptions);

@@ -2,6 +2,7 @@
 #include "Etterna/Singletons/InputFilter.h"
 #include "RageUtil/Utils/RageUtil.h"
 #include "InputHandler.h"
+#include <cwctype>
 #include "Core/Services/Locator.hpp"
 #include "Etterna/Models/Misc/LocalizedString.h"
 #include "arch/arch_default.h"
@@ -166,6 +167,17 @@ InputHandler::DeviceButtonToChar(DeviceButton button,
 	return c;
 }
 
+// res extensa: a key's label in capitals, also for letters past ASCII (ö shows
+// as Ö; Capitalize only knew single bytes)
+static wchar_t
+KeyLabelChar(wchar_t c)
+{
+	// Latin-1 by hand: towupper depends on the C locale
+	if (c >= 0xE0 && c <= 0xFE && c != 0xF7)
+		return static_cast<wchar_t>(c - 0x20);
+	return static_cast<wchar_t>(std::towupper(static_cast<wint_t>(c)));
+}
+
 static LocalizedString HOME("DeviceButton", "Home");
 static LocalizedString END("DeviceButton", "End");
 static LocalizedString UP("DeviceButton", "Up");
@@ -190,7 +202,7 @@ InputHandler::GetDeviceSpecificInputString(const DeviceInput& di)
 		wchar_t c = DeviceButtonToChar(di.button, false);
 		if (c && c != L' ') // Don't show "Key  " for space.
 			return InputDeviceToString(di.device) + " " +
-				   Capitalize(WStringToString(std::wstring() + c));
+				   WStringToString(std::wstring(1, KeyLabelChar(c)));
 	}
 
 	std::string s = DeviceButtonToString(di.button);
@@ -235,7 +247,7 @@ InputHandler::GetLocalizedInputString(const DeviceInput& di)
 		default:
 			wchar_t c = DeviceButtonToChar(di.button, false);
 			if (c && c != L' ') // Don't show "Key  " for space.
-				return Capitalize(WStringToString(std::wstring() + c));
+				return WStringToString(std::wstring(1, KeyLabelChar(c)));
 
 			return DeviceButtonToString(di.button);
 	}

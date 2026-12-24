@@ -1,5 +1,5 @@
 -- 7k: the "Goals" window (key 3) in the Dan window's look (Scripts/
--- ECFNWindow.lua): the profile's score goals on 7k charts, open ones first.
+-- ECFNWindow.lua): the profile's score goals (7K, 9K, 10K, DP), open ones first.
 -- ADD sets a goal on the selected chart, clicking a row moves the wheel to
 -- its song, the X on a row deletes that goal.
 local W = ECFNWindow
@@ -19,7 +19,7 @@ local function gather()
 	profile:SetFromAll()
 	for _, g in ipairs(profile:GetGoalTable() or {}) do
 		local steps = SONGMAN:GetStepsByChartKey(g:GetChartKey())
-		if steps and steps:GetStepsType() == "StepsType_Kb7_Single" then
+		if steps and isBMSStepsType(steps:GetStepsType()) then
 			local song = SONGMAN:GetSongByChartKey(g:GetChartKey())
 			local level, levelName = getBMSLevel(song, steps)
 			local pb = g:GetPBUpTo()
@@ -101,7 +101,7 @@ for i = 1, rows do
 		W.rowBand(i, y, nil, function(i)
 			local e = entry(i)
 			if e then
-				W.pickSong(e.song)
+				W.pickSong(e.song, e.steps)
 			end
 		end),
 		W.text(col.lv, y, 0.32, 0) .. {

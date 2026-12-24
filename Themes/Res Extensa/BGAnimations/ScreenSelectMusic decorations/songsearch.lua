@@ -7,14 +7,29 @@ local lastsearchstring = ""
 local instantSearch = themeConfig:get_data().global.InstantSearch
 local IgnoreTabInput = themeConfig:get_data().global.IgnoreTabInput
 
+-- the search as you type runs a moment after the last key: it goes through
+-- every song, and doing that for each letter froze the screen while typing
+local SEARCH_DELAY = 0.2
+local searchTimer -- the actor that waits
+local searchWaiting = false
+local function searchNow()
+	searchWaiting = false
+	searchTimer:stoptweening()
+	whee:SongSearch(searchstring)
+end
+local function searchSoon()
+	searchWaiting = true
+	searchTimer:stoptweening():sleep(SEARCH_DELAY):queuecommand("RunSearch")
+end
+
 local function searchInput(event)
 	if event.type ~= "InputEventType_Release" and active == true then
 		-- 7k: a right click leaves the search box and keeps the results, like Start
 		if hideMSD() and event.type == "InputEventType_FirstPress" and event.DeviceInput.button == "DeviceButton_right mouse button" then
 			local tind = getTabIndex()
 			resetTabIndex(0)
-			if not instantSearch then
-				whee:SongSearch(searchstring)
+			if not instantSearch or searchWaiting then
+				searchNow()
 			end
 			MESSAGEMAN:Broadcast("EndingSearch")
 			MESSAGEMAN:Broadcast("TabChanged", {from = tind, to = 0})
@@ -23,22 +38,23 @@ local function searchInput(event)
 		if event.button == "Back" then
 			local tind = getTabIndex()
 			searchstring = ""
-			whee:SongSearch(searchstring)
+			searchNow()
 			resetTabIndex(0)
 			MESSAGEMAN:Broadcast("TabChanged", {from = tind, to = 0})
 			MESSAGEMAN:Broadcast("EndingSearch")
 		elseif event.button == "Start" then
 			local tind = getTabIndex()
 			resetTabIndex(0)
-			if not instantSearch then
-				whee:SongSearch(searchstring)
+			if not instantSearch or searchWaiting then
+				searchNow()
 			end
 			MESSAGEMAN:Broadcast("EndingSearch")
 			MESSAGEMAN:Broadcast("TabChanged", {from = tind, to = 0})
 		elseif event.DeviceInput.button == "DeviceButton_space" then -- add space to the string
 			searchstring = searchstring .. " "
 		elseif event.DeviceInput.button == "DeviceButton_backspace" then
-			searchstring = searchstring:sub(1, -2) -- remove the last element of the string
+			-- remove the last character, a whole one when it is UTF-8 (ö, ä)
+			searchstring = searchstring:gsub("[%z\1-\127\194-\244][\128-\191]*$", "")
 		elseif event.DeviceInput.button == "DeviceButton_delete" then
 			searchstring = ""
 		else
@@ -47,7 +63,8 @@ local function searchInput(event)
 				searchstring = searchstring .. Arch.getClipboard()
 			elseif
 			--if not nil and (not a number or (ctrl pressed and not online))
-				event.char and event.char:match('[%%%+%-%!%@%#%$%^%&%*%(%)%=%_%.%,%:%;%\'%"%>%<%?%/%~%|%w%[%]%{%}%`%\\]') and
+				event.char and (event.char:match('[%%%+%-%!%@%#%$%^%&%*%(%)%=%_%.%,%:%;%\'%"%>%<%?%/%~%|%w%[%]%{%}%`%\\]') or
+					event.char:match("^[\194-\244][\128-\191]+$")) and
 					(not tonumber(event.char) or CtrlPressed or IgnoreTabInput > 1)
 			 then
 				searchstring = searchstring .. event.char
@@ -55,8 +72,9 @@ local function searchInput(event)
 		end
 		if lastsearchstring ~= searchstring then
 			MESSAGEMAN:Broadcast("UpdateString", {searchstring = searchstring})
-			if instantSearch then
-				whee:SongSearch(searchstring)
+			-- (Back has already searched)
+			if instantSearch and event.button ~= "Back" then
+				searchSoon()
 			end
 			lastsearchstring = searchstring
 		end
@@ -112,6 +130,16 @@ local t = Def.ActorFrame {
 	TabChangedMessageCommand = function(self)
 		self:queuecommand("Set")
 	end,
+	Def.Actor {
+		InitCommand = function(self)
+			searchTimer = self
+		end,
+		RunSearchCommand = function(self)
+			if searchWaiting then
+				searchNow()
+			end
+		end,
+	},
 	LoadFont("Common Large") .. {
 		InitCommand = function(self)
 			self:xy(frameX + 250 - capWideScale(get43size(95), 10), frameY - 93):zoom(0.7):halign(0.5):maxwidth(470)

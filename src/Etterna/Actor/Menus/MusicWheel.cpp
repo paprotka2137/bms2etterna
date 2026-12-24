@@ -72,7 +72,7 @@ static const RageColor FOLDER_COLOR(1.F, 1.F, 1.F, 1.F);
 static auto
 BrowseViewActive() -> bool
 {
-	return g_bTableBrowser && !GAMESTATE->m_bPlayingMulti &&
+	return g_bTableBrowser &&
 		   (g_BrowsePath.empty() || g_BrowsePath[0] != BROWSE_SONGS);
 }
 
@@ -1939,8 +1939,7 @@ MusicWheel::GetBrowsePath() -> const std::vector<std::string>&
 auto
 MusicWheel::IsBrowsing() const -> bool
 {
-	return g_bTableBrowser && !GAMESTATE->m_bPlayingMulti &&
-		   GAMESTATE->m_SortOrder == SORT_GROUP;
+	return g_bTableBrowser && GAMESTATE->m_SortOrder == SORT_GROUP;
 }
 
 auto
@@ -2349,6 +2348,11 @@ class LunaMusicWheel : public Luna<MusicWheel>
 		lua_pushboolean(L, static_cast<int>(p->BrowseBack()));
 		return 1;
 	}
+	static auto IsBrowsing(T* p, lua_State* L) -> int
+	{
+		lua_pushboolean(L, static_cast<int>(p->IsBrowsing()));
+		return 1;
+	}
 	static auto IsBrowsingTables(T* p, lua_State* L) -> int
 	{
 		lua_pushboolean(L, static_cast<int>(!p->InSongsView()));
@@ -2360,6 +2364,7 @@ class LunaMusicWheel : public Luna<MusicWheel>
 		ADD_METHOD(GetBrowsePath);
 		ADD_METHOD(SetBrowsePath);
 		ADD_METHOD(BrowseBack);
+		ADD_METHOD(IsBrowsing);
 		ADD_METHOD(IsBrowsingTables);
 		ADD_METHOD(ChangeSort);
 		ADD_METHOD(GetSelectedSection);

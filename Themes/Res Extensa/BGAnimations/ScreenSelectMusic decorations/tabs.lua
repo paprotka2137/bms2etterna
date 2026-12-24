@@ -24,6 +24,11 @@ local ecfnDir = THEME:GetCurrentThemeDirectory()
 if ecfnDir:sub(1, 1) ~= "/" then
 	ecfnDir = "/" .. ecfnDir
 end
+-- Scripts are read when the game starts: a theme updated while it runs still
+-- has the windows' old parts
+if ecfn and not (ECFNWindow and ECFNWindow.stage) then
+	dofile(ecfnDir .. "Scripts/ECFNWindow.lua")
+end
 ecfnDir = ecfnDir .. "BGAnimations/ScreenSelectMusic decorations/ecfn/"
 local shownTabs = {}
 if ecfn then
@@ -261,87 +266,156 @@ end
 
 --Make tabs
 -- 7k: the windows' names in a row like the res extensa site's tabs (held
--- 1-7 or clicked), the open one white and underlined.
+-- 1-7 or clicked). The open one is black on a lime slab that comes up from the
+-- screen's edge and slides along when another one is opened.
 -- Poster: only under the left panels, the wheel runs down beside them
-local tabsRight = ecfn and ecfnX(1240) or SCREEN_WIDTH
-local function ecfnTab(index, pos)
-	local w = (tabsRight - 8) / #shownTabs
-	local open = function()
+local STRIP_TOP, STRIP_MIDDLE, STRIP_BOTTOM = 1013, 1047, 1080
+local function ecfnStrip()
+	local W = ECFNWindow
+	local font = rxFont.heavy
+	local function edge()
+		return W.edge()
+	end
+	local function isOpen(index)
 		return index ~= DOWNLOAD_TAB and getTabIndex() == index - 1
 	end
-	return Def.ActorFrame {
-		Name = "Tab" .. index,
+	-- the window's title on the bar (ECFNWindow.stage), nil for other tabs
+	local function windowName(tab)
+		for _, i in ipairs(shownTabs) do
+			if i ~= DOWNLOAD_TAB and i - 1 == tab then
+				return string.upper(tabLabel(i))
+			end
+		end
+	end
+
+	local strip = Def.ActorFrame {
+		Name = "TabStrip",
 		InitCommand = function(self)
-			self:xy(4 + (pos - 1) * w, frameY + 3)
+			self:xy(ecfnOX(), ecfnOY()):zoom(ecfnScale())
 		end,
+		-- side by side over the whole strip, the room between them the same
 		BeginCommand = function(self)
-			if index == DOWNLOAD_TAB then
-				self:visible(not inMultiplayer())
+			local cells, words = {}, 0
+			for pos, index in ipairs(shownTabs) do
+				local cell = self:GetChild("Tab" .. index)
+				local shown = index ~= DOWNLOAD_TAB or not inMultiplayer()
+				cell:visible(shown)
+				if shown then
+					cell.w = 20 + cell:GetChild("Label"):GetWidth() * rxZoom(font, 22)
+					words = words + cell.w
+					cells[#cells + 1] = cell
+				end
+			end
+			local room = (W.END - edge() - words) / #cells
+			local x = edge()
+			for _, cell in ipairs(cells) do
+				cell.w = cell.w + room
+				cell:x(x):playcommand("Place", {w = cell.w, pad = room / 2})
+				x = x + cell.w
 			end
 			self:playcommand("Set")
 		end,
 		TabChangedMessageCommand = function(self)
 			self:playcommand("Set")
 		end,
-		LoadFont("RX Heavy") .. {
-			Name = "Label",
+		Def.Quad {
 			InitCommand = function(self)
-				-- r3: bigger, the user found them small
-				local z = rxZoom("RX Heavy", 22 * ecfnScale())
-				self:x(w / 2):zoom(z):maxwidth((w - 8) / z)
-				self:settext(ecfnKeys[pos] .. " " .. tabLabel(index))
-			end,
-			SetCommand = function(self)
-				self:diffuse(open() and rxColor("lime") or rxColor("muted"))
+				self:halign(0):valign(0):xy(edge(), STRIP_TOP):zoomto(W.END - edge(), STRIP_BOTTOM - STRIP_TOP):diffuse(rxColor("bg"))
 			end,
 		},
 		Def.Quad {
-			Name = "Under",
+			Name = "Slab",
 			InitCommand = function(self)
-				self:x(w / 2):y(12):zoomto(w - 24, math.max(1, 3 * ecfnScale())):diffuse(rxColor("lime"))
+				self:halign(0):valign(1):y(STRIP_BOTTOM):zoomto(100, 0):diffuse(rxColor("lime"))
 			end,
 			SetCommand = function(self)
-				self:visible(open())
-			end,
-		},
-		-- clicking keeps the window open until it is clicked again
-		UIElements.QuadButton(1, 1) .. {
-			InitCommand = function(self)
-				self:halign(0):x(2):zoomto(w - 4, 26):diffusealpha(0)
-			end,
-			MouseOverCommand = function(self)
-				self:GetParent():GetChild("Label"):diffuse(rxColor("white"))
-			end,
-			MouseOutCommand = function(self)
-				self:GetParent():playcommand("Set")
-			end,
-			MouseDownCommand = function(self, params)
-				if params.event == "DeviceButton_left mouse button" then
-					if index == DOWNLOAD_TAB then
-						openDownloader()
-					else
-						switchTab(open() and 0 or index - 1)
+				local cell
+				for _, index in ipairs(shownTabs) do
+					if isOpen(index) then
+						cell = self:GetParent():GetChild("Tab" .. index)
 					end
 				end
+				self:stoptweening()
+				if not cell then
+					self:accelerate(0.14):zoomto(self.w or 100, 0)
+				elseif self.up then
+					self:decelerate(0.16):x(cell:GetX()):zoomto(cell.w, STRIP_BOTTOM - STRIP_TOP)
+				else
+					self:x(cell:GetX()):zoomto(cell.w, 0):decelerate(0.16):zoomto(cell.w, STRIP_BOTTOM - STRIP_TOP)
+				end
+				self.up = cell ~= nil
+				self.w = cell and cell.w or self.w
+			end,
+		},
+		Def.Quad {
+			InitCommand = function(self)
+				self:halign(0):valign(0):xy(edge(), STRIP_TOP):zoomto(W.END - edge(), 2):diffuse(rxColor("white"))
 			end,
 		},
 	}
+	for pos, index in ipairs(shownTabs) do
+		strip[#strip + 1] = Def.ActorFrame {
+			Name = "Tab" .. index,
+			LoadFont(font) .. {
+				Name = "Key",
+				InitCommand = function(self)
+					self:halign(0):y(STRIP_MIDDLE - 3):zoom(rxZoom(font, 15)):settext(ecfnKeys[pos])
+				end,
+				PlaceCommand = function(self, params)
+					self:x(params.pad)
+				end,
+				SetCommand = function(self)
+					self:diffuse(isOpen(index) and color("#0a0a0a") or rxColor("dim"))
+				end,
+			},
+			LoadFont(font) .. {
+				Name = "Label",
+				InitCommand = function(self)
+					self:halign(0):y(STRIP_MIDDLE):zoom(rxZoom(font, 22)):settext(string.upper(tabLabel(index)))
+				end,
+				PlaceCommand = function(self, params)
+					self:x(params.pad + 16)
+				end,
+				SetCommand = function(self)
+					self:diffuse(isOpen(index) and color("#0a0a0a") or rxColor("muted"))
+				end,
+			},
+			-- clicking keeps the window open until it is clicked again
+			UIElements.QuadButton(1, 1) .. {
+				InitCommand = function(self)
+					self:halign(0):valign(0):y(STRIP_TOP):diffusealpha(0)
+				end,
+				PlaceCommand = function(self, params)
+					self:zoomto(params.w, STRIP_BOTTOM - STRIP_TOP)
+				end,
+				MouseOverCommand = function(self)
+					if not isOpen(index) then
+						self:GetParent():GetChild("Label"):diffuse(rxColor("white"))
+					end
+				end,
+				MouseOutCommand = function(self)
+					self:GetParent():playcommand("Set")
+				end,
+				MouseDownCommand = function(self, params)
+					if params.event == "DeviceButton_left mouse button" then
+						if index == DOWNLOAD_TAB then
+							openDownloader()
+						else
+							switchTab(isOpen(index) and 0 or index - 1)
+						end
+					end
+				end,
+			},
+		}
+	end
+	-- the ground and the title bar of the windows, under the windows
+	return W.stage(windowName), strip
 end
 
 if ecfn then
-	t[#t + 1] = Def.Quad {
-		InitCommand = function(self)
-			self:halign(0):valign(0):xy(0, frameY - 12):zoomto(tabsRight, 30):diffuse(rxColor("bg"))
-		end,
-	}
-	t[#t + 1] = Def.Quad {
-		InitCommand = function(self)
-			self:halign(0):valign(0):xy(0, frameY - 12):zoomto(tabsRight, math.max(1, 2 * ecfnScale())):diffuse(rxColor("white"))
-		end,
-	}
-	for pos, i in ipairs(shownTabs) do
-		t[#t + 1] = ecfnTab(i, pos)
-	end
+	local stage, strip = ecfnStrip()
+	t[#t + 1] = stage
+	t[#t + 1] = strip
 else
 	for pos, i in ipairs(shownTabs) do
 		t[#t + 1] = tabs(i, pos)

@@ -193,4 +193,21 @@ t[#t + 1] = Def.Actor {
 	end,
 }
 
+-- the song select starts on the key mode picked last time (7K the first
+-- time), once per game start
+t[#t + 1] = Def.Actor {
+	InitCommand = function(self)
+		if RXKeyModeDefaulted or not (FILTERMAN and FILTERMAN.SetKeyModeFilter) then
+			return
+		end
+		RXKeyModeDefaulted = true
+		-- the key mode picked last time (ecfnsearch.lua saves it), 7K at first
+		local last = themeConfig:get_data().global.LastKeyMode or "StepsType_Kb7_Single"
+		if last == "ALL" then
+			last = nil
+		end
+		pcall(FILTERMAN.SetKeyModeFilter, FILTERMAN, last)
+	end,
+}
+
 return t

@@ -289,6 +289,11 @@ function BMSNetRoomInput(event)
 	local back = b == "DeviceButton_escape" or event.GameButton == "Back"
 	if mode == "pick" then
 		if back and press then
+			-- up a folder of the table browser first (Songs / Tables)
+			local wheel = top():GetMusicWheel()
+			if wheel and wheel.IsBrowsing and wheel:IsBrowsing() and wheel:BrowseBack() then
+				return true
+			end
 			setMode("room")
 			return true
 		end
@@ -296,6 +301,11 @@ function BMSNetRoomInput(event)
 	end
 	-- room view: Esc leaves the room the normal way
 	if back then
+		-- not up a folder of the song wheel under this view
+		local screen = top()
+		if screen.SetBackLeavesRoom then
+			screen:SetBackLeavesRoom(true)
+		end
 		return false
 	end
 	if event.DeviceInput.is_mouse then

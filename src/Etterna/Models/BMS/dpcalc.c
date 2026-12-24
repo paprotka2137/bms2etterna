@@ -1,122 +1,58 @@
 // The DP clear calc: how hard a DP chart (14K with a scratch lane per side, res extensa kb7-double14)
-// is to EASY, GROOVE and HARD clear. The 7k clear calc's note model (leaderboard/site/tools/clearcalc.c,
-// v57) made for two hands: in DP each hand plays one side (its scratch and 7 keys, more keys than it has
-// fingers), so (v3) every pattern rule of the 7k calc (delays, bursts, sweeps, steady runs, stairs,
-// cycles, trills, chordjacks, chordstreams, jacks) looks at one side's rows on their own: two hands
-// each running its own steady stream at another tempo is two easy streams, not a stream of delays.
-// The densities count both hands, each side's rows with that side's weight. DP rules on top: a chord
-// stretched wide in one hand (SPAN_*), a hand that has to move over more keys than it has fingers in a
-// short time (MOVE_*), both hands hitting chords together (BOTH_W), and the scratch (SCR_*); (v4, from
-// the player's notes) the keys where the hand is asymmetric (HK_*: left 2/3, right 5/6), the two rows
-// of keys (ROWMIX_W: a chord on 1357 and 246 at once), stairs of one hand: single notes, chord shapes
-// moving ("double stairs", STAIR_C) and stairs next to held keys (STAIR_A), and a hand looping one
-// figure (REP_*).
-// Same LR2 gauges. Settings: tools/dpmodel.json (gen_dp.py writes the list below and the game's header).
+// is to EASY, GROOVE and HARD clear. In DP each hand plays one side: its scratch and 7 keys, more keys
+// than it has fingers. In order:
+//   finger_pass  which finger plays every note, the cheapest way through the chart for each hand, and what
+//                that costs: far reaches, fingers that have to jump to another key or repeat one, crossed
+//                fingers, chords on both rows of keys (1357 and 246 at once)
+//   side_pass    one hand's rows: chords repeated in place or a figure looped are lighter, jacks
+//   note_diff    every note's difficulty: notes a second of both hands and of its own hand, times its
+//                fingering, plus its jack; scratch notes, and keys right around a scratch, on top
+//   clears       a player of some skill misses each note with a chance that grows with its difficulty; the
+//                gauge is followed as a spread of runs, and the chart needs the skill where CLEAR_P of the
+//                runs clear EASY / GROOVE (HARD: where the gauge stays off 0, HARD_Z spreads down)
+// LR2 gauges. There are no rules for named patterns (stairs, trills ...): they come out hard or easy
+// through the fingers they need. dp_debug gives all of it per note for the game's debug view (F5 in song
+// select). Settings: tools/dpmodel.json (fitted in tools/dpcalc, see its README.txt).
 // Columns: 0 1P scratch, 1-7 1P keys, 8-14 2P keys, 15 2P scratch (the game's order).
 //
 // Build: gcc -O2 -fopenmp -shared -fPIC -o dpcalc.so dpcalc.c -lm
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
-#define CYC_MAXP 8
+#define LOOP_MAX 8
 #define NC 16
 
 // BEGIN PARAMS (written by gen_dp.py from dpmodel.json, do not edit by hand)
 enum {
-	TS, TL, LONG_SHARE, HAND_W, JACK_W, MISS_K, EPOOR_SHARE, JACK_GAP,
-	CHORD_W, CHORD_EXP, HARD_Z, TARGET, SUM_W, HARD_MISS_MAX, TOTAL_CAP, TOTAL_KEEP,
-	SHORT_LEN, SHORT_EXP, CHORD_GAP, RAMP, SWEEP_GAP, SWEEP_W, ROLL_JACK, DELAY_GAP,
-	DELAY_W, GRACE_W, GRACE_MAX, GRACE_CJ, BURST_W, BURST_AVG, FAST_GAP, FAST_W,
-	STEADY_GAP, STEADY_TOL, STEADY_RUN, STEADY_CHORD, STEADY_W, STAIR_GAP, STAIR_W, MASH_GAP,
-	MASH_MAX, MASH_W, JACK_CHORD, JACK_EXP, SAME_JACK, SAME_DENS, CJ_GAP, CJ_JACK,
-	CJ_DENS, CS_MEM, CJ_RUN, CJ_RUN_MIN, CJ_MIXED, CJ_MIXED_W, CJ_MIXED_MAX, CJ_SLOW,
-	CJ_SLOW_EXP, CS_GAP, CS_AVG, CS_SLOPE, CS_MIN, JACK_CURVE, MINI_RATIO, MINI_W,
-	JACK_CAP, JACK_OVER, OH_GAP, OH_FILL, OH_AVG, OH_CS_W, OH_ST_W, LUCK_SPIKE,
-	LUCK_KEEP, LUCK_FLOW, CYC_GAP, CYC_W, CYC_REPS, ALT_GAP, ALT_KEYS, ALT_W,
-	ALT_SHARE, SCR_W, SCR_JACK, SCR_MIX, SCR_MIX_GAP, SPAN_MIN, SPAN_W, MOVE_T,
-	MOVE_KEYS, MOVE_W, BOTH_W, REP_W, ODD_W, REP_C, BAL_W, JUMP_MIN,
-	JUMP_GAP, JUMP_W, HK_W, HK_C, ROWMIX_W, ROWSAME_W, STAIR_C, STAIR_A,
-	STAIR_ROLL, STAIR_RW, FAM_W, CPX_W, CPX_C, CPX_K0, CPX_K1, CPX_K2, CPX_K3, CPX_K4, CPX_K5,
-	CPX_K6, CPX_K7, CPX_K8, CPX_K9, CPX_K10, CPX_K11, CPX_K12, CPX_K13,
-	FW0, FW1, FW2, FW3, FW4, FW5, FW6, FW7, FW8,
-	FW9, FW10, FW11, FW12, FW13, FW14, FW15, FW16, FW17,
-	FW18, FW19, FW20, FW21, FW22, FW23, FW24, FW25, FW26,
-	FW27, FW28, FW29, FW30, FW31, FW32, FW33, FW34, FW35,
+	TS, TL, LONG_SHARE, HAND_W, HAND_Q, CHORD_EXP, CHORD_GAP, SAME_W,
+	LOOP_W, STAY_W, JACK_W, JACK_GAP, JACK_CURVE, JACK_CAP, JACK_OVER, CJ_GAP,
+	CJ_JACK, ROLL_W, ROLL_GAP, SCR_W, SCR_JACK, SCR_MIX, SCR_MIX_GAP, FG_W,
+	FG_D, FG_T, FT_SLIDE, FT_FAR, FT_JACK, FT_MR, FO_T2, FO_ALT,
+	FO_M5, FO_M6, FO_ROWS, FO_FAR, FO_SCR, FO_X, RUN_W, FO_PALM,
+	SHORT_LEN, SHORT_EXP, RAMP, MISS_K, EPOOR_SHARE, TOTAL_CAP, TOTAL_KEEP, TARGET,
+	CLEAR_P, CLEAR_SD, HARD_Z, HARD_MISS_MAX,
 	NPARAM
 };
 static const char* PARAM_NAMES[NPARAM] = {
-	"TS", "TL", "LONG_SHARE", "HAND_W", "JACK_W", "MISS_K", "EPOOR_SHARE", "JACK_GAP",
-	"CHORD_W", "CHORD_EXP", "HARD_Z", "TARGET", "SUM_W", "HARD_MISS_MAX", "TOTAL_CAP", "TOTAL_KEEP",
-	"SHORT_LEN", "SHORT_EXP", "CHORD_GAP", "RAMP", "SWEEP_GAP", "SWEEP_W", "ROLL_JACK", "DELAY_GAP",
-	"DELAY_W", "GRACE_W", "GRACE_MAX", "GRACE_CJ", "BURST_W", "BURST_AVG", "FAST_GAP", "FAST_W",
-	"STEADY_GAP", "STEADY_TOL", "STEADY_RUN", "STEADY_CHORD", "STEADY_W", "STAIR_GAP", "STAIR_W", "MASH_GAP",
-	"MASH_MAX", "MASH_W", "JACK_CHORD", "JACK_EXP", "SAME_JACK", "SAME_DENS", "CJ_GAP", "CJ_JACK",
-	"CJ_DENS", "CS_MEM", "CJ_RUN", "CJ_RUN_MIN", "CJ_MIXED", "CJ_MIXED_W", "CJ_MIXED_MAX", "CJ_SLOW",
-	"CJ_SLOW_EXP", "CS_GAP", "CS_AVG", "CS_SLOPE", "CS_MIN", "JACK_CURVE", "MINI_RATIO", "MINI_W",
-	"JACK_CAP", "JACK_OVER", "OH_GAP", "OH_FILL", "OH_AVG", "OH_CS_W", "OH_ST_W", "LUCK_SPIKE",
-	"LUCK_KEEP", "LUCK_FLOW", "CYC_GAP", "CYC_W", "CYC_REPS", "ALT_GAP", "ALT_KEYS", "ALT_W",
-	"ALT_SHARE", "SCR_W", "SCR_JACK", "SCR_MIX", "SCR_MIX_GAP", "SPAN_MIN", "SPAN_W", "MOVE_T",
-	"MOVE_KEYS", "MOVE_W", "BOTH_W", "REP_W", "ODD_W", "REP_C", "BAL_W", "JUMP_MIN",
-	"JUMP_GAP", "JUMP_W", "HK_W", "HK_C", "ROWMIX_W", "ROWSAME_W", "STAIR_C", "STAIR_A",
-	"STAIR_ROLL", "STAIR_RW", "FAM_W", "CPX_W", "CPX_C", "CPX_K0", "CPX_K1", "CPX_K2", "CPX_K3", "CPX_K4", "CPX_K5",
-	"CPX_K6", "CPX_K7", "CPX_K8", "CPX_K9", "CPX_K10", "CPX_K11", "CPX_K12", "CPX_K13",
-	"FW0", "FW1", "FW2", "FW3", "FW4", "FW5", "FW6", "FW7", "FW8",
-	"FW9", "FW10", "FW11", "FW12", "FW13", "FW14", "FW15", "FW16", "FW17",
-	"FW18", "FW19", "FW20", "FW21", "FW22", "FW23", "FW24", "FW25", "FW26",
-	"FW27", "FW28", "FW29", "FW30", "FW31", "FW32", "FW33", "FW34", "FW35",
+	"TS", "TL", "LONG_SHARE", "HAND_W", "HAND_Q", "CHORD_EXP", "CHORD_GAP", "SAME_W",
+	"LOOP_W", "STAY_W", "JACK_W", "JACK_GAP", "JACK_CURVE", "JACK_CAP", "JACK_OVER", "CJ_GAP",
+	"CJ_JACK", "ROLL_W", "ROLL_GAP", "SCR_W", "SCR_JACK", "SCR_MIX", "SCR_MIX_GAP", "FG_W",
+	"FG_D", "FG_T", "FT_SLIDE", "FT_FAR", "FT_JACK", "FT_MR", "FO_T2", "FO_ALT",
+	"FO_M5", "FO_M6", "FO_ROWS", "FO_FAR", "FO_SCR", "FO_X", "RUN_W", "FO_PALM",
+	"SHORT_LEN", "SHORT_EXP", "RAMP", "MISS_K", "EPOOR_SHARE", "TOTAL_CAP", "TOTAL_KEEP", "TARGET",
+	"CLEAR_P", "CLEAR_SD", "HARD_Z", "HARD_MISS_MAX",
 };
 // END PARAMS
-
-// BEGIN FAMILIES (written by tools/dpcalc/famtable.py from src/patterns.json, do not edit by hand)
-// the pattern families of the site's #/patterns page: feature means / spreads over all fragments and each
-// family's centre in spread units (the same 14 features as complexity())
-#define NFAM 36
-static const double FAM_MU[14] = {9.7502, 1.21419, 0.199574, 0.0727986, 0.111275, 0.554989, 2.09008, 1.87208, 0.284825, 0.231776, 0.0539645, 0.0152868, 0.0667675, 0.261032};
-static const double FAM_SD[14] = {2.46235, 0.325919, 0.253425, 0.134358, 0.147198, 0.197158, 0.78253, 1.96842, 0.125991, 0.182168, 0.132136, 0.0887935, 0.167084, 0.223808};
-static const double FAM_C[NFAM][14] = {
-	{-0.17, 1.3, 1.42, 1.57, 0.66, -0.38, -0.83, 0.91, -0.12, -0.69, -0.2, -0.13, -0.34, -0.36}, // 0
-	{-0.15, -0.35, -0.4, -0.34, -0.27, 0.17, 0.29, -0.3, 0.11, 0.07, -0.11, -0.09, 4.57, 1.21}, // 1
-	{0.69, -0.64, -0.76, -0.53, 1.37, -0.67, -0.55, -0.9, -0.76, 0.59, -0.34, -0.15, -0.35, -0.8}, // 2
-	{-0.39, 0.32, 0.35, 0.19, 1.55, -0.99, -0.84, 1.06, -0.14, -0.57, -0.01, -0.06, -0.17, 0.48}, // 3
-	{-0.2, -0.64, -0.75, -0.53, -0.57, 0.52, 0.68, -0.88, 0.22, -0.49, -0.3, -0.13, -0.36, 0.32}, // 4
-	{-0.49, 2.23, 2.46, -0.11, 0.29, -1.25, -1.51, 0.78, 0.02, 0.14, 0.38, -0.1, -0.24, -0.21}, // 5
-	{-0.43, -0.5, -0.58, -0.49, -0.7, 1.07, 1.71, -0.7, 0.64, 1.44, -0.34, -0.16, -0.34, -0.17}, // 6
-	{-0.17, -0.64, -0.75, -0.53, -0.46, 0.43, 0.24, -0.89, -1.16, 1.16, -0.16, -0.12, -0.32, 0.02}, // 7
-	{1.03, -0.63, -0.74, -0.53, -0.56, 1.02, 0.12, -0.87, 1.34, 1.79, -0.39, -0.16, -0.36, -1.01}, // 8
-	{-0.43, 0.14, 0.16, -0.04, -0.21, 0.09, -0.33, 1.44, -1.35, 0.61, 0.04, -0.11, -0.29, 0.14}, // 9
-	{-0.27, 1.83, 1.95, 2.72, -0.44, 0.81, 0.24, 0.66, -0.3, -0.48, -0.06, -0.16, -0.29, -0.43}, // 10
-	{-0.33, -0.63, -0.73, -0.52, 2.66, -1.5, -0.91, -0.84, 0.43, -0.3, -0.17, -0.09, -0.16, 0.19}, // 11
-	{-0.66, -1.32, -0.29, -0.3, -0.46, -1.82, -1.42, 0, 0.08, -0.78, -0.12, 4, 0.26, 0.72}, // 12
-	{-0.31, 0.07, 0.07, -0.05, -0.28, 0.4, -0.18, 1.19, 0.82, 0.63, -0.12, -0.12, -0.3, 0.18}, // 13
-	{-0.48, 0.21, 0.26, 0.03, -0.59, 0.84, 1.16, 0.56, -0.36, -0.16, -0.17, -0.15, -0.26, 0.35}, // 14
-	{-0.66, -0.53, -0.58, -0.49, -0.38, -1.05, -0.88, -0.6, 0.13, 0.36, 2.29, -0.05, 0.05, 0.34}, // 15
-	{0.96, -0.64, -0.76, -0.53, -0.16, -0.21, 0.29, -0.9, 0.16, -0.16, -0.39, -0.15, -0.36, -1.03}, // 16
-	{-0.75, 1.28, 1.25, 0.86, -0, -0.08, -0.49, 0.95, -0.41, -0.35, 2.63, -0.12, -0.08, 0.3}, // 17
-	{-0.52, 2.45, 2.41, 3.51, 0.67, -0.26, -1.01, 0.86, -0.06, -0.63, 0.43, -0.14, -0.2, -0.29}, // 18
-	{1.14, -0.62, -0.74, -0.53, -0.7, 1.03, 1.26, -0.87, 0.12, -0.28, -0.4, -0.17, -0.36, -0.98}, // 19
-	{3.79, -0.56, -0.67, -0.46, -0.19, -0.19, 0.44, -0.68, 0.06, -0.1, -0.37, -0.16, 0.28, -0.02}, // 20
-	{-0.5, 0.93, 0.99, 1.2, -0.31, 0.51, 0.09, 0.81, -0.23, -0.7, -0.07, -0.15, -0.32, 0.28}, // 21
-	{-0.38, 0.26, 0.34, -0.2, -0.31, -0.3, -0.24, 0.95, -0.09, -0.77, -0.1, -0.01, -0.3, 0.49}, // 22
-	{-0.5, -0.39, -0.45, -0.35, -0.71, 1.19, 2.32, -0.45, -1.86, 1.92, -0.25, -0.15, -0.34, -0.6}, // 23
-	{0.72, 0.27, 0.34, 0.23, -0.5, 0.65, 0.47, 0.76, -0.05, -0.45, -0.39, -0.17, -0.36, -1.03}, // 24
-	{-0.35, -0.65, -0.76, -0.53, -0.39, 0.52, 0.03, -0.9, 1.52, 1.1, -0.13, -0.09, -0.25, 0.34}, // 25
-	{-0.57, 0.46, 0.46, 0.29, -0.09, -0.04, -0.17, 1.01, -0.21, -0.51, 0.2, -0.08, 1.98, 1.17}, // 26
-	{0.8, 0.14, 0.17, 0.09, 0.72, -0.42, -0.55, 1.18, -0.08, -0.2, -0.38, -0.15, -0.35, -1}, // 27
-	{1.52, -0.64, -0.76, -0.52, 2.52, -1.28, -0.86, -0.88, 0.85, -0, -0.39, -0.16, -0.32, -0.98}, // 28
-	{-0.33, -0.63, -0.66, -0.5, 0.85, -1.12, -0.54, -0.67, -0.08, -0.3, -0.02, 0.12, 1.66, 2.36}, // 29
-	{-0.3, -0.66, -0.75, -0.53, 0.46, -0.64, -0.26, -0.88, 0.33, -0.15, -0.17, -0.04, -0.31, 0.37}, // 30
-	{-0.74, 3.72, 2.65, 3.24, 0.03, -1.13, -1.64, 1.05, -0.29, 0.45, 5.76, -0.1, -0.25, -0.56}, // 31
-	{-0.87, 0.17, 0.24, -0.34, -0.62, -2.03, -1.98, -0.04, -0.03, 1.61, 5.88, -0.06, -0.12, -0.5}, // 32
-	{-0.24, -3.15, -0.71, -0.5, -0.75, -2.8, -2.59, -0.72, -1.53, -1.24, -0.36, 10.18, 0.04, 0.31}, // 33
-	{-0.36, 1.78, 2.08, -0.14, -0.47, 0.79, 0.52, 0.42, -0.1, 0.43, -0.03, -0.15, -0.31, -0.31}, // 34
-	{-0.45, -0.61, -0.7, -0.52, -0.45, 0.24, 0.41, -0.8, 0.16, 0.09, -0.21, -0.09, 1.65, 1.25}, // 35
-};
-// END FAMILIES
 
 static double P[NPARAM];
 int dp_param_count(void) { return NPARAM; }
 const char* dp_param_name(int i) { return i >= 0 && i < NPARAM ? PARAM_NAMES[i] : ""; }
-void dp_set_params(const double* p, int n) { memcpy(P, p, sizeof(double) * (n < NPARAM ? n : NPARAM)); }
+static void find_all_ways(void);
+void dp_set_params(const double* p, int n)
+{
+	memcpy(P, p, sizeof(double) * (n < NPARAM ? n : NPARAM));
+	find_all_ways();
+}
 
 // gauges 0 EASY, 1 GROOVE, 2 HARD (this fork's LR2 values)
 static const double GAIN[3] = { 1.2, 1.0, 0.1 };
@@ -128,12 +64,6 @@ static int is_scr(int c) { return c == 0 || c == 15; }
 // a column's place on its side: 0 the scratch, 1..7 the keys from the outside in for 1P, from the
 // inside out for 2P (key 1 of each side is the leftmost key of that side)
 static int local_of(int c) { return c < 8 ? c : c == 15 ? 0 : c - 7; }
-// a key's place in its hand from the outside (next to the scratch) in: 1P key k is k, 2P key k is 8 - k.
-// 2 and 3 of the left hand / 5 and 6 of the right hand sit where the hand is asymmetric: the middle
-// finger has to reach over for them, or the ring finger takes both
-static int hard_key(int c) { int l = c < 8 ? c : c == 15 ? 0 : c - 7; int h = c < 8 ? l : 8 - l; return l > 0 && (h == 2 || h == 3); }
-static int ctz8(unsigned v) { int n = 0; while (n < 8 && !((v >> n) & 1)) n++; return n; }
-static int top8(unsigned v) { int n = 7; while (n > 0 && !((v >> n) & 1)) n--; return n; }
 static int popc(unsigned v) { int n = 0; for (; v; v &= v - 1) n++; return n; }
 
 static double under(double x, double g)
@@ -143,7 +73,6 @@ static double under(double x, double g)
 	double v = (g * (1 + r) - x) / (2 * g * r);
 	return v < 0 ? 0 : v > 1 ? 1 : v;
 }
-static double over(double x, double g) { return P[RAMP] <= 0 ? (x > g ? 1.0 : 0.0) : 1 - under(x, g); }
 static double apply(double w, double s) { return 1 + (w - 1) * s; }
 
 static double lr2_damage_scale(double total, double notes)
@@ -161,428 +90,463 @@ static double lr2_damage_scale(double total, double notes)
 	return fmax(fix1, fix2);
 }
 
-static int cmpd(const void* a, const void* b) { double x = *(const double*)a, y = *(const double*)b; return x < y ? -1 : x > y; }
 
-// How complex the hand's last few rows look to a player (v5): a linear score of the same 14 fragment
-// features as tools/dpcalc/patterns.py (density, keys per row, chords, both key rows, stairs, zigzag,
-// hand travel, span, keys 2/3 5/6, loops, jacks, scratch, odd rhythm, uneven gaps), the weights
-// (CPX_K*, CPX_C) fitted on a DP player's names, verdicts and "which is harder" picks for the pattern
-// families (tools/dpcalc/cpx.py). wt / wm / ws: the window's rows (time, key bits 1..7, scratch), w rows.
-static double complexity(const double* wt, const int* wm, const int* ws, int w, int side, int* famOut)
+// ---- the finger model ----
+// DP is 7 keys and a scratch per hand with 5 fingers (iidx.org/dp, ereter's finger placement). Keys are
+// counted from the thumb side: 1 the innermost key, 7 the outermost, 8 the scratch. Base placement: thumb
+// 1 and 3, index 2 and 3, middle 4, ring 5 and 6, pinky 7 (and the scratch); other reaches cost more
+// (middle-5, middle-6, thumb-5 / pinky-5, index-4 ...). For each hand the calc finds the cheapest way to
+// finger all its rows (Viterbi over the rows: every row's possible finger assignments, the cost of each
+// and of going to it from the row before), then every note gets the cost of how it is played: its reach,
+// plus a finger moving from another key (FT_SLIDE: ring 5-6, index 2-3 ..., FT_FAR more for each key it
+// jumps over) or repeating its key (FT_JACK) shortly after, by 1 / (1 + (gap / FG_T)^2), plus crossed
+// fingers in a chord (FO_X, middle-6 is crossed) and chords on both rows of keys (FO_ROWS).
+enum { FT, FI, FM, FR, FP };
+// reach cost of key k (1..8, from the thumb side) with finger f, < 0: can't
+static double reach(int k, int f)
 {
-	*famOut = -1;
-	if (w < 4) return 0;
-	double dur = fmax(wt[w - 1] - wt[0], 0.05), f[14];
-	int nk = 0, ch = 0, both = 0, hardn = 0, sc = 0, spanN = 0, spanS = 0;
-	for (int i = 0; i < w; i++) {
-		int m = wm[i], k = popc(m);
-		nk += k; ch += k >= 2; both += (m & 0xAA) && (m & 0x54); sc += ws[i];
-		for (int b = 1; b < 8; b++) if ((m >> b) & 1 && (side == 0 ? (b == 2 || b == 3) : (b == 5 || b == 6))) hardn++;
-		if (k >= 2) { spanN++; spanS += top8(m) - ctz8(m); }
+	switch (k) {
+		case 1: return f == FT ? 0 : f == FI ? P[FO_FAR] : -1;
+		case 2: return f == FI ? 0 : f == FT ? P[FO_T2] : f == FM ? P[FO_FAR] : -1;
+		case 3: return f == FT || f == FI ? 0 : f == FM ? P[FO_FAR] : -1;
+		case 4: return f == FM ? 0 : f == FI ? P[FO_ALT] : f == FR ? P[FO_FAR] : -1;
+		case 5: return f == FR ? 0 : f == FM ? P[FO_M5] : f == FT || f == FP ? P[FO_FAR] : -1;
+		case 6: return f == FR ? 0 : f == FM ? P[FO_M6] : -1;
+		case 7: return f == FP ? 0 : f == FR ? P[FO_FAR] : -1;
+		case 8: return f == FP ? P[FO_SCR] : f == FR ? P[FO_FAR] : -1;
 	}
-	if (nk == 0) nk = 1;
-	int st = 0, zz = 0, pdir = 0; double trav = 0;
-	for (int i = 1; i < w; i++) {
-		if (!wm[i] || !wm[i - 1]) continue;
-		double a = 0, b2 = 0; int na = 0, nb = 0;
-		for (int q = 1; q < 8; q++) { if ((wm[i - 1] >> q) & 1) { a += q; na++; } if ((wm[i] >> q) & 1) { b2 += q; nb++; } }
-		double d = b2 / nb - a / na; trav += fabs(d);
-		int sd = (d > 0) - (d < 0);
-		if (sd && fabs(d) <= 1.5 && sd == pdir) st++;
-		if (sd && pdir && sd != pdir) zz++;
-		if (sd) pdir = sd;
-	}
-	int odd = 0; double gs = 0, gs2 = 0;
-	for (int i = 1; i < w; i++) { double g = wt[i] - wt[i - 1]; gs += g; gs2 += g * g; }
-	for (int i = 2; i < w; i++) {
-		double g0 = wt[i - 1] - wt[i - 2], g1 = wt[i] - wt[i - 1];
-		if (g0 > 0 && g1 > 0) {
-			double rr = log(g1 / g0), best = 1e9;
-			static const double SIMPLE[5] = { 1, 2, .5, 4, .25 };
-			for (int q = 0; q < 5; q++) best = fmin(best, fabs(rr - log(SIMPLE[q])));
-			if (best > .08) odd++;
+	return -1;
+}
+#define FMAXA 12
+#define RUN_KEYS 3
+typedef struct { int nk; int key[8]; int fin[8]; double run, cost, cross; } FAssign;
+// every way to finger each set of keys (bit k - 1: key k from the thumb side), the cheapest FMAXA of them,
+// worked out once per set of settings (dp_set_params)
+static FAssign ways[256][FMAXA];
+static int nways[256];
+static void find_ways(int mask)
+{
+	FAssign* out = ways[mask];
+	int keys[8], nk = 0, n = 0;
+	for (int k = 1; k <= 8; k++) if ((mask >> (k - 1)) & 1) keys[nk++] = k;
+	int fin[8], used = 0, q = 0;
+	fin[0] = -1;
+	// depth first over the keys, every finger once
+	while (nk > 0 && nk <= 5 && q >= 0) {
+		fin[q]++;
+		if (fin[q] > FP) { if (q > 0) used &= ~(1 << fin[q - 1]); q--; continue; }
+		if (((used >> fin[q]) & 1) || reach(keys[q], fin[q]) < 0) continue;
+		if (q < nk - 1) { used |= 1 << fin[q]; q++; fin[q] = -1; continue; }
+		FAssign A;
+		int cross = 0;
+		A.nk = nk; A.cost = 0;
+		// a chord of RUN_KEYS or more keys, all side by side: the hand is put down on them as it is, so only
+		// RUN_W of the fingers' reaches and of being on both rows counts
+		double run = nk >= RUN_KEYS && keys[nk - 1] < 8 && keys[nk - 1] - keys[0] == nk - 1 ? P[RUN_W] : 1;
+		for (int a = 0; a < nk; a++) {
+			A.key[a] = keys[a]; A.fin[a] = fin[a];
+			A.cost += run * reach(keys[a], fin[a]);
+			for (int b = a + 1; b < nk; b++) if (fin[b] < fin[a]) cross++;
 		}
+		// crossed fingers, and a chord on both rows of keys (1357 and 246: two heights)
+		int odd = 0, even = 0;
+		for (int a = 0; a < nk; a++) if (keys[a] < 8) { if (keys[a] & 1) odd = 1; else even = 1; }
+		A.run = run;
+		A.cross = cross * P[FO_X] + (odd && even ? run * P[FO_ROWS] : 0);
+		A.cost += A.cross;
+		// kept in order, cheapest first
+		int at = n < FMAXA ? n++ : FMAXA - 1;
+		if (at == FMAXA - 1 && n == FMAXA && out[at].nk && out[at].cost <= A.cost) continue;
+		while (at > 0 && out[at - 1].cost > A.cost) { out[at] = out[at - 1]; at--; }
+		out[at] = A;
 	}
-	double mg = gs / (w - 1), cv = mg > 0 ? sqrt(fmax(0, gs2 / (w - 1) - mg * mg)) / mg : 0;
-	int loops = 0, jacks = 0;
-	for (int i = 2; i < w; i++) {
-		if (!wm[i]) continue;
-		for (int q = i - 4 < 0 ? 0 : i - 4; q < i - 1; q++) if (wm[q] == wm[i]) { loops++; break; }
+	if (n == 0) {
+		// more keys than fingers (or a set no placement reaches): palmed, FO_PALM a key
+		out[0].nk = nk; out[0].cost = nk * P[FO_PALM]; out[0].cross = 0; out[0].run = 1;
+		for (int a = 0; a < nk; a++) { out[0].key[a] = keys[a]; out[0].fin[a] = -1; }
+		n = 1;
 	}
-	for (int i = 1; i < w; i++) if (wm[i] & wm[i - 1]) jacks++;
-	f[0] = w / dur; f[1] = (double)nk / w; f[2] = (double)ch / w; f[3] = (double)both / w;
-	f[4] = (double)st / (w - 1); f[5] = (double)zz / (w - 1); f[6] = trav / (w - 1); f[7] = spanN ? (double)spanS / spanN : 0;
-	f[8] = (double)hardn / nk; f[9] = (double)loops / w; f[10] = (double)jacks / (w - 1); f[11] = (double)sc / w;
-	f[12] = (double)odd / (w - 2 > 1 ? w - 2 : 1); f[13] = cv;
-	double h = P[CPX_C];
-	for (int q = 0; q < 14; q++) h += P[CPX_K0 + q] * f[q];
-	// the nearest family (v6): FW<family> on the note, FAM_W of the way
-	double best = 1e18;
-	for (int a = 0; a < NFAM; a++) {
-		double dd = 0;
-		for (int q = 0; q < 14; q++) { double z = (f[q] - FAM_MU[q]) / FAM_SD[q] - FAM_C[a][q]; dd += z * z; }
-		if (dd < best) { best = dd; *famOut = a; }
-	}
-	return h < -2.5 ? -2.5 : h > 2.5 ? 2.5 : h;
+	nways[mask] = n;
+}
+static void find_all_ways(void)
+{
+	memset(ways, 0, sizeof(ways));
+	for (int m = 1; m < 256; m++) find_ways(m);
 }
 
-// the debug view's numbers per note (dp_note_debug), NULL when not asked: DBG_N values a note
-#define DBG_N 11
-enum { DB_ROW, DB_HAND, DB_CPX, DB_STAIR, DB_ROWTYPE, DB_HARD, DB_BASE, DB_HANDD, DB_JACK, DB_D, DB_FAM };
-static double* dbg = NULL;
-
-// One side (hand) at a time: every note of that side gets its row weight in the densities (rf), its
-// jack part (jk, before the cap), its chord size in the side (sc), a hand factor (hf: span, moves)
-// and whether its column was in the side's row just before (rj).
-static void side_pass(int n, const double* t, const int* col, int s, double* rf, double* jk, int* sc, double* hf, char* rj)
+// every note's finger cost (fc), one hand (side s) at a time: a beam search over the rows that keeps, for
+// each candidate way of playing so far, every finger's last key and time, so a finger moving or repeating
+// counts from its own last note (several rows back), not only from the row before
+#define FBEAM 8
+#define PALM_KEYS 5
+typedef struct { double cost, lt[5]; int lk[5], back, opt; } FState;
+// how much each finger is held up at a moment: g[f] by its own last note, w[f] by its weak neighbour's
+static void finger_wait(const FState* s, double now, double* g, double* w)
+{
+	double h[5];
+	for (int f = 0; f < 5; f++) {
+		double x = (now - s->lt[f]) / P[FG_T];
+		g[f] = s->lk[f] > 0 ? 1.0 / (1.0 + x * x) : 0;
+		h[f] = now - s->lt[f] > 1e-6 ? g[f] : 0;
+		w[f] = 0;
+	}
+	// middle and ring right after each other hold each other back
+	w[FR] = P[FT_MR] * h[FM];
+	w[FM] = P[FT_MR] * h[FR];
+}
+static double finger_move(const FState* s, const double* g, const double* w, int key, int f)
+{
+	if (f < 0) return 0;
+	double c = w[f];
+	if (s->lk[f] > 0) c += s->lk[f] == key ? P[FT_JACK] * g[f] : P[FT_SLIDE] * g[f] * (1 + P[FT_FAR] * (abs(s->lk[f] - key) - 1));
+	return c;
+}
+// a column's key from the thumb side: 1 innermost .. 7 outermost, 8 the scratch
+static int thumb_key(int c) { return is_scr(c) ? 8 : c < 8 ? 8 - c : c - 7; }
+static void finger_pass(int n, const double* t, const int* col, int s, double* fc, int* fing, char* stay)
 {
 	int* idx = malloc(sizeof(int) * n);
 	int m = 0;
 	for (int k = 0; k < n; k++) if (side_of(col[k]) == s) idx[m++] = k;
-	if (m == 0) { free(idx); return; }
-	double lastCol[8], lastGap[8];
-	int dirty[8];
-	for (int c = 0; c < 8; c++) { lastCol[c] = -1e9; lastGap[c] = 1e9; dirty[c] = 9; }
-	int prevMask = -1, prevMask2 = -2, prevChord = 0, steady = 0, stairCol = -9, stairDir = 0;
-	int hist[CYC_MAXP + 1], crun[CYC_MAXP + 1];
-	for (int p = 0; p <= CYC_MAXP; p++) { hist[p] = -1; crun[p] = 0; }
-	double prevDt = 1e9, cavg = 0, cjf = 0, altf = 0, repf = 0, last = t[idx[0]];
-	int prevKey = -9; // the key of the side's last row when it was one key
-	int prevRow = 0;  // the row type of the side's last row with keys (1 front, 2 back, 3 both)
-	// the side's recent key hits for MOVE (time and key), a ring
-	double mvT[64]; int mvK[64], mvN = 0, mvH = 0;
-	// the side's last 8 rows for complexity(): time, key bits 1..7 (key number from the left), scratch
-	double cwT[8]; int cwM[8], cwS[8], cwN = 0;
-	int a0 = 0;
+	if (!m) { free(idx); return; }
+	int* r0 = malloc(sizeof(int) * (m + 1));
+	int* set = malloc(sizeof(int) * m);
+	int R = 0, a0 = 0;
 	while (a0 < m) {
-		int a1 = a0;
-		while (a1 < m && t[idx[a1]] - t[idx[a0]] < fmax(P[CHORD_GAP], 1e-4)) a1++;
-		double now = t[idx[a0]];
-		double dt = now - last;
-		last = now;
-		int chord = a1 - a0, mask = 0, keys = 0, lo = 9, hi = -1;
-		for (int q = a0; q < a1; q++) {
-			int l = local_of(col[idx[q]]);
-			mask |= 1 << l;
-			if (l > 0) { keys++; if (l < lo) lo = l; if (l > hi) hi = l; }
+		int a1 = a0, mask = 0;
+		while (a1 < m && t[idx[a1]] - t[idx[a0]] < fmax(P[CHORD_GAP], 1e-4)) mask |= 1 << (thumb_key(col[idx[a1++]]) - 1);
+		set[R] = mask; r0[R++] = a0; a0 = a1;
+	}
+	r0[R] = m;
+	FState* beam = malloc(sizeof(FState) * FBEAM * (R + 1));
+	int* nb = malloc(sizeof(int) * (R + 1));
+	nb[0] = 1; beam[0].cost = 0; beam[0].back = beam[0].opt = -1;
+	for (int f = 0; f < 5; f++) { beam[0].lk[f] = 0; beam[0].lt[f] = -1e9; }
+	for (int r = 0; r < R; r++) {
+		const FAssign* W = ways[set[r]];
+		int na = nways[set[r]], nc = 0;
+		double now = t[idx[r0[r]]], cost[FBEAM * FMAXA];
+		const FState* prev = beam + (size_t)r * FBEAM;
+		for (int b = 0; b < nb[r]; b++) {
+			double g[5], w[5];
+			finger_wait(prev + b, now, g, w);
+			for (int a = 0; a < na; a++) {
+				double x = prev[b].cost + W[a].cost;
+				for (int q = 0; q < W[a].nk; q++) x += finger_move(prev + b, g, w, W[a].key[q], W[a].fin[q]);
+				cost[nc++] = x;
+			}
 		}
-		int ov = popc(prevMask > 0 ? (unsigned)(mask & prevMask) : 0u);
-		int same = chord >= 2 && mask == prevMask;
-		int pmask = prevMask;
-		double wAlt = (prevMask > 0 && (mask & prevMask) == 0 && popc(mask | prevMask) >= P[ALT_KEYS]) ? under(dt, P[ALT_GAP]) : 0;
-		double wSweep = under(dt, P[SWEEP_GAP]);
-		double wDelay = under(dt, P[DELAY_GAP]) * (1 - under(prevDt, P[DELAY_GAP]));
-		double wBurst = under(dt, P[DELAY_GAP]) * (1 - under(cavg, P[BURST_AVG]));
-		double wFast = (1 - wSweep) * under(dt, P[FAST_GAP]) * under(prevDt, P[FAST_GAP]);
-		double wCj = (chord >= 3 && ov >= 2) ? under(dt, P[CJ_GAP]) : 0;
-		double wCyc = 0;
-		for (int p = CYC_MAXP; p >= 1; p--) hist[p] = p > 1 ? hist[p - 1] : prevMask;
-		for (int p = 2; p <= CYC_MAXP; p++) {
-			crun[p] = (hist[p] >= 0 && mask == hist[p]) ? crun[p] + 1 : 0;
-			if (crun[p] == 0 || chord > 3) continue;
-			int u = mask, ok = 1;
-			for (int q = 1; q < p && ok; q++) { if (hist[q] < 0 || (u & hist[q])) ok = 0; else u |= hist[q]; }
-			if (!ok) continue;
-			double sv = fmin(1.0, crun[p] / (p * P[CYC_REPS]));
-			if (sv > wCyc) wCyc = sv;
+		// keep the FBEAM cheapest, one per finger layout (last keys)
+		FState* next = beam + (size_t)(r + 1) * FBEAM;
+		int kept = 0;
+		for (int pass = 0; pass < nc && kept < FBEAM; pass++) {
+			int best = 0;
+			for (int x = 1; x < nc; x++) if (cost[x] < cost[best]) best = x;
+			if (cost[best] > 1e17) break;
+			const FAssign* A = W + best % na;
+			FState S = prev[best / na];
+			S.cost = cost[best]; S.back = best / na; S.opt = best % na;
+			for (int q = 0; q < A->nk; q++) if (A->fin[q] >= 0) { S.lk[A->fin[q]] = A->key[q]; S.lt[A->fin[q]] = now; }
+			cost[best] = 1e18;
+			int dup = 0;
+			for (int y = 0; y < kept && !dup; y++) dup = !memcmp(next[y].lk, S.lk, sizeof(S.lk));
+			if (!dup) next[kept++] = S;
 		}
-		wCyc *= under(dt, P[CYC_GAP]);
-		// DP: a hand looping one figure (the side's rows repeat the rows p back, p 2..8, for a whole
-		// turn of p rows or more): learned once, played on repeat. REP_W (REP_C more for chords)
-		double wRep = 0;
-		for (int p = 2; p <= CYC_MAXP; p++) if (crun[p] > 0) wRep = fmax(wRep, fmin(1.0, crun[p] / (double)p));
-		// a rhythm at an odd ratio to the gap before (not 1, 2 or 4 times it): ODD_W
-		double wOdd = 0;
-		if (dt > 0 && prevDt > 0 && dt < .5 && prevDt < .5) {
-			double rr = log(dt / prevDt), best = 1e9;
-			static const double SIMPLE[5] = { 1, 2, 4, .5, .25 };
-			for (int q = 0; q < 5; q++) best = fmin(best, fabs(rr - log(SIMPLE[q])));
-			wOdd = best > .08 ? 1 : 0;
+		nb[r + 1] = kept;
+	}
+	// back through the cheapest way: each note's reach, moves and crossed fingers
+	int b = 0;
+	for (int r = R; r >= 1; r--) {
+		const FState* S = beam + (size_t)r * FBEAM + b;
+		const FState* V = beam + (size_t)(r - 1) * FBEAM + S->back;
+		const FAssign* A = ways[set[r - 1]] + S->opt;
+		double g[5], w[5];
+		finger_wait(V, t[idx[r0[r - 1]]], g, w);
+		// keys struck one after another faster than ROLL_GAP: the hand rolls over them, no finger has to
+		// aim. The whole hand down again on the same 5 to 7 keys: palmed, nothing to finger
+		double ease = r > 1 && !(set[r - 1] & set[r - 2]) ? apply(P[ROLL_W], under(t[idx[r0[r - 1]]] - t[idx[r0[r - 2]]], P[ROLL_GAP])) : 1;
+		if (r > 1 && set[r - 1] == set[r - 2] && popc(set[r - 1] & 127) >= PALM_KEYS) ease = 0;
+		for (int q = r0[r - 1]; q < r0[r]; q++) {
+			int k = thumb_key(col[idx[q]]);
+			for (int x = 0; x < A->nk; x++) if (A->key[x] == k) {
+				int f = A->fin[x];
+				fc[idx[q]] = (f >= 0 ? A->run * reach(k, f) : P[FO_PALM]) + finger_move(V, g, w, k, f) + A->cross / A->nk;
+				fc[idx[q]] *= ease;
+				fing[idx[q]] = f;
+				stay[idx[q]] = f >= 0 && V->lk[f] == k;
+				break;
+			}
 		}
-		double wMash = (prevMask2 >= 0 && mask == prevMask2 && (mask & prevMask) == 0 && chord <= P[MASH_MAX]) ? under(dt, P[MASH_GAP]) : 0;
-		if (dt < P[STEADY_GAP] * (1 + P[RAMP]) && fabs(dt - prevDt) <= P[STEADY_TOL] * dt) steady++; else steady = 0;
-		double wSteady = (steady >= P[STEADY_RUN] && chord >= P[STEADY_CHORD]) ? under(dt, P[STEADY_GAP]) : 0;
-		// stairs: the hand's keys move one key on from the row before, the same way as the step before.
-		// A single note (STAIR_W), a chord shape moving as a whole ("double stairs", STAIR_C more) or a
-		// moving part next to keys held in place (STAIR_A more: the stair has to be played a set way)
-		int kmask = mask & 0xFE, pk = prevMask > 0 ? (prevMask & 0xFE) : 0;
-		int common = kmask & pk, mv = kmask & ~common, pmv = pk & ~common;
-		int sdir = 0;
-		if (mv && pmv && popc(mv) == popc(pmv)) {
-			if (((pmv << 1) & 0xFE) == mv) sdir = 1;
-			else if ((pmv >> 1) == mv) sdir = -1;
+		b = S->back;
+	}
+	free(idx); free(r0); free(set); free(beam); free(nb);
+}
+
+// two hands' densities together (HAND_Q): 1 adds them up, higher counts the busier hand more
+static double hands(double a, double b)
+{
+	double q = P[HAND_Q];
+	return q == 1 || a <= 0 || b <= 0 ? a + b : pow(pow(a, q) + pow(b, q), 1 / q);
+}
+
+// One side (hand) at a time: every note gets its row's weight in the densities (rf) and its jack part (jk,
+// before the cap)
+static void side_pass(int n, const double* t, const int* col, int s, const double* fc, const char* stay, double* rf, double* jk)
+{
+	int* idx = malloc(sizeof(int) * n);
+	int m = 0;
+	for (int k = 0; k < n; k++) if (side_of(col[k]) == s) idx[m++] = k;
+	double lastCol[8], last = m ? t[idx[0]] : 0;
+	for (int c = 0; c < 8; c++) lastCol[c] = -1e9;
+	int prev = -1, hist[LOOP_MAX + 1], run[LOOP_MAX + 1];
+	for (int p = 0; p <= LOOP_MAX; p++) { hist[p] = -1; run[p] = 0; }
+	for (int a0 = 0, a1; a0 < m; a0 = a1) {
+		int mask = 0;
+		for (a1 = a0; a1 < m && t[idx[a1]] - t[idx[a0]] < fmax(P[CHORD_GAP], 1e-4); a1++) mask |= 1 << local_of(col[idx[a1]]);
+		double dt = t[idx[a0]] - last;
+		last = t[idx[a0]];
+		int chord = a1 - a0;
+		// the hand's chord again: nothing to move, SAME_W
+		int same = chord >= 2 && mask == prev;
+		// the hand loops one figure (its rows repeat the rows p back, p 2..8, for a whole turn or more):
+		// learned once, played on repeat, LOOP_W
+		double loop = 0;
+		for (int p = LOOP_MAX; p >= 1; p--) hist[p] = p > 1 ? hist[p - 1] : prev;
+		for (int p = 2; p <= LOOP_MAX; p++) {
+			run[p] = hist[p] >= 0 && mask == hist[p] ? run[p] + 1 : 0;
+			loop = fmax(loop, fmin(1.0, run[p] / (double)p));
 		}
-		// two voices of chords both stepping the same way (lowest and highest key one or two keys on,
-		// "double stairs"): 4+7 -> 3+5 -> 2+6 -> 1+4
-		if (!sdir && popc(kmask) >= 2 && popc(pk) >= 2 && !common) {
-			int plo = ctz8(pk), phi = top8(pk), clo = ctz8(kmask), chi = top8(kmask);
-			int dlo = clo - plo, dhi = chi - phi;
-			if (dlo != 0 && dhi != 0 && (dlo > 0) == (dhi > 0) && abs(dlo) <= 2 && abs(dhi) <= 2) sdir = dlo > 0 ? 1 : -1;
-		}
-		// a stair up to STAIR_GAP s a step is played key by key (stairK); one faster than STAIR_ROLL is
-		// swept through like a roll instead (STAIR_RW)
-		double wStair0 = (sdir != 0 && sdir == stairDir) ? under(dt, P[STAIR_GAP]) : 0;
-		double wRoll = wStair0 * under(dt, P[STAIR_ROLL]);
-		double wStair = wStair0 - wRoll;
-		double stairK = P[STAIR_W] * (popc(mv) >= 2 ? P[STAIR_C] : 1) * (common ? P[STAIR_A] : 1);
-		stairDir = sdir; (void)stairCol;
-		double ec = exp(-dt / P[CS_MEM]);
-		cjf = cjf * ec + wCj * (1 - ec);
-		cavg = cavg * ec + chord * (1 - ec);
-		altf = altf * ec + wAlt * (1 - ec);
-		repf = repf * ec + wRep * (1 - ec);
-		double wAltS = wAlt * (1 - wCj) * (P[ALT_SHARE] > 0 ? over(altf, P[ALT_SHARE]) : 1.0);
-		double cjm = fmax(P[CJ_RUN_MIN], 1 - P[CJ_RUN] * cjf);
-		if (chord <= P[CJ_MIXED_MAX]) cjm *= apply(P[CJ_MIXED_W], under(cjf, P[CJ_MIXED]));
-		if (dt > P[CJ_SLOW]) cjm *= pow(P[CJ_SLOW] / dt, P[CJ_SLOW_EXP]);
-		double delayW = P[DELAY_W];
-		if (prevChord >= 2 && chord <= P[GRACE_MAX]) delayW += (P[GRACE_W] - P[DELAY_W]) * fmin(1.0, cjf / P[GRACE_CJ]);
-		double csw = 1;
-		if (chord >= 3 && !same && cavg > P[CS_AVG])
-			csw = apply(fmax(P[CS_MIN], 1 - P[CS_SLOPE] * (cavg - P[CS_AVG])), under(dt, P[CS_GAP]) * (1 - wCj));
-		double sBurst = wBurst, sDelay = wDelay * (1 - wBurst), sSweep = wSweep * (1 - wDelay) * (1 - wBurst);
-		double rw = apply(P[SWEEP_W], sSweep) * apply(delayW, sDelay) * apply(P[BURST_W], sBurst)
-			* apply(P[FAST_W], wFast) * apply(P[STEADY_W], wSteady) * apply(stairK, wStair) * apply(P[STAIR_RW], wRoll)
-			* (same ? P[SAME_DENS] : 1) * apply(P[CJ_DENS] * cjm, wCj) * csw * apply(P[MASH_W], wMash) * apply(P[CYC_W], wCyc)
-			* apply(P[ALT_W], wAltS) * apply(chord >= 2 ? P[REP_W] * P[REP_C] : P[REP_W], wRep) * apply(P[ODD_W], wOdd * (1 - wSweep));
-		double jc = (chord >= P[JACK_CHORD] ? pow(chord, P[JACK_EXP] - 1) : 1) * (same ? P[SAME_JACK] : 1)
-			* apply(P[CJ_JACK] * cjm, wCj);
-		// DP: a chord stretched over SPAN_MIN+ keys of the hand (key 1 and 6 at once), and a hand that
-		// hit MOVE_KEYS+ different keys in the last MOVE_T s (it can't keep a finger on each)
-		double wSpan = keys >= 2 ? over(hi - lo, P[SPAN_MIN]) : 0;
-		for (int q = a0; q < a1; q++) {
-			int l = local_of(col[idx[q]]);
-			if (l == 0) continue;
-			mvT[mvH] = now; mvK[mvH] = l; mvH = (mvH + 1) & 63; if (mvN < 64) mvN++;
-		}
-		int seen = 0;
-		for (int q = 0; q < mvN; q++) {
-			int at = (mvH - 1 - q) & 63;
-			if (now - mvT[at] > P[MOVE_T]) break;
-			seen |= 1 << mvK[at];
-		}
-		double wMove = fmin(1.0, fmax(0.0, popc(seen) - P[MOVE_KEYS] + 1) / 2.0);
-		// a single key JUMP_MIN+ keys from the single key just before (JUMP_GAP or less ago): the hand travels
-		int curKey = (keys == 1 && chord == 1) ? lo : -9;
-		double wJump = (curKey > 0 && prevKey > 0 && abs(curKey - prevKey) >= P[JUMP_MIN]) ? under(dt, P[JUMP_GAP]) : 0;
-		prevKey = keys >= 1 ? (keys == 1 ? lo : -9) : prevKey;
-		// the two rows of the DP keys: 1357 (front) and 246 (back). A chord on both rows at once
-		// (ROWMIX_W); a single note on the same row as the hand's row just before (ROWSAME_W: going
-		// back and forth on one row is what the hand learns first)
-		int odd = kmask & 0xAA, even = kmask & 0x54;
-		int rowType = odd && even ? 3 : odd ? 1 : even ? 2 : 0;
-		double wSame = (keys == 1 && rowType != 0 && rowType == prevRow) ? under(dt, P[FAST_GAP] * 3) : 0;
-		prevRow = rowType ? rowType : prevRow;
-		if (cwN == 8) { memmove(cwT, cwT + 1, 7 * sizeof(double)); memmove(cwM, cwM + 1, 7 * sizeof(int)); memmove(cwS, cwS + 1, 7 * sizeof(int)); cwN = 7; }
-		cwT[cwN] = now; cwM[cwN] = kmask; cwS[cwN] = mask & 1; cwN++;
-		int cw0 = 0;
-		while (cw0 < cwN - 1 && now - cwT[cw0] > 1.2) cw0++;
-		int fam = -1;
-		double cpx = complexity(cwT + cw0, cwM + cw0, cwS + cw0, cwN - cw0, s, &fam);
-		double famw = fam >= 0 ? apply(P[FW0 + fam], P[FAM_W]) : 1;
-		double hand = exp(P[CPX_W] * cpx) * famw * apply(P[SPAN_W], wSpan) * apply(P[MOVE_W], wMove) * apply(P[JUMP_W], wJump)
-			* (rowType == 3 ? P[ROWMIX_W] : 1) * apply(P[ROWSAME_W], wSame);
-		double jf = P[JACK_GAP];
+		// 5 to 7 keys again: the palm goes down once more, one hit however many keys it takes
+		int palm = same && popc(mask & 254) >= PALM_KEYS;
+		// rolled over (see finger_pass): the keys of a roll are nearly one chord
+		double roll = prev > 0 && !(mask & prev) ? under(dt, P[ROLL_GAP]) : 0;
+		// a chordjack: 3+ notes of the hand, 2+ of them in its row before too
+		double cj = !palm && chord >= 3 && prev > 0 && popc(mask & prev) >= 2 ? under(dt, P[CJ_GAP]) : 0;
+		// how awkward the row is to finger goes into the densities (a stretch of it adds up), and
+		// fingers that stay on the key they hit last count STAY_W
+		double fr = 0, st = 0;
+		for (int q = a0; q < a1; q++) { fr += fc[idx[q]]; st += stay[idx[q]]; }
+		double rw = (same ? P[SAME_W] : 1) * apply(P[LOOP_W], loop) * exp(P[FG_D] * fr / chord) * apply(P[STAY_W], st / chord) * apply(P[ROLL_W], roll);
+		if (palm) rw /= pow(chord, P[CHORD_EXP]);
 		for (int q = a0; q < a1; q++) {
 			int k = idx[q], l = local_of(col[k]);
-			double gap = t[k] - lastCol[l];
-			double jack = pow(jf / fmax(gap, jf), P[JACK_CURVE]) / jf;
-			jack *= apply(P[ROLL_JACK], wSweep);
-			double miniR = lastGap[l] / gap, wMini = over(miniR, P[MINI_RATIO]);
-			jack *= apply(P[MINI_W], wMini);
-			if (l > 0 && dirty[l] <= P[OH_FILL] && keys <= 1 + P[OH_FILL]) {
-				double inCs = 1 - under(cavg, P[OH_AVG]);
-				jack *= apply(P[OH_ST_W] + (P[OH_CS_W] - P[OH_ST_W]) * inCs, under(gap, P[OH_GAP]));
-			}
-			if (l == 0) jack *= P[SCR_JACK];
-			lastGap[l] = gap;
+			double gap = fmax(t[k] - lastCol[l], P[JACK_GAP]);
 			lastCol[l] = t[k];
 			rf[k] = rw;
-			if (dbg) {
-				double* o = dbg + (size_t)k * DBG_N;
-				o[DB_ROW] = rw; o[DB_CPX] = cpx; o[DB_STAIR] = wStair * stairK; o[DB_ROWTYPE] = rowType; o[DB_HARD] = hard_key(col[k]); o[DB_FAM] = fam;
-			}
-			jk[k] = P[JACK_W] * jack * jc;
-			sc[k] = chord;
-			hf[k] = hand * (hard_key(col[k]) ? P[HK_W] * (keys >= 2 ? P[HK_C] : 1) : 1);
-			if (dbg) dbg[(size_t)k * DBG_N + DB_HAND] = hf[k];
-			rj[k] = pmask > 0 && ((pmask >> l) & 1);
+			jk[k] = P[JACK_W] * pow(P[JACK_GAP] / gap, P[JACK_CURVE]) / P[JACK_GAP] * (l == 0 ? P[SCR_JACK] : 1) * apply(P[CJ_JACK], cj);
 		}
-		for (int q = a0; q < a1; q++) {
-			int l = local_of(col[idx[q]]);
-			if (l == 0) continue;
-			for (int l2 = 1; l2 < 8; l2++) if (l2 != l) dirty[l2]++;
-		}
-		for (int q = a0; q < a1; q++) dirty[local_of(col[idx[q]])] = 0;
-		prevMask2 = prevMask; prevMask = mask; prevChord = chord; prevDt = dt;
-		a0 = a1;
+		prev = mask;
 	}
 	free(idx);
 }
 
-// Every note's difficulty d (not ln). Notes sorted by time, then column.
-static void note_diff(int n, const double* t, const int* col, double* d)
+// Every note's difficulty d (not ln). Notes sorted by time, then column. parts (4 a note) and fing: for the
+// debug view, or NULL.
+static void note_diff(int n, const double* t, const int* col, double* d, double* parts, int* fing)
 {
 	double* rf = malloc(sizeof(double) * n);
 	double* jk = malloc(sizeof(double) * n);
-	double* hf = malloc(sizeof(double) * n);
-	int* sc = malloc(sizeof(int) * n);
-	char* rjn = calloc(n, 1);
-	for (int s = 0; s < 2; s++) side_pass(n, t, col, s, rf, jk, sc, hf, rjn);
-	double ts = P[TS], tl = P[TL], a = P[CHORD_EXP];
-	double ds = 0, dl = 0, hs[2] = { 0, 0 }, last = t[0];
+	double* fc = calloc(n, sizeof(double));
+	int* fg = malloc(sizeof(int) * n);
+	char* stay = calloc(n, 1);
+	for (int s = 0; s < 2; s++) {
+		finger_pass(n, t, col, s, fc, fg, stay);
+		side_pass(n, t, col, s, fc, stay, rf, jk);
+	}
+	double ts = P[TS], tl = P[TL];
+	double dl[2] = { 0, 0 }, hs[2] = { 0, 0 }, last = t[0];
 	double lastScr[2] = { -1e9, -1e9 }, lastKey[2] = { -1e9, -1e9 };
-	int i = 0;
-	while (i < n) {
-		int j = i;
-		while (j < n && t[j] - t[i] < fmax(P[CHORD_GAP], 1e-4)) j++;
+	for (int i = 0, j; i < n; i = j) {
 		double dt = t[i] - last;
 		last = t[i];
 		double es = exp(-dt / ts), el = exp(-dt / tl);
-		ds *= es; dl *= el; hs[0] *= es; hs[1] *= es;
 		int rowS[2] = { 0, 0 }, rowK[2] = { 0, 0 };
 		double rfS[2] = { 0, 0 };
+		for (int s = 0; s < 2; s++) {
+			dl[s] *= el; hs[s] *= es;
+		}
+		for (j = i; j < n && t[j] - t[i] < fmax(P[CHORD_GAP], 1e-4); j++) {
+			int s = side_of(col[j]);
+			rowS[s]++; rfS[s] += rf[j];
+			if (!is_scr(col[j])) rowK[s]++;
+		}
+		for (int s = 0; s < 2; s++) if (rowS[s] > 0) {
+			// a hand's chord of c notes counts as c^CHORD_EXP
+			double c = rfS[s] / rowS[s] * pow(rowS[s], P[CHORD_EXP]);
+			hs[s] += c; dl[s] += c;
+		}
+		double base = (1 - P[LONG_SHARE]) * hands(hs[0], hs[1]) / ts + P[LONG_SHARE] * hands(dl[0], dl[1]) / tl;
 		for (int k = i; k < j; k++) {
 			int s = side_of(col[k]);
-			rowS[s]++; rfS[s] += rf[k];
-			if (!is_scr(col[k])) rowK[s]++;
-		}
-		// each side's notes with that side's row weight; both hands on a chord at once BOTH_W
-		double rw = 0;
-		for (int s = 0; s < 2; s++) if (rowS[s] > 0) {
-			rfS[s] /= rowS[s];
-			double c = rfS[s] * pow(rowS[s], a);
-			hs[s] += c;
-			rw += c;
-		}
-		if (rowS[0] >= 2 && rowS[1] >= 2) rw *= P[BOTH_W];
-		ds += rw; dl += rw;
-		double base = (1 - P[LONG_SHARE]) * ds / ts + P[LONG_SHARE] * dl / tl;
-		for (int k = i; k < j; k++) {
-			int c = col[k], s = side_of(c);
-			// BAL_W: both hands busy at once (the less busy hand's density)
-			double rest = (base + P[HAND_W] * hs[s] / ts + P[BAL_W] * fmin(hs[0], hs[1]) / ts + P[CHORD_W] * (sc[k] - 1)) * hf[k];
-			double jj = jk[k];
+			double own = P[HAND_W] * hs[s] / ts;
+			double rest = (base + own) * exp(P[FG_W] * fc[k]), jj = jk[k];
 			if (jj > P[JACK_CAP] * rest) jj = P[JACK_CAP] * rest + P[JACK_OVER] * (jj - P[JACK_CAP] * rest);
 			d[k] = rest + jj;
-			if (dbg) {
-				double* o = dbg + (size_t)k * DBG_N;
-				o[DB_BASE] = base * hf[k]; o[DB_HANDD] = (P[HAND_W] * hs[s] / ts + P[CHORD_W] * (sc[k] - 1)) * hf[k]; o[DB_JACK] = jj;
-			}
-			// scratch: the hand leaves its keys for it. A scratch note counts SCR_W; one with keys of
-			// its side close by (in the row, or SCR_MIX_GAP before) SCR_MIX more
-			if (is_scr(c)) {
-				double near = rowK[s] > 0 ? 1.0 : under(t[k] - lastKey[s], P[SCR_MIX_GAP]);
-				d[k] *= P[SCR_W] * apply(P[SCR_MIX], near);
-			} else {
-				double near = under(t[k] - lastScr[s], P[SCR_MIX_GAP]);
-				d[k] *= apply(P[SCR_MIX], .5 * near);
+			// scratch: the hand leaves its keys for it. A scratch note counts SCR_W; one with keys of its
+			// side close by (in the row, or SCR_MIX_GAP before) SCR_MIX more, and a key right after a
+			// scratch half of that
+			if (is_scr(col[k]))
+				d[k] *= P[SCR_W] * apply(P[SCR_MIX], rowK[s] > 0 ? 1.0 : under(t[k] - lastKey[s], P[SCR_MIX_GAP]));
+			else
+				d[k] *= apply(P[SCR_MIX], .5 * under(t[k] - lastScr[s], P[SCR_MIX_GAP]));
+			if (parts) {
+				double f = d[k] / (rest + jj), *o = parts + 4 * (size_t)k;
+				o[0] = base * f; o[1] = own * f; o[2] = (rest - base - own) * f; o[3] = jj * f;
 			}
 		}
 		for (int k = i; k < j; k++) {
-			int s = side_of(col[k]);
-			if (is_scr(col[k])) lastScr[s] = t[k]; else lastKey[s] = t[k];
-		}
-		i = j;
-	}
-	if (n > 10) {
-		double* tmp = malloc(sizeof(double) * n);
-		memcpy(tmp, d, sizeof(double) * n);
-		qsort(tmp, n, sizeof(double), cmpd);
-		double med = tmp[n / 2];
-		free(tmp);
-		for (int k = 0; k < n; k++) {
-			double cp = (P[LUCK_FLOW] > 0 && !rjn[k] ? P[LUCK_FLOW] : P[LUCK_SPIKE]) * med;
-			if (d[k] > cp) d[k] = cp + P[LUCK_KEEP] * (d[k] - cp);
+			if (is_scr(col[k])) lastScr[side_of(col[k])] = t[k]; else lastKey[side_of(col[k])] = t[k];
 		}
 	}
+	// a short chart (under SHORT_LEN s of notes) can be scraped through: (length / SHORT_LEN)^SHORT_EXP
 	if (n > 1 && t[n - 1] - t[0] < P[SHORT_LEN]) {
 		double f = pow(fmax(t[n - 1] - t[0], 1.0) / P[SHORT_LEN], P[SHORT_EXP]);
 		for (int k = 0; k < n; k++) d[k] *= f;
 	}
-	free(rf); free(jk); free(hf); free(sc); free(rjn);
+	if (fing) memcpy(fing, fg, sizeof(int) * n);
+	free(rf); free(jk); free(fc); free(fg); free(stay);
 }
 
-static int clears(int n, const double* d, int g, double lnS, double gain, double poor, int sum)
+// moments of min(X, c) / max(X, f) for X normal with mean *m and variance *v (the gauge's edges)
+static void clip_hi(double* m, double* v, double c)
 {
-	double k = P[MISS_K], v = g == 2 ? 100 : 20, var = 0;
-	for (int i = 0; i < n; i++) {
-		double p = 1.0 / (1.0 + exp(-k * (log(d[i]) - lnS)));
-		if (g == 2) {
-			if (p > P[HARD_MISS_MAX]) p = P[HARD_MISS_MAX];
+	double s = sqrt(*v);
+	if (s < 1e-9) { if (*m > c) *m = c; return; }
+	double a = (c - *m) / s, Ph = 0.5 * erfc(-a / 1.4142135623730951), ph = exp(-a * a / 2) / 2.5066282746310002;
+	double e1 = *m * Ph - s * ph + c * (1 - Ph);
+	double e2 = (*m * *m + *v) * Ph - s * (c + *m) * ph + c * c * (1 - Ph);
+	*m = e1; *v = fmax(0, e2 - e1 * e1);
+}
+static void clip_lo(double* m, double* v, double f)
+{
+	double s = sqrt(*v);
+	if (s < 1e-9) { if (*m < f) *m = f; return; }
+	double b = (f - *m) / s, Pb = 0.5 * erfc(-b / 1.4142135623730951), pb = exp(-b * b / 2) / 2.5066282746310002;
+	double e1 = *m * (1 - Pb) + s * pb + f * Pb;
+	double e2 = (*m * *m + *v) * (1 - Pb) + s * (f + *m) * pb + f * f * Pb;
+	*m = e1; *v = fmax(0, e2 - e1 * e1);
+}
+
+// does a player of skill lnS clear, p: work space, ld: every note's ln difficulty
+static int clears(int n, const double* ld, double* p, int g, double lnS, double gain, double poor)
+{
+	double k = P[MISS_K];
+	for (int i = 0; i < n; i++) p[i] = 1.0 / (1.0 + exp(-k * (ld[i] - lnS)));
+	if (g == 2) {
+		double v = 100, var = 0;
+		for (int i = 0; i < n; i++) {
+			double q = p[i] > P[HARD_MISS_MAX] ? P[HARD_MISS_MAX] : p[i];
+			// HARD takes less damage under 32%
 			double dmg = poor * (v < 32 ? .6 : 1.0);
-			v += (1 - p) * gain + p * dmg;
-			var += p * (1 - p) * (gain - dmg) * (gain - dmg);
+			v += (1 - q) * gain + q * dmg;
+			var += q * (1 - q) * (gain - dmg) * (gain - dmg);
 			if (v > 100) { v = 100; var = 0; }
 			if (v - P[HARD_Z] * sqrt(var) < 2) return 0;
-		} else {
-			v += (1 - p) * gain + p * poor;
-			if (!sum && v > 100) v = 100;
-			if (v < 2) v = 2;
 		}
+		return 1;
 	}
-	if (g == 2) return 1;
-	return v >= (sum ? 80 : P[TARGET]);
+	// the gauge as a spread of runs (mean v, variance var), kept inside 2..100 by the moments of a clipped
+	// normal near the edges; clears when at least CLEAR_P of the runs end at or over TARGET
+	// (CLEAR_SD: more spread for good / bad days)
+	double v = 20, var = 0;
+	for (int i = 0; i < n; i++) {
+		double q = p[i];
+		v += (1 - q) * gain + q * poor;
+		var += q * (1 - q) * (gain - poor) * (gain - poor);
+		double hi = 100 - v, lo = v - 2;
+		if (hi < 0 || hi * hi < 16 * var) clip_hi(&v, &var, 100);
+		if (lo < 0 || lo * lo < 16 * var) clip_lo(&v, &var, 2);
+	}
+	double sd = sqrt(var + P[CLEAR_SD] * P[CLEAR_SD]);
+	return 0.5 * erfc((P[TARGET] - v) / (sd * 1.4142135623730951)) >= P[CLEAR_P];
 }
 
-static double search(int n, const double* d, int g, double gain, double poor, int sum)
+static double search(int n, const double* ld, double* p, int g, double gain, double poor)
 {
-	double lo = log(0.05), hi = log(500.0);
-	for (int it = 0; it < 32; it++) {
+	double lo = log(0.05), hi = log(20000.0);
+	for (int it = 0; it < 22; it++) {
 		double mid = .5 * (lo + hi);
-		if (clears(n, d, g, mid, gain, poor, sum)) hi = mid; else lo = mid;
+		if (clears(n, ld, p, g, mid, gain, poor)) hi = mid; else lo = mid;
 	}
 	return .5 * (lo + hi);
+}
+
+static void gauge_changes(int g, double total, double notes, double* gain, double* poor)
+{
+	if (g < 2) {
+		// a TOTAL over TOTAL_CAP per note only counts TOTAL_KEEP of the excess
+		double r = total / notes;
+		if (P[TOTAL_CAP] > 0 && r > P[TOTAL_CAP]) r = P[TOTAL_CAP] + P[TOTAL_KEEP] * (r - P[TOTAL_CAP]);
+		*gain = GAIN[g] * r;
+		*poor = POOR[g] + P[EPOOR_SHARE] * EPOOR[g];
+	} else {
+		*gain = GAIN[2];
+		*poor = (POOR[2] + P[EPOOR_SHARE] * EPOOR[2]) * lr2_damage_scale(total, notes);
+	}
+}
+static double default_total(double total, double notes)
+{
+	return total > 0 ? total : 160 + (notes + fmin(fmax(notes - 400, 0), 200)) * .16;
+}
+
+// gauges: bit g set for each gauge wanted (the lab leaves out the ones it has nothing to compare with)
+static void calc_gauges(int n, const double* t, const int* col, double total, int gauges, double* out)
+{
+	double* ld = malloc(sizeof(double) * n);
+	double* p = malloc(sizeof(double) * n);
+	note_diff(n, t, col, ld, NULL, NULL);
+	for (int k = 0; k < n; k++) ld[k] = log(ld[k]);
+	total = default_total(total, n);
+	for (int g = 0; g < 3; g++) {
+		double gain, poor;
+		if (!((gauges >> g) & 1)) { out[g] = 0; continue; }
+		gauge_changes(g, total, n, &gain, &poor);
+		out[g] = search(n, ld, p, g, gain, poor);
+	}
+	free(ld); free(p);
 }
 
 // out[0..2]: the (ln) skill EASY, GROOVE and HARD need
 void dp_calc(int n, const double* t, const int* col, double total, double* out)
 {
-	double* d = malloc(sizeof(double) * n);
-	note_diff(n, t, col, d);
-	double notes = n;
-	if (total <= 0) total = 160 + (notes + fmin(fmax(notes - 400, 0), 200)) * .16;
-	for (int g = 0; g < 3; g++) {
-		double gain, poor;
-		if (g < 2) {
-			double r = total / notes;
-			if (P[TOTAL_CAP] > 0 && r > P[TOTAL_CAP]) r = P[TOTAL_CAP] + P[TOTAL_KEEP] * (r - P[TOTAL_CAP]);
-			gain = GAIN[g] * r;
-			poor = POOR[g] + P[EPOOR_SHARE] * EPOOR[g];
-		} else {
-			gain = GAIN[2];
-			poor = (POOR[2] + P[EPOOR_SHARE] * EPOOR[2]) * lr2_damage_scale(total, notes);
-		}
-		out[g] = search(n, d, g, gain, poor, 0);
-		if (g < 2 && P[SUM_W] > 0) out[g] = (1 - P[SUM_W]) * out[g] + P[SUM_W] * search(n, d, g, gain, poor, 1);
-	}
-	free(d);
+	calc_gauges(n, t, col, total, 7, out);
 }
 
-// every note's ln difficulty (for the debug view)
-void dp_note_diffs(int n, const double* t, const int* col, double* ld)
+// The debug view: every note's difficulty in 4 parts (both hands' density, the hand's own, its fingering,
+// jacks: parts[4 * k ..]), the finger it is played with (fing: 0 thumb .. 4 pinky, -1 palmed), its miss
+// chance for a player who just clears each gauge (miss[3 * k + g]) and that player's expected gauge after
+// it (gauge[3 * k + g]); out as dp_calc.
+void dp_debug(int n, const double* t, const int* col, double total, double* out, double* parts, int* fing, double* miss, double* gauge)
 {
-	note_diff(n, t, col, ld);
-	for (int k = 0; k < n; k++) ld[k] = log(ld[k]);
+	double* ld = malloc(sizeof(double) * n);
+	note_diff(n, t, col, ld, parts, fing);
+	// the short chart rule is on the whole note: its parts keep their shares
+	for (int k = 0; k < n; k++) {
+		double* o = parts + 4 * (size_t)k;
+		double f = ld[k] / fmax(o[0] + o[1] + o[2] + o[3], 1e-9);
+		for (int q = 0; q < 4; q++) o[q] *= f;
+		ld[k] = log(ld[k]);
+	}
+	double* p = malloc(sizeof(double) * n);
+	total = default_total(total, n);
+	for (int g = 0; g < 3; g++) {
+		double gain, poor, v = g == 2 ? 100 : 20;
+		gauge_changes(g, total, n, &gain, &poor);
+		out[g] = search(n, ld, p, g, gain, poor);
+		for (int k = 0; k < n; k++) {
+			double q = 1.0 / (1.0 + exp(-P[MISS_K] * (ld[k] - out[g])));
+			if (g == 2 && q > P[HARD_MISS_MAX]) q = P[HARD_MISS_MAX];
+			v += (1 - q) * gain + q * poor * (g == 2 && v < 32 ? .6 : 1.0);
+			v = v > 100 ? 100 : v < 2 ? 2 : v;
+			miss[3 * (size_t)k + g] = q; gauge[3 * (size_t)k + g] = v;
+		}
+	}
+	free(ld); free(p);
 }
 
-void dp_calc_all(int m, const int* off, const double* t, const int* col, const double* totals, double* out)
+void dp_calc_all(int m, const int* off, const double* t, const int* col, const double* totals, const int* gauges, double* out)
 {
 	#pragma omp parallel for schedule(dynamic)
 	for (int i = 0; i < m; i++)
-		dp_calc(off[i + 1] - off[i], t + off[i], col + off[i], totals[i], out + 3 * i);
-}
-
-// every note's numbers for the debug view and the lab (tools/dpcalc/drivers.py): row weight in the
-// densities, hand factor, pattern complexity, stair weight, key row type, asymmetric key, density part,
-// hand density part, jack part (all of d before luck / short), final d; out: n * DBG_N values
-void dp_note_debug(int n, const double* t, const int* col, double* out)
-{
-	double* d = malloc(sizeof(double) * n);
-	memset(out, 0, sizeof(double) * (size_t)n * DBG_N);
-	dbg = out;
-	note_diff(n, t, col, d);
-	dbg = NULL;
-	for (int k = 0; k < n; k++) out[(size_t)k * DBG_N + DB_D] = d[k];
-	free(d);
+		calc_gauges(off[i + 1] - off[i], t + off[i], col + off[i], totals[i], gauges ? gauges[i] : 7, out + 3 * i);
 }

@@ -21,6 +21,10 @@
 #include "RageUtil/File/RageFileManager.h"
 
 #include "rapidjson/document.h"
+#include "Etterna/Models/HighScore/HighScore.h"
+#include "Etterna/Models/HighScore/Replay.h"
+#include "Etterna/Models/NoteData/NoteData.h"
+#include "Etterna/Models/Misc/TimingData.h"
 
 #include <algorithm>
 #include <cctype>
@@ -887,6 +891,233 @@ LifeMeterBar::LoadBMSGauge()
 	}
 	SetBMSCurrentGauge(m_BMSGauge);
 	RecordBMSGauges(0.f);
+}
+
+// A gauge of a saved play from its replay, for the result screen graph of
+// a score opened again and of the other judge ranks. Same tables and rules
+// as the game (LoadBMSGauge, ChangeBMSLife, Player's bmsLife and
+// ChangeLife(HoldNoteScore)): every judged note of a chord once, a long
+// note when it ends with its head's judgment, a BAD when it was let go, a
+// missed head is its POOR at once.
+bool
+LifeMeterBar::ReplayBMSGauge(HighScore& hs,
+							 int gauge,
+							 int rank,
+							 std::map<float, float>& out)
+{
+	out.clear();
+	if (gauge < 0 || gauge >= NUM_BMSGauge || rank < 0 ||
+		rank >= NUM_BMSJudgeRank)
+		return false;
+	auto mods = hs.GetModifiers();
+	std::transform(mods.begin(), mods.end(), mods.begin(), [](unsigned char c) {
+		return static_cast<char>(std::tolower(c));
+	});
+	// O2Jam and dan course gauges run by their own rules
+	if (mods.find("o2jamhard") != std::string::npos ||
+		mods.find("classgauge") != std::string::npos)
+		return false;
+	auto* steps = SONGMAN->GetStepsByChartkey(hs.GetChartKey());
+	if (steps == nullptr)
+		return false;
+	auto* td = steps->GetTimingData();
+	auto* replay = hs.GetReplay();
+	if (td == nullptr || replay == nullptr)
+		return false;
+	// the recorded presses and releases when the score has them (for the
+	// empty POORs; input data made up from the replay has none that
+	// missed), and the judged notes
+	if (replay->GetInputDataVector().empty())
+		replay->LoadReplayData();
+	if (replay->GetOffsetVector().empty())
+		replay->GeneratePrimitiveVectors();
+	const auto& offsets = replay->GetOffsetVector();
+	const auto& rows = replay->GetNoteRowVector();
+	const auto& tracks = replay->GetTrackVector();
+	const auto& types = replay->GetTapNoteTypeVector();
+	const auto& holds = replay->GetHoldReplayDataVector();
+	if (offsets.empty() || rows.size() != offsets.size() ||
+		tracks.size() != offsets.size())
+		return false;
+	const auto typed = types.size() == offsets.size();
+	// the notes as they were played (lane options), for the long notes
+	const auto nd = replay->GetNoteData(steps, true);
+
+	auto notes = std::max(
+	  static_cast<float>(steps->GetRadarValues()[RadarCategory_Notes]), 1.f);
+	std::string source;
+	const auto total = GetBMSTotal(steps->m_pSong, steps, source);
+	const auto& prop = BMS_GAUGES[gauge];
+	const auto damageScale = gauge == BMSGauge_Hard || gauge == BMSGauge_ExHard
+							   ? LR2DamageScale(total, notes)
+							   : 1.f;
+	float change[NUM_BMSJudge];
+	for (auto i = 0; i < NUM_BMSJudge; i++) {
+		auto f = prop.change[i];
+		if (f > 0 && !prop.survival)
+			f *= total / notes;
+		else if (f < 0)
+			f *= damageScale;
+		change[i] = f;
+	}
+
+	auto rate = hs.GetMusicRate();
+	if (rate <= 0.f)
+		rate = 1.f;
+	const auto rowSecond = [&](int row) {
+		return td->GetTimeFromRowFast(row) / rate;
+	};
+	// let go long notes by lane: the rows they were dropped on
+	std::map<int, std::vector<int>> dropped;
+	for (const auto& h : holds)
+		dropped[h.track].push_back(h.row);
+	for (auto& d : dropped)
+		std::sort(d.second.begin(), d.second.end());
+
+	struct Ev
+	{
+		float second;
+		BMSJudge judge;
+	};
+	std::vector<Ev> evs;
+	evs.reserve(offsets.size());
+	for (size_t i = 0; i < offsets.size(); ++i) {
+		const auto row = rows[i];
+		const auto track = tracks[i];
+		auto type = typed ? types[i] : TapNoteType_Tap;
+		auto length = 0;
+		if (track >= 0 && track < nd.GetNumTracks()) {
+			const auto& tn = nd.GetTapNote(track, row);
+			if (!typed && tn.type != TapNoteType_Empty)
+				type = tn.type;
+			if (tn.type == TapNoteType_HoldHead)
+				length = tn.iDuration;
+		}
+		if (type == TapNoteType_Mine || type == TapNoteType_Fake ||
+			type == TapNoteType_AutoKeysound || type == TapNoteType_HoldTail)
+			continue;
+		const auto tns =
+		  BMSJudgeOffset(static_cast<BMSJudgeRank>(rank), offsets[i]);
+		BMSJudge judge;
+		switch (tns) {
+			case TNS_W1:
+				judge = BMS_PG;
+				break;
+			case TNS_W2:
+				judge = BMS_GR;
+				break;
+			case TNS_W3:
+				judge = BMS_GD;
+				break;
+			case TNS_W4:
+				judge = BMS_BD;
+				break;
+			default:
+				judge = BMS_PR;
+				break;
+		}
+		const auto noteSecond = rowSecond(row);
+		if (judge == BMS_PR) {
+			// a miss is judged once the note is out of the BAD window
+			evs.push_back({ noteSecond + BMS_LR2_BAD_WINDOW_SEC, judge });
+			continue;
+		}
+		if (type == TapNoteType_HoldHead && length > 0) {
+			const auto d = dropped.find(track);
+			auto letGo = -1;
+			if (d != dropped.end()) {
+				const auto it = std::lower_bound(
+				  d->second.begin(), d->second.end(), row);
+				if (it != d->second.end() && *it <= row + length)
+					letGo = *it;
+			}
+			if (letGo >= 0)
+				evs.push_back({ rowSecond(letGo), BMS_BD });
+			else
+				evs.push_back({ rowSecond(row + length), judge });
+			continue;
+		}
+		evs.push_back({ noteSecond + offsets[i], judge });
+	}
+	// Empty POORs (Player::IsEmptyPoorPress): a press that judged nothing
+	// while the next note in its lane is at most a second ahead. A press
+	// judged a note when the replay has a hit in that lane at its time.
+	const auto& inputs = replay->GetInputDataVector();
+	if (!inputs.empty() && !replay->HasGeneratedInputData()) {
+		// chart seconds of the hits and of the notes, by lane
+		std::map<int, std::vector<float>> hitTimes;
+		for (size_t i = 0; i < offsets.size(); ++i) {
+			if (std::fabs(offsets[i]) > BMS_LR2_BAD_WINDOW_SEC)
+				continue;
+			const auto t = td->GetTimeFromRowFast(rows[i]);
+			hitTimes[tracks[i]].push_back(t + offsets[i] * rate);
+			hitTimes[tracks[i]].push_back(t - offsets[i] * rate);
+		}
+		for (auto& h : hitTimes)
+			std::sort(h.second.begin(), h.second.end());
+		std::map<int, std::vector<float>> noteTimes;
+		for (auto c = 0; c < nd.GetNumTracks(); ++c) {
+			for (auto it = nd.begin(c); it != nd.end(c); ++it) {
+				const auto& tn = it->second;
+				if (tn.type != TapNoteType_Tap &&
+					tn.type != TapNoteType_HoldHead)
+					continue;
+				if (!td->IsJudgableAtRow(it->first))
+					continue;
+				noteTimes[c].push_back(td->GetTimeFromRowFast(it->first));
+			}
+			std::sort(noteTimes[c].begin(), noteTimes[c].end());
+		}
+		constexpr auto sameTime = 0.004f;
+		for (const auto& in : inputs) {
+			if (!in.is_press || in.column < 0)
+				continue;
+			const auto p = in.songPositionSeconds;
+			const auto h = hitTimes.find(in.column);
+			if (h != hitTimes.end()) {
+				const auto it = std::lower_bound(
+				  h->second.begin(), h->second.end(), p - sameTime);
+				if (it != h->second.end() && *it <= p + sameTime)
+					continue;
+			}
+			const auto n = noteTimes.find(in.column);
+			if (n == noteTimes.end())
+				continue;
+			const auto next =
+			  std::lower_bound(n->second.begin(), n->second.end(), p);
+			if (next != n->second.end() &&
+				(*next - p) / rate <= 1.f)
+				evs.push_back({ p / rate, BMS_MS });
+		}
+	}
+
+	std::stable_sort(evs.begin(), evs.end(), [](const Ev& a, const Ev& b) {
+		return a.second < b.second;
+	});
+
+	auto value = prop.init;
+	const auto put = [&out](float second, float life) {
+		second = std::max(second, 0.f);
+		// keep the step shape when several judgments land on one time
+		const auto curr = out.find(second);
+		if (curr != out.end() && curr->second != life)
+			out[second - 0.00390625f] = curr->second;
+		out[second] = life;
+	};
+	put(0.f, value / 100.f);
+	for (const auto& e : evs) {
+		// a dead survival gauge stays dead
+		if (value <= 0.f)
+			break;
+		auto inc = change[e.judge];
+		if (inc < 0 && value < prop.gutsBelow)
+			inc *= prop.gutsScale;
+		value = std::clamp(value + inc, prop.min, 100.f);
+		if (value < prop.death)
+			value = 0.f;
+		put(e.second, value / 100.f);
+	}
+	return true;
 }
 
 // every gauge that runs keeps its own record for the result screen graph

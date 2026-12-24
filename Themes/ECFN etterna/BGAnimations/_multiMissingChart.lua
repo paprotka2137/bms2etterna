@@ -175,8 +175,11 @@ local t = Def.ActorFrame {
 			self:settext(note)
 		end,
 		BeginCommand = function(self)
-			-- download progress
-			self:SetUpdateFunction(function(self)
+			-- download progress (a text actor has no SetUpdateFunction, only an
+			-- ActorFrame does: the frame this text sits in runs it)
+			local text = self
+			self:GetParent():SetUpdateFunction(function()
+				local self = text
 				if state ~= "downloading" or not pack then return end
 				local d = isDownloading(pack)
 				local dl = d and d:GetDownload()
@@ -188,7 +191,7 @@ local t = Def.ActorFrame {
 					self:settext("Downloading...")
 				end
 			end)
-			self:SetUpdateFunctionInterval(0.25)
+			self:GetParent():SetUpdateFunctionInterval(0.25)
 		end
 	},
 	UIElements.TextButton(1, 1, "Common Normal") .. {

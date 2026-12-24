@@ -16,6 +16,9 @@ ResExtensaPackList = {}
 local TABLES = {
 	{ prefix = "dpdelta", name = "DP Delta", symbol = "DPDelta", order = 10 },
 	{ prefix = "dpinsane", name = "DP Insane", symbol = "DPInsane", order = 11 },
+	{ prefix = "dpoverjoy", name = "DP Overjoy", symbol = "DPOJ", order = 13 },
+	{ prefix = "dpsl", name = "DP Satellite", symbol = "DPsl", order = 14 },
+	{ prefix = "dpst", name = "DP Stella", symbol = "DPst", order = 15 },
 	{ prefix = "3slash", name = "/// (Delay)", symbol = "///", order = 6 },
 	{ prefix = "overjoy", name = "Overjoy", symbol = "OJ", order = 4 },
 	{ prefix = "gachi", name = "Gachimijoy", symbol = "Gachi", order = 9 },

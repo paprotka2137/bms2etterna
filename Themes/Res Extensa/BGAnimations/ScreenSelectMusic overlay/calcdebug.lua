@@ -134,6 +134,10 @@ local t = Def.ActorFrame {
 			if event.type ~= "InputEventType_FirstPress" or not hideMSD() then
 				return false
 			end
+			-- a DP chart has its own view (_fallback/BGAnimations/_dpcalcdebug.lua)
+			if isDPSteps and isDPSteps(GAMESTATE:GetCurrentSteps()) and not dbg.open then
+				return false
+			end
 			local b = event.DeviceInput.button
 			if b == "DeviceButton_F5" then
 				dbg.open = not dbg.open

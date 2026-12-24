@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <mutex>
+#include <string>
 #include <tuple>
 #include <vector>
 
@@ -144,4 +145,44 @@ O2JamCalc::Level(const NoteData& nd, const TimingData* td, float rate) -> float
 	if (!std::isfinite(out[0]))
 		return -1.F;
 	return static_cast<float>(ToLevel(out[0]));
+}
+
+auto
+O2JamCalc::NoteText(const NoteData& nd, const TimingData* td) -> std::string
+{
+	if (td == nullptr || nd.GetNumTracks() < 7)
+		return "";
+	// time, column, long note end (-1: a tap)
+	std::vector<std::tuple<long long, int, long long>> notes;
+	const auto at = [&](int row) {
+		return std::llround(
+		  static_cast<double>(td->GetTimeFromRowFastNoOffset(row)) * 1e5);
+	};
+	for (auto c = 0; c < 7; c++) {
+		FOREACH_NONEMPTY_ROW_IN_TRACK(nd, c, row)
+		{
+			const auto& tn = nd.GetTapNote(c, row);
+			if (tn.type != TapNoteType_Tap && tn.type != TapNoteType_HoldHead &&
+				tn.type != TapNoteType_Lift)
+				continue;
+			const auto t = at(row);
+			if (t < 0)
+				return "";
+			const auto isLN = tn.type == TapNoteType_HoldHead && tn.iDuration > 0;
+			notes.emplace_back(
+			  t, c, isLN ? std::max(t + 1, at(row + tn.iDuration)) : -1LL);
+		}
+	}
+	if (notes.size() < 20)
+		return "";
+	std::sort(notes.begin(), notes.end());
+	std::string out;
+	out.reserve(notes.size() * 16);
+	for (const auto& [t, c, end] : notes) {
+		out += std::to_string(t) + " " + std::to_string(c);
+		if (end >= 0)
+			out += " " + std::to_string(end);
+		out += "\n";
+	}
+	return out;
 }

@@ -48,6 +48,9 @@ class OptionRowType
 	bool m_bColorChosen = false;
 	RageColor m_ColorChosen;
 	RageColor m_ColorChosenNoFocus;
+	// optional ItemsMaxShowAll: a row with more choices than this shows only
+	// its current value, changed with left / right (0 or missing: no limit)
+	int m_iItemsMaxShowAll = 0;
 	ThemeMetric<float> TWEEN_SECONDS;
 	ThemeMetric<bool> SHOW_BPM_IN_SPEED_TITLE;
 	ThemeMetric<bool> SHOW_MOD_ICONS;

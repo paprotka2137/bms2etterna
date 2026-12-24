@@ -111,6 +111,11 @@ local bmsComboStyle = bms and (playerConfig:get_data(pn_to_profile_slot(PLAYER_1
 local MAX_DIGITS = 5
 local lastFrame
 local COMBO_GAP = 18
+-- the combo the engine sent last. O2Jam long note tails count for the combo
+-- before their judgment comes, so every judgment draws it again after it
+-- shows (the BMSCombo of a normal note still comes after and wins)
+local lastCombo = 0
+local drawBMSCombo
 
 -- LR2 style judgment: quick pop, then hold and fade. Shows the skin's picture
 -- for the judgment, or the text when the skin has none for it.
@@ -309,6 +314,75 @@ local function judgmentFor(col)
 	return c.Judgment
 end
 
+-- Combo Style BMS: the combo right after the judgment shown last, the
+-- two centered together; none on a break (combo 0)
+drawBMSCombo = function(n)
+	if not bmsComboStyle or not lastFrame then
+		return
+	end
+	local st = frameState[lastFrame]
+	local combo = st and st.kids.Combo
+	if not combo or not st.shown then
+		return
+	end
+	-- a combo skin's digits for this judgment (none for BAD / POOR)
+	local skinKey = comboSkin and getComboSkinKey(comboSkin, judgeNames[st.tns or ""])
+	for _, key in ipairs(comboSkin and getComboSkinKeys() or {}) do
+		local d = st.kids["ComboSkin" .. key]
+		if d then
+			d:visible(false)
+		end
+	end
+	if n <= 0 or (comboSkin and not skinKey) then
+		combo:visible(false)
+		st.shown:x(0)
+		return
+	end
+	local digits = skinKey and st.kids["ComboSkin" .. skinKey]
+	if digits then
+		combo:visible(false)
+		local f = digits.info
+		local str = tostring(n)
+		if #str > MAX_DIGITS then
+			str = str:sub(-MAX_DIGITS)
+		end
+		local x, dw = 0, 0
+		for i = 1, MAX_DIGITS do
+			local sp = digits:GetChild("D" .. i)
+			local ch = str:sub(i, i)
+			if ch ~= "" then
+				sp.digit = tonumber(ch)
+				sp:setstate(sp.digit):visible(true):x(x)
+				dw = sp:GetZoomedWidth()
+				x = x + dw
+			else
+				sp.digit = nil
+				sp:visible(false)
+			end
+		end
+		digits.shownAt = GetTimeSinceStart()
+		digits.row = 0
+		local judgeW = st.shown:GetZoomedWidth()
+		local gap = COMBO_GAP / 2
+		local total = judgeW + gap + x
+		st.shown:x(-total / 2 + judgeW / 2)
+		digits:x(-total / 2 + judgeW + gap):visible(true)
+		return
+	end
+	combo:settext(tostring(n)):visible(true):stopeffect()
+	local judgeW = st.shown:GetZoomedWidth()
+	local comboW = combo:GetZoomedWidth()
+	local total = judgeW + COMBO_GAP + comboW
+	-- the judgment is centered on its x, the number starts at its left
+	st.shown:x(-total / 2 + judgeW / 2)
+	combo:x(-total / 2 + judgeW + COMBO_GAP)
+	local tns = st.tns or "TapNoteScore_W1"
+	combo:diffuse(getBMSJudgeColor(tns)):diffusealpha(1)
+	if tns == "TapNoteScore_W1" then
+		combo:diffuseshift():effectperiod(0.08):effectcolor1(w1Color1):effectcolor2(w1Color2)
+	end
+end
+
 local t = Def.ActorFrame {
 	judgmentActor,
 	OnCommand = function(self)
@@ -343,6 +417,9 @@ local t = Def.ActorFrame {
 		if bms then
 			if judgeNames[param.TapNoteScore] then
 				showBMSJudgment(judgmentFor(param.FirstTrack), param.TapNoteScore)
+				if bmsComboStyle then
+					drawBMSCombo(lastCombo)
+				end
 			end
 			return
 		end
@@ -380,71 +457,8 @@ local t = Def.ActorFrame {
 	-- Combo Style BMS: the combo right after the judgment shown last, the
 	-- two centered together; none on a break (combo 0)
 	BMSComboMessageCommand = function(self, param)
-		if not bmsComboStyle or not lastFrame then
-			return
-		end
-		local st = frameState[lastFrame]
-		local combo = st and st.kids.Combo
-		if not combo or not st.shown then
-			return
-		end
-		local n = param and param.combo or 0
-		-- a combo skin's digits for this judgment (none for BAD / POOR)
-		local skinKey = comboSkin and getComboSkinKey(comboSkin, judgeNames[st.tns or ""])
-		for _, key in ipairs(comboSkin and getComboSkinKeys() or {}) do
-			local d = st.kids["ComboSkin" .. key]
-			if d then
-				d:visible(false)
-			end
-		end
-		if n <= 0 or (comboSkin and not skinKey) then
-			combo:visible(false)
-			st.shown:x(0)
-			return
-		end
-		local digits = skinKey and st.kids["ComboSkin" .. skinKey]
-		if digits then
-			combo:visible(false)
-			local f = digits.info
-			local str = tostring(n)
-			if #str > MAX_DIGITS then
-				str = str:sub(-MAX_DIGITS)
-			end
-			local x, dw = 0, 0
-			for i = 1, MAX_DIGITS do
-				local sp = digits:GetChild("D" .. i)
-				local ch = str:sub(i, i)
-				if ch ~= "" then
-					sp.digit = tonumber(ch)
-					sp:setstate(sp.digit):visible(true):x(x)
-					dw = sp:GetZoomedWidth()
-					x = x + dw
-				else
-					sp.digit = nil
-					sp:visible(false)
-				end
-			end
-			digits.shownAt = GetTimeSinceStart()
-			digits.row = 0
-			local judgeW = st.shown:GetZoomedWidth()
-			local gap = COMBO_GAP / 2
-			local total = judgeW + gap + x
-			st.shown:x(-total / 2 + judgeW / 2)
-			digits:x(-total / 2 + judgeW + gap):visible(true)
-			return
-		end
-		combo:settext(tostring(n)):visible(true):stopeffect()
-		local judgeW = st.shown:GetZoomedWidth()
-		local comboW = combo:GetZoomedWidth()
-		local total = judgeW + COMBO_GAP + comboW
-		-- the judgment is centered on its x, the number starts at its left
-		st.shown:x(-total / 2 + judgeW / 2)
-		combo:x(-total / 2 + judgeW + COMBO_GAP)
-		local tns = st.tns or "TapNoteScore_W1"
-		combo:diffuse(getBMSJudgeColor(tns)):diffusealpha(1)
-		if tns == "TapNoteScore_W1" then
-			combo:diffuseshift():effectperiod(0.08):effectcolor1(w1Color1):effectcolor2(w1Color2)
-		end
+		lastCombo = param and param.combo or 0
+		drawBMSCombo(lastCombo)
 	end,
 	-- LR2 empty POOR: a press with no note to hit, the combo stays
 	EmptyPoorMessageCommand = function(self, param)

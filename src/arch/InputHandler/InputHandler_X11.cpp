@@ -9,6 +9,7 @@
 #include "archutils/Unix/X11Helper.h"
 
 #include <X11/Xlib.h>
+#include <X11/XKBlib.h>
 #include <X11/keysym.h>
 
 using namespace X11Helper;
@@ -228,6 +229,79 @@ XSymToDeviceButton(int key)
 	return DeviceButton_Invalid;
 }
 
+/* res extensa: keys whose unshifted keysym has no button above (ö ä å on a
+ * Finnish layout, ß ü, dead keys, ...) were dropped and could not be bound.
+ * They get their own buttons in KEY_OTHER_0 and up, by keysym, so the button
+ * stays the same from run to run and two keys of a layout never share one:
+ * 0-95 the Latin-1 keysyms 0xA0-0xFF (the keysym is the character), 96-127
+ * the dead keys, 128 and up any other key by its keycode. */
+static const int X11_LATIN1 = 0;
+static const int X11_DEAD = 96;
+static const int X11_KEYCODE = 128;
+static const int X11_FIRST_KEYCODE = 8;
+static const int X11_LAST_KEYCODE =
+  X11_FIRST_KEYCODE + (KEY_LAST_OTHER - KEY_OTHER_0) - X11_KEYCODE - 1;
+
+static DeviceButton
+XKeyToDeviceButton(XKeyEvent* key)
+{
+	const KeySym sym = XLookupKeysym(key, 0);
+	const DeviceButton db = XSymToDeviceButton(sym);
+	if (db != DeviceButton_Invalid || sym == NoSymbol)
+		return db;
+	if (sym >= 0xA0 && sym <= 0xFF)
+		return enum_add2(KEY_OTHER_0, X11_LATIN1 + (sym - 0xA0));
+	if (sym >= XK_dead_grave && sym < XK_dead_grave + 32)
+		return enum_add2(KEY_OTHER_0, X11_DEAD + (sym - XK_dead_grave));
+	// modifiers and function keys we don't know stay unbindable as before
+	if (IsModifierKey(sym) || IsFunctionKey(sym) || IsMiscFunctionKey(sym) ||
+		IsPFKey(sym) || IsKeypadKey(sym) || IsCursorKey(sym))
+		return DeviceButton_Invalid;
+	const int kc = static_cast<int>(key->keycode);
+	if (kc >= X11_FIRST_KEYCODE && kc <= X11_LAST_KEYCODE)
+		return enum_add2(KEY_OTHER_0, X11_KEYCODE + (kc - X11_FIRST_KEYCODE));
+	return DeviceButton_Invalid;
+}
+
+// the character a dead key puts on its own (shown in the key config)
+static wchar_t
+DeadKeyChar(int n)
+{
+	static const wchar_t chars[] = {
+		L'`',	 L'\u00B4', L'^',	 L'~',	  L'\u00AF', L'\u02D8', L'\u02D9',
+		L'\u00A8', L'\u02DA', L'\u02DD', L'\u02C7', L'\u00B8', L'\u02DB',
+	};
+	if (n >= 0 && n < static_cast<int>(sizeof(chars) / sizeof(chars[0])))
+		return chars[n];
+	return L'\0';
+}
+
+wchar_t
+InputHandler_X11::DeviceButtonToChar(DeviceButton button,
+									 bool bUseCurrentKeyModifiers)
+{
+	if (button >= KEY_OTHER_0 && button <= KEY_LAST_OTHER) {
+		const int n = button - KEY_OTHER_0;
+		wchar_t c = L'\0';
+		if (n >= X11_LATIN1 && n < X11_DEAD) {
+			c = static_cast<wchar_t>(0xA0 + n);
+		} else if (n < X11_KEYCODE) {
+			return DeadKeyChar(n - X11_DEAD);
+		} else if (Dpy != nullptr) {
+			// keysyms of other alphabets: 0x01000000 + the Unicode code point
+			const KeySym sym = XkbKeycodeToKeysym(
+			  Dpy, static_cast<KeyCode>(n - X11_KEYCODE + X11_FIRST_KEYCODE),
+			  0, 0);
+			if (sym >= 0x01000100 && sym <= 0x0110FFFF)
+				c = static_cast<wchar_t>(sym - 0x01000000);
+		}
+		if (c != L'\0' && bUseCurrentKeyModifiers)
+			c = ApplyKeyModifiers(c);
+		return c;
+	}
+	return InputHandler::DeviceButtonToChar(button, bUseCurrentKeyModifiers);
+}
+
 static DeviceButton
 XMouseButtonToDeviceButton(int button)
 {
@@ -350,14 +424,14 @@ InputHandler_X11::Update()
 												  event.xmotion.y);
 				break;
 			case KeyPress:
-				curr_db = XSymToDeviceButton(XLookupKeysym(&event.xkey, 0));
+				curr_db = XKeyToDeviceButton(&event.xkey);
 				if (curr_db != DeviceButton_Invalid) {
 					RegisterKeyEvent(
 					  event.xkey.time, true, DEVICE_KEYBOARD, curr_db);
 				}
 				break;
 			case KeyRelease:
-				release_db = XSymToDeviceButton(XLookupKeysym(&event.xkey, 0));
+				release_db = XKeyToDeviceButton(&event.xkey);
 				if (release_db != DeviceButton_Invalid) {
 					last_release = event;
 					release_dv = DEVICE_KEYBOARD;

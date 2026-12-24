@@ -217,6 +217,15 @@ function ECFNWindow.pickSong(song, steps)
 		return false
 	end
 	local w = top:GetMusicWheel()
+	-- a chart of another key mode than the picked one: the wheel only has the
+	-- songs of that one, so its mode is picked first
+	local mode = getPickedKeyMode()
+	local stt = steps and steps:GetStepsType()
+	if mode and stt and stt ~= mode and isBMSStepsType(stt) then
+		FILTERMAN:SetKeyModeFilter(stt)
+		w:ReloadSongList()
+		MESSAGEMAN:Broadcast("RXKeyModeChanged")
+	end
 	if steps then
 		-- the screen picks the chart closest to this difficulty
 		GAMESTATE:SetPreferredDifficulty(PLAYER_1, steps:GetDifficulty())

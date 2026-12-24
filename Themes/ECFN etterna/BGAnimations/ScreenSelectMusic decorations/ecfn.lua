@@ -851,13 +851,15 @@ p[#p + 1] = Click(30, 279, 384, 288, function(event)
 	end
 end)
 p[#p + 1] = Img("7keys_info.png", 30, 222, 384, 57)
--- DP (14K, 10K): the header says the key mode instead of 7KEY
+-- DP (14K, 10K) and 9K: the header says the key mode instead of 7KEY
 local function dpHeader()
 	local st = data.steps and data.steps:GetStepsType()
 	if st == "StepsType_Kb7_Double14" then
 		return "14KEYS  DOUBLE PLAY"
 	elseif st == "StepsType_Kb7_Double10" then
 		return "10KEYS  DOUBLE PLAY"
+	elseif st == "StepsType_Kb7_Nine" then
+		return "9KEYS"
 	end
 	return nil
 end
@@ -1204,7 +1206,7 @@ do
 		if v == nil then
 			return nil
 		end
-		return (prefix or "") .. string.format("%.1f", math.max(v, -9.9))
+		return BMSLevelText(v, prefix)
 	end
 	local clears = {
 		{label = "EASY", c = color("#80ff60"), get = function() if data.o2jam then return data.o2Level end return data.easyClear, data.clearPrefix end},

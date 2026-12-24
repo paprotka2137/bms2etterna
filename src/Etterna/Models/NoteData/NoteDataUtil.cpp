@@ -1763,14 +1763,15 @@ GetTrackMapping(StepsType st,
 }
 
 static void
-HRanShuffleTaps(NoteData& input, int startIndex, int endIndex)
+HRanShuffleTaps(NoteData& input, int startIndex, int endIndex, int seed)
 {
 	// shuffle like supershuffle but do it in a way that doesnt create new jacks
 	// - still allow jacks if forced to
 	const auto columns = input.GetNumTracks();
 
-	RandomGen rnd(GAMESTATE->m_iStageSeed);
+	RandomGen rnd(seed);
 
+	// the stage seed says if this is a multiplayer room seed
 	auto shfl = [&rnd](std::vector<int>& stuff) {
 		seeded_shuffle(stuff.begin(), stuff.end(), rnd, GAMESTATE->m_iStageSeed);
 	};
@@ -1876,17 +1877,17 @@ HRanShuffleTaps(NoteData& input, int startIndex, int endIndex)
 }
 
 static void
-SuperShuffleTaps(NoteData& inout, int iStartIndex, int iEndIndex)
+SuperShuffleTaps(NoteData& inout, int iStartIndex, int iEndIndex, int seed)
 {
 	/*
 	 * We already did the normal shuffling code above, which did a good job
 	 * of shuffling HoldNotes without creating impossible patterns.
 	 * Now, go in and shuffle the TapNotes per-row.
 	 *
-	 * This is only called by NoteDataUtil::Turn.
+	 * This is only called by NoteDataUtil::Turn and ShuffleTapsOnSeed.
 	 */
 
-	RandomGen rnd(GAMESTATE->m_iStageSeed);
+	RandomGen rnd(seed);
 
 	FOREACH_NONEMPTY_ROW_ALL_TRACKS_RANGE(inout, r, iStartIndex, iEndIndex)
 	{
@@ -1977,10 +1978,12 @@ NoteDataUtil::Turn(NoteData& inout,
 
 	switch (tt) {
 		case super_shuffle:
-			SuperShuffleTaps(tempNoteData, iStartIndex, iEndIndex);
+			SuperShuffleTaps(
+			  tempNoteData, iStartIndex, iEndIndex, GAMESTATE->m_iStageSeed);
 			break;
 		case hran_shuffle:
-			HRanShuffleTaps(tempNoteData, iStartIndex, iEndIndex);
+			HRanShuffleTaps(
+			  tempNoteData, iStartIndex, iEndIndex, GAMESTATE->m_iStageSeed);
 			break;
 		default:
 			break;
@@ -3161,11 +3164,15 @@ NoteDataUtil::BMSLaneOrder(int arrange,
 }
 
 auto
-NoteDataUtil::BMSLaneOrderFromMods(const std::string& mods, int seed)
-  -> std::string
+NoteDataUtil::BMSLaneOrderFromMods(const std::string& mods,
+								   int seed,
+								   int numTracks) -> std::string
 {
-	std::string custom;
+	std::string custom, custom2P;
 	auto arrange = static_cast<int>(BMSArrange_Off);
+	auto arrange2P = static_cast<int>(BMSArrange_Off);
+	// the 2P side (10K / DP) has its own arrangement
+	auto own2P = false;
 	size_t start = 0;
 	while (start <= mods.size()) {
 		auto end = mods.find(',', start);
@@ -3180,27 +3187,42 @@ NoteDataUtil::BMSLaneOrderFromMods(const std::string& mods, int seed)
 		std::transform(tok.begin(), tok.end(), tok.begin(), [](char c) {
 			return static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
 		});
+		// "P2BMSRandom": the same names for the 2P side
+		const auto is2P = tok.size() > 2 && tok.compare(0, 2, "p2") == 0;
+		if (is2P)
+			tok = tok.substr(2);
+		auto& arr = is2P ? arrange2P : arrange;
+		auto& lanes = is2P ? custom2P : custom;
 		if (tok == "bmsrandom")
-			arrange = BMSArrange_Random;
+			arr = BMSArrange_Random;
 		else if (tok == "bmsrrandom")
-			arrange = BMSArrange_RRandom;
+			arr = BMSArrange_RRandom;
 		else if (tok == "bmscrandom")
-			arrange = BMSArrange_CRandom;
+			arr = BMSArrange_CRandom;
 		else if (tok.size() == 13 && tok.compare(0, 6, "colors") == 0) {
 			// the white/blue pattern of a color random
-			arrange = BMSArrange_CRandom;
-			custom = tok.substr(6);
-		}
-		else if (tok == "bmsmirror" || tok == "mirror")
-			arrange = BMSArrange_Mirror;
-		else if (tok == "bmssrandom" || tok == "bmshrandom")
-			return ""; // notes move one by one, there is no lane order
-		else if (tok.size() == 12 && tok.compare(0, 5, "lanes") == 0) {
-			arrange = BMSArrange_Custom;
-			custom = tok.substr(5);
-		}
+			arr = BMSArrange_CRandom;
+			lanes = tok.substr(6);
+		} else if (tok == "bmsmirror" || (!is2P && tok == "mirror"))
+			arr = BMSArrange_Mirror;
+		else if (tok == "bmssrandom") // S/H-RANDOM: no lane order to give
+			arr = BMSArrange_SRandom;
+		else if (tok == "bmshrandom")
+			arr = BMSArrange_HRandom;
+		else if (tok.size() > 5 && tok.compare(0, 5, "lanes") == 0) {
+			arr = BMSArrange_Custom;
+			lanes = tok.substr(5);
+		} else if (tok != "bmsoff")
+			continue;
+		if (is2P)
+			own2P = true;
 	}
-	return BMSLaneOrder(arrange, custom, seed, 7);
+	return BMSLaneOrderOfKeymode(arrange,
+								 custom,
+								 own2P ? arrange2P : arrange,
+								 own2P ? custom2P : custom,
+								 seed,
+								 numTracks);
 }
 
 auto
@@ -3241,8 +3263,41 @@ NoteDataUtil::BMSLaneOrderOfKeymode(int arrange,
 	return (p1.empty() ? same : p1) + " " + (p2.empty() ? same : p2);
 }
 
+// S-RANDOM / H-RANDOM on a seed of their own instead of the stage seed (the 2P
+// side of DP and 10K): the lanes are shuffled first, for the long notes, then
+// the taps one by one, as NoteDataUtil::Turn does. The stage seed stays as it
+// is, the 1P side was already arranged on it.
+static void
+ShuffleTapsOnSeed(NoteData& nd,
+				  bool hran,
+				  int iStartIndex,
+				  int iEndIndex,
+				  int seed)
+{
+	const auto n = nd.GetNumTracks();
+	int iTakeFromTrack[MAX_NOTE_TRACKS];
+	std::iota(std::begin(iTakeFromTrack), std::end(iTakeFromTrack), 0);
+	RandomGen rnd(seed);
+	do {
+		seeded_shuffle(&iTakeFromTrack[0],
+					   &iTakeFromTrack[n],
+					   rnd,
+					   GAMESTATE->m_iStageSeed);
+	} while (n > 1 && std::is_sorted(&iTakeFromTrack[0], &iTakeFromTrack[n]));
+
+	NoteData tempNoteData;
+	tempNoteData.LoadTransformed(nd, n, iTakeFromTrack);
+	if (hran)
+		HRanShuffleTaps(tempNoteData, iStartIndex, iEndIndex, seed);
+	else
+		SuperShuffleTaps(tempNoteData, iStartIndex, iEndIndex, seed);
+	nd.CopyAll(tempNoteData);
+	nd.RevalidateATIs(std::vector<int>(), false);
+}
+
 // LR2 style lane arrangement of one side (7 lanes, or 5 on 10K). The seeded
 // modes use the stage seed so replays and rescoring rebuild the same lanes.
+// tapsOnSeed: S-RANDOM and H-RANDOM use seed too, not the stage seed.
 static void
 ApplyBMSArrangeSide(NoteData& nd,
 					StepsType st,
@@ -3250,9 +3305,17 @@ ApplyBMSArrangeSide(NoteData& nd,
 					const std::string& lanes,
 					int iStartIndex,
 					int iEndIndex,
-					int seed)
+					int seed,
+					bool tapsOnSeed = false)
 {
 	const auto n = nd.GetNumTracks();
+
+	if (tapsOnSeed &&
+		(arrange == BMSArrange_SRandom || arrange == BMSArrange_HRandom)) {
+		ShuffleTapsOnSeed(
+		  nd, arrange == BMSArrange_HRandom, iStartIndex, iEndIndex, seed);
+		return;
+	}
 
 	switch (arrange) {
 		case BMSArrange_Mirror:
@@ -3363,7 +3426,8 @@ ApplyBMSArrange(NoteData& nd,
 							side == 0 ? po.m_sBMSLanes : lanes2P,
 							iStartIndex,
 							iEndIndex,
-							GAMESTATE->m_iStageSeed + side * 7919);
+							GAMESTATE->m_iStageSeed + side * 7919,
+							side == 1 && !po.m_bBMSSharedSeed);
 		for (auto t = 0; t < k; ++t)
 			for (auto it = half.begin(t); it != half.end(t); ++it)
 				out.SetTapNote(first + t, it->first, it->second);

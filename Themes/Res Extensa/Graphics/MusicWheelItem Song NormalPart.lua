@@ -1,3 +1,7 @@
+-- (a game that was already running when this script came doesn't have it)
+if rxO2Wait == nil then
+	dofile(THEME:GetCurrentThemeDirectory() .. "Scripts/RXWheelO2.lua")
+end
 local lastclick = GetTimeSinceStart()
 local requiredtimegap = 0.1
 
@@ -55,11 +59,12 @@ if hideMSD() then
     -- is left out of the row's tables ("st6 dy1" in dy1 shows "st6")
     local function barInfo(song, folder)
         local skip = folder and rxFolderTables and rxFolderTables(folder)
-        local key = song:GetSongDir() .. (skip and ("|" .. folder) or "")
+        -- (the key mode picked decides which chart the row shows)
+        local key = song:GetSongDir() .. "|" .. (getPickedKeyMode() or "") .. (skip and ("|" .. folder) or "")
         local cache = ecfnBarCache
         local info = cache and cache[key]
         if info == nil then
-            local st = getBMSSongSteps(song)
+            local st = getBMSRowSteps(song)
             local level, row = getBMSLevelDisplay(song, st)
             local holds = 0
             if st then
@@ -97,7 +102,8 @@ if hideMSD() then
             if st and isDPSteps and isDPSteps(st) then
                 local _, name = getBMSLevel(song, st)
                 local inTable = name and (name:find("\206\180", 1, true) or name:find("\226\152\133", 1, true))
-                if getDPSiteRating then
+                -- (only from the song cache: the calc is too slow for the wheel)
+                if getDPSiteRating and st.GetBMSClearCache and st:GetBMSClearCache() == DPClearCalcVersion then
                     local ok, e = pcall(getDPSiteRating, st)
                     if ok and e then
                         rating = DPLevelText(e, "%.1f", name and name:find("\206\180", 1, true) ~= nil)
@@ -109,10 +115,8 @@ if hideMSD() then
                 end
             elseif st and not tables and not onlyFolder then
                 if o2File and getO2JamCalcLevel then
-                    local v = getO2JamCalcLevel(st, 1)
-                    if v then
-                        rating = string.format("O2 %.1f", v)
-                    end
+                    -- worked out by rxO2Work, the row shows it a moment later
+                    ratingLater = true
                 elseif getBMSSiteRating and st.GetBMSClearCache
                     and st:GetBMSClearCache() == BMSClearCalcVersion then
                     -- r8: from the game's cached numbers right away
@@ -157,20 +161,8 @@ if hideMSD() then
         local frame = ecfnLampCache and ecfnLampCache[key]
         if frame == nil then
             frame = 0
-            -- 7k charts; a song with only DP charts (14K, 10K) shows those
-            local sp = false
-            for _, st in ipairs(song:GetAllSteps()) do
-                if st:GetStepsType() == "StepsType_Kb7_Single" then
-                    sp = true
-                    frame = math.max(frame, getBestBMSLampFrame(st:GetChartKey()))
-                end
-            end
-            if not sp then
-                for _, st in ipairs(song:GetAllSteps()) do
-                    if isBMSStepsType(st:GetStepsType()) then
-                        frame = math.max(frame, getBestBMSLampFrame(st:GetChartKey()))
-                    end
-                end
+            for _, st in ipairs(getBMSRowCharts(song)) do
+                frame = math.max(frame, getBestBMSLampFrame(st:GetChartKey()))
             end
             if ecfnLampCache then
                 ecfnLampCache[key] = frame
@@ -356,6 +348,13 @@ if hideMSD() then
             end,
             SetCommand = function(self, params)
                 local info = params.Type == "Song" and params.Song and barInfo(params.Song, params.Text)
+                if info and info.ratingLater then
+                    info.rating = info.o2 or nil
+                    if info.o2 == nil then
+                        rxO2Wait(self, info)
+                    end
+                end
+                self.o2Info = info
                 local txt = info and (info.tables or info.rating)
                 self:visible(txt ~= nil)
                 self:settext(txt or ""):diffuse(info and info.tables and rxColor("lime") or rxColor("text"))
@@ -363,7 +362,7 @@ if hideMSD() then
         },
         -- r9: the O2Jam level under the good enough rating (no lamp word: the
         -- row's color already shows the clear). Worked out a moment after the
-        -- row shows a song, once per chart, so fast scrolling skips it.
+        -- wheel stops (rxO2Work), once per chart, so scrolling never waits for it.
         LoadFont("RX Heavy") .. {
             Name = "O2Line",
             InitCommand = function(self)
@@ -372,17 +371,18 @@ if hideMSD() then
                 self:diffuse(rxColor("text"))
             end,
             SetCommand = function(self, params)
-                -- r9b: the level is in the song cache (engine), read it right away
+                -- not right away: a level that isn't in the song cache (or is there from
+                -- an older calc) means reading the chart's file, 5-30 ms a row
                 local info = params.Type == "Song" and params.Song and barInfo(params.Song, params.Text)
+                self.o2Info = info
                 if not (info and info.wantO2) then
                     self:visible(false)
                     return
                 end
                 if info.o2 == nil then
-                    local v = info.steps and getO2JamCalcLevel(info.steps, 1)
-                    info.o2 = v and string.format("O2 %.1f", v) or false
+                    rxO2Wait(self, info)
                 end
-                self:visible(info.o2 ~= false):settext(info.o2 or "")
+                self:visible(info.o2 and true or false):settext(info.o2 or "")
             end,
         },
         -- a folder's song count in lime

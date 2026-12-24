@@ -176,6 +176,7 @@ end
 -- Singleton for button related events.
 BUTTON = {
 	ButtonTable = {}, -- Table containing all the registered buttons for the current screen.
+	Registered = {}, -- per screen: the actors that are in its ButtonTable
 	DepthTable = {}, -- Button "depth" (# of parent actors until it reaches the "root" of the button)
 	CurTopButton = nil, -- Current top button that the mouse is hovering over.
 	CurTopButtonDepth = 0,
@@ -228,6 +229,7 @@ function BUTTON.ResetButtonTable(self, screenName)
     if screenName ~= nil then
 		self.ButtonTable[screenName] = nil
 		self.DepthTable[screenName] = nil
+		self.Registered[screenName] = nil
 		self.CurTopButton = nil
 		self.CurDownButton = {}
 		self.mouseMoved = false
@@ -249,6 +251,27 @@ function BUTTON.AddButton(self, actor, screenName, depth)
 		if self.DepthTable[screenName] == nil then
 			self.DepthTable[screenName] = {}
 		end
+
+		-- res extensa: an actor's On command can run many times (the chart list of
+		-- song select plays it on every song), and each run added the button again:
+		-- the list grew by 7 a song and the mouse check, done every frame, went from
+		-- 0.5 to 10 ms. A button already in the list only moves to its end (on top).
+		local reg = self.Registered[screenName]
+		if reg == nil then
+			reg = {}
+			self.Registered[screenName] = reg
+		end
+		if reg[actor] then
+			local list = self.ButtonTable[screenName]
+			for i = #list, 1, -1 do
+				if list[i] == actor then
+					table.remove(list, i)
+					table.remove(self.DepthTable[screenName], i)
+					break
+				end
+			end
+		end
+		reg[actor] = true
 
 		self.ButtonTable[screenName][#self.ButtonTable[screenName]+1] = actor
 		self.DepthTable[screenName][#self.DepthTable[screenName]+1] = depth

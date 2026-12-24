@@ -145,6 +145,9 @@ local defaultConfig = {
 	UserName = "",
 	PasswordToken = "",
 	CustomizeGameplay = false,
+	-- res extensa: the DP gap default (DP_DEFAULT_GAP) was put into configs
+	-- saved before it existed, once
+	DPGapDefaulted = false,
 	CustomEvaluationWindowTimings = false,
 	PracticeMode = false,
 	GameplayXYCoordinates = {
@@ -175,8 +178,14 @@ local defaultConfig = {
 	}
 }
 
--- 14K is 14 lanes of 64px, wider than the screen at full size
-defaultConfig.GameplaySizes["14K"].NotefieldWidth = 0.85
+-- DP 14K is 16 lanes of 64px (scratch on each side; its key mode is "16K"),
+-- wider than the screen at full size
+defaultConfig.GameplaySizes["16K"].NotefieldWidth = 0.75
+-- DP 14K starts with a gap between the 1P and the 2P side (pixels, Customize
+-- Gameplay > Notefield > Gap); 0.75 x (16 x 64 + 2 x 32 wide scratch) + 32
+-- still fits a 16:9 screen
+DP_DEFAULT_GAP = 32
+defaultConfig.GameplaySizes["16K"].NotefieldGap = DP_DEFAULT_GAP
 
 function getDefaultGameplaySize(obj)
 	return defaultGameplaySizes[obj]
@@ -234,7 +243,23 @@ playerConfig.load = function(self, slot)
 		defaultConfig.GameplayXYCoordinates["16K"] = coords
 	end
 	force_table_elements_to_match_type = tmp
-	return tmp2(self, slot)
+	local data = tmp2(self, slot)
+	-- configs saved before the DP gap default had 0 there: give them the
+	-- default once (a gap set in Customize Gameplay later is kept, 0 too)
+	if type(data) == "table" and not data.DPGapDefaulted then
+		local dp = data.GameplaySizes and data.GameplaySizes["16K"]
+		if dp and (dp.NotefieldGap or 0) == 0 then
+			dp.NotefieldGap = DP_DEFAULT_GAP
+		end
+		-- the default width was put on the wrong key mode here: DP saved at
+		-- full size (wider than the screen) gets it once too
+		if dp and (dp.NotefieldWidth or 1) == 1 then
+			dp.NotefieldWidth = 0.75
+		end
+		data.DPGapDefaulted = true
+		self:set_dirty(slot)
+	end
+	return data
 end
 playerConfig:load()
 

@@ -116,6 +116,10 @@ local function nextKeyMode(dir)
 	end
 	local i = (keyModeIndex() - 1 + (dir or 1)) % #keyModes + 1
 	FILTERMAN:SetKeyModeFilter(keyModes[i].st)
+	-- kept for the next game start (ScreenTitleMenu underlay.lua)
+	themeConfig:get_data().global.LastKeyMode = keyModes[i].st or "ALL"
+	themeConfig:set_dirty()
+	themeConfig:save()
 	local wheel = wheelOf()
 	if wheel then
 		wheel:ReloadSongList()

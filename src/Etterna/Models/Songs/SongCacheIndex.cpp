@@ -25,6 +25,7 @@
 #include <algorithm>
 #include <atomic>
 #include <thread>
+#include <unordered_map>
 #include <algorithm>
 #include <numeric>
 
@@ -50,7 +51,17 @@
 const std::string CACHE_DB = SpecialFiles::CACHE_DIR + "cache.db";
 // 249: res extensa keeps the O2Jam level in BMSCLEAR (read from the song
 // files, so every song is read once again)
-const unsigned int CACHE_DB_VERSION = 250; // 250: res extensa key modes (bm-double7, pnm-nine, osu 9K/10K load into kb7)
+// 250: res extensa key modes (bm-double7, pnm-nine, osu 9K/10K load into kb7)
+// 251: the cached notes of charts with 8 or more columns have their 8th column
+// (NoteData::SerializeNoteData2 lost most of it). A 250 cache keeps all its
+// other songs, only the ones with such charts are read again
+// 252: songs were cached by several loading threads at once, so a chart could
+// get the row id of another thread's song or timing (CacheSong locks now). A
+// 250 or 251 cache keeps its other songs, only the mixed-up ones (and on 250
+// the ones with 8 or more columns) are read again (DropSongsToReadAgain)
+const unsigned int CACHE_DB_VERSION = 252;
+const unsigned int CACHE_DB_VERSION_LOST_COLUMN = 250;
+const unsigned int CACHE_DB_VERSION_UNLOCKED = 251;
 
 // The BMS clear calc's numbers (steps.BMSCLEAR, see BMSClearCalc.h). Charts
 // loaded from the cache with numbers of another calc version are worked out
@@ -60,7 +71,18 @@ const unsigned int CACHE_DB_VERSION = 250; // 250: res extensa key modes (bm-dou
 namespace {
 std::mutex bmsTotalMutex; // LifeMeterBar's TOTAL lookup keeps caches
 std::mutex bmsPendingMutex;
-std::vector<std::pair<int64_t, std::string>> bmsPending;
+// a row of the steps table, its chart (the row can be another chart's by the time it's written) and
+// the numbers
+struct PendingClear
+{
+	int64_t row;
+	std::string chartKey;
+	std::string numbers;
+};
+std::vector<PendingClear> bmsPending;
+// song folder -> DATEADDED of the songs DropSongsToReadAgain took out of the cache, so
+// reading them again doesn't make them new. Only written while the db opens.
+std::unordered_map<std::string, std::string> keptDates;
 
 auto
 BMSTotalOf(Steps* steps) -> float
@@ -98,7 +120,7 @@ ClearCalcOf(const Steps* steps, const std::vector<NoteInfo>& rows, float total)
 void
 SongCacheIndex::FlushBMSClear() const
 {
-	std::vector<std::pair<int64_t, std::string>> todo;
+	std::vector<PendingClear> todo;
 	{
 		std::lock_guard<std::mutex> lk(bmsPendingMutex);
 		todo.swap(bmsPending);
@@ -107,10 +129,11 @@ SongCacheIndex::FlushBMSClear() const
 		return;
 	try {
 		db->exec("SAVEPOINT bmsclear");
-		SQLite::Statement up(*db, "UPDATE steps SET BMSCLEAR=? WHERE id=?");
+		SQLite::Statement up(*db, "UPDATE steps SET BMSCLEAR=? WHERE id=? AND CHARTKEY=?");
 		for (const auto& t : todo) {
-			up.bind(1, t.second);
-			up.bind(2, t.first);
+			up.bind(1, t.numbers);
+			up.bind(2, t.row);
+			up.bind(3, t.chartKey);
 			up.exec();
 			up.reset();
 		}
@@ -126,6 +149,24 @@ SongCacheIndex::FlushBMSClear() const
 		} catch (std::exception&) {
 		}
 	}
+}
+
+void
+SongCacheIndex::SaveBMSClear(const Steps* steps) const
+{
+	// (numbers of version 0 aren't kept, ToString has nothing for them)
+	if (steps->bmsClear.cacheRow < 0 || steps->bmsClear.version == 0)
+		return;
+	size_t waiting;
+	{
+		std::lock_guard<std::mutex> lk(bmsPendingMutex);
+		bmsPending.push_back({ steps->bmsClear.cacheRow,
+							   steps->GetChartKey(),
+							   BMSClearCalc::ToString(steps->bmsClear) });
+		waiting = bmsPending.size();
+	}
+	if (waiting >= 200)
+		FlushBMSClear();
 }
 
 SongCacheIndex* SONGINDEX; // global and accessible from anywhere in our program
@@ -451,7 +492,18 @@ bool
 SongCacheIndex::CacheSong(Song& song, const std::string& dir) const
 {
 	Locator::getLogger()->debug("Caching song {}", dir);
+	// songs read from disk are cached by several loading threads at once: the
+	// song, timing and steps rows of one song are written together, else
+	// sqlite3_last_insert_rowid can give the row of another thread's insert
+	static std::mutex cacheSongMutex;
+	std::lock_guard<std::mutex> lk(cacheSongMutex);
 	DeleteSongFromDBByDir(dir);
+	const auto kept = keptDates.find(dir);
+	if (kept != keptDates.end()) {
+		DateTime d;
+		if (d.FromString(kept->second))
+			song.dateAdded = d;
+	}
 	try {
 		SQLite::Statement insertSong(*db,
 									 "INSERT INTO songs VALUES (NULL, "
@@ -760,6 +812,64 @@ SongCacheIndex::CreateDBTables() const
 		Locator::getLogger()->warn("Failed to create Cache DB Tables: {}", e.what());
 	}
 }
+/*	Takes songs out of the cache, they get read from their files again: the
+	mixed-up ones (a chart whose file is in another song's folder, the song
+	whose folder that file is in, songs without charts, charts of different
+	songs sharing one timing row) and, if wide, the ones with charts of 8 or
+	more columns*/
+void
+SongCacheIndex::DropSongsToReadAgain(bool wide) const
+{
+	// charts whose file is outside their song folder (a loose O2Jam chart's
+	// file lies in its pack, that one is right)
+	const std::string outside =
+	  "FROM steps s JOIN songs so ON so.ID=s.SONGID "
+	  "WHERE substr(s.STEPFILENAME,1,length(so.DIR))<>so.DIR "
+	  "AND instr(so.DIR,'/_o2jam/')=0";
+	// rtrim(f, replace(f,'/','')) is the folder of file f, with its last /
+	std::string cond =
+	  "ID IN (SELECT s.SONGID " + outside +
+	  ") OR DIR IN (SELECT rtrim(s.STEPFILENAME,"
+	  "replace(s.STEPFILENAME,'/','')) " + outside +
+	  ") OR NOT EXISTS (SELECT 1 FROM steps WHERE steps.SONGID=songs.ID) "
+	  "OR ID IN (SELECT SONGID FROM steps WHERE TIMINGDATAID IN "
+	  "(SELECT TIMINGDATAID FROM steps WHERE TIMINGDATAID IS NOT NULL "
+	  "GROUP BY TIMINGDATAID HAVING count(DISTINCT SONGID)>1))";
+	SQLite::Statement mixed(*db, "SELECT count(*) FROM songs WHERE " + cond);
+	mixed.executeStep();
+	const auto mixedCount = mixed.getColumn(0).getInt();
+	if (wide) {
+		std::string types;
+		FOREACH_ENUM(StepsType, st)
+		{
+			const auto& info = GAMEMAN->GetStepsTypeInfo(st);
+			if (info.iNumTracks >= 8)
+				types +=
+				  std::string(types.empty() ? "'" : ",'") + info.szName + "'";
+		}
+		cond += " OR ID IN (SELECT SONGID FROM steps WHERE STEPSTYPE IN (" +
+				types + "))";
+	}
+	std::string ids;
+	SQLite::Statement drop(*db,
+						   "SELECT ID, DIR, DATEADDED FROM songs WHERE " + cond);
+	while (drop.executeStep()) {
+		ids += (ids.empty() ? "" : ",") +
+			   std::to_string(drop.getColumn(0).getInt64());
+		keptDates[drop.getColumn(1).getString()] =
+		  drop.getColumn(2).getString();
+	}
+	Locator::getLogger()->info(
+	  "Song cache: reading {} songs again ({} mixed up{})",
+	  keptDates.size(),
+	  mixedCount,
+	  wide ? ", the rest with 8 or more columns" : "");
+	if (!ids.empty())
+		DeleteSongFromDBByCondition("ID IN (" + ids + ")");
+	// timing rows a mixed-up chart left behind, no chart uses them
+	db->exec("DELETE FROM timingdatas WHERE ID NOT IN (SELECT TIMINGDATAID "
+			 "FROM steps WHERE TIMINGDATAID IS NOT NULL)");
+}
 /*	Returns weather or not the db had valid data*/
 bool
 SongCacheIndex::OpenDB()
@@ -787,7 +897,9 @@ SongCacheIndex::OpenDB()
 			return false;
 		}
 		const unsigned int cacheVersion = qDBInfo.getColumn(1);
-		if (cacheVersion == CACHE_DB_VERSION) {
+		if (cacheVersion == CACHE_DB_VERSION ||
+			cacheVersion == CACHE_DB_VERSION_UNLOCKED ||
+			cacheVersion == CACHE_DB_VERSION_LOST_COLUMN) {
 			// caches from before the BMS clear calc was built in: add its
 			// column (empty, so every 7k chart gets worked out once)
 			auto hasBMSClear = false;
@@ -797,6 +909,16 @@ SongCacheIndex::OpenDB()
 					hasBMSClear = true;
 			if (!hasBMSClear)
 				db->exec("ALTER TABLE steps ADD COLUMN BMSCLEAR TEXT");
+			if (cacheVersion != CACHE_DB_VERSION) {
+				DropSongsToReadAgain(cacheVersion ==
+									 CACHE_DB_VERSION_LOST_COLUMN);
+				db->exec("UPDATE dbinfo SET VERSION=" +
+						 std::to_string(CACHE_DB_VERSION));
+				// the transaction stays open until the songs are loaded
+				// (StepMania.cpp finishes it): a game closed before that
+				// leaves the old cache as it was, dates included
+				return true;
+			}
 			FinishTransaction();
 			return true;
 		}
@@ -815,6 +937,7 @@ SongCacheIndex::OpenDB()
 SongCacheIndex::~SongCacheIndex()
 {
 	if (db != nullptr) {
+		FlushBMSClear();
 		delete db;
 		db = nullptr;
 	}
@@ -1452,10 +1575,13 @@ SongCacheIndex::SongFromStatement(Song* song, SQLite::Statement& query) const
 					pNewNotes->bmsClear.o2Level = o2l;
 					if (pNewNotes->bmsClear.version != 0) {
 						std::lock_guard<std::mutex> lk(bmsPendingMutex);
-						bmsPending.emplace_back(
-						  stepsID, BMSClearCalc::ToString(pNewNotes->bmsClear));
+						bmsPending.push_back(
+						  { stepsID,
+							pNewNotes->GetChartKey(),
+							BMSClearCalc::ToString(pNewNotes->bmsClear) });
 					}
 				}
+				pNewNotes->bmsClear.cacheRow = stepsID;
 			}
 			song->AddSteps(pNewNotes);
 		}

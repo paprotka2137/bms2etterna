@@ -1,30 +1,44 @@
--- 7k: the "Playlists" window (key 4) in the Dan window's look (Scripts/
--- ECFNWindow.lua). The playlists on top (clicking one makes it the active
--- one), the charts of the active one below. NEW asks for a name, ADD puts
--- the selected chart in the active playlist, PLAY plays it as a course,
--- the X on a chart takes it out.
+-- 7k: the "Playlists" window (key 4, its look is Scripts/ECFNWindow.lua).
+-- The playlists on the left (clicking one makes it the active one), the
+-- charts of the active one on the right. NEW asks for a name, ADD puts the
+-- selected chart in the active playlist, PLAY plays it as a course, the X on
+-- a chart takes it out.
 local W = ECFNWindow
 local tab = 7
-local listY = W.top + 62
-local plRows = 5
-local chartY = listY + plRows * W.rowH + 20
-local chartRows = 10
+local listY = 270
+local plRows, chartRows = 15, 15
 local plPage, chartPage = 0, 0
 local playlists = {}
 local active
 
+local function plPages()
+	return math.max(1, math.ceil(#playlists / plRows))
+end
+local function chartPages()
+	local n = active and #active:GetAllSteps() or 0
+	return math.max(1, math.ceil(n / chartRows))
+end
+
 local function gather()
+	local was = active and active:GetName()
 	playlists = SONGMAN:GetPlaylists() or {}
 	table.sort(playlists, function(a, b)
 		return a:GetName():lower() < b:GetName():lower()
 	end)
 	local a = SONGMAN:GetActivePlaylist()
 	active = nil
-	for _, pl in ipairs(playlists) do
+	for i, pl in ipairs(playlists) do
 		if a and pl:GetName() == a:GetName() then
 			active = pl
+			-- another one was picked (or a new one made): show the page it is on
+			if pl:GetName() ~= was then
+				plPage = math.floor((i - 1) / plRows)
+			end
 		end
 	end
+	-- a page can be gone (its last playlist or chart was taken out)
+	plPage = math.min(plPage, plPages() - 1)
+	chartPage = math.min(chartPage, chartPages() - 1)
 end
 
 local function charts()
@@ -40,8 +54,9 @@ local function chartEntry(i)
 end
 
 local t = W.frame(tab, "BMSPlaylists", function()
-	gather()
+	active = nil
 	plPage, chartPage = 0, 0
+	gather()
 end)
 t.BMSPlaylistsRefreshMessageCommand = function(self)
 	if self.open then
@@ -55,173 +70,149 @@ local function refresh()
 	MESSAGEMAN:Broadcast("BMSPlaylistsRefresh")
 end
 
-t[#t + 1] = W.text(8, W.top + 12, 0.42, 0, function(self)
-	self:settext("PLAYLISTS")
-end)
-t[#t + 1] = W.text(8, W.top + 30, 0.34, 0) .. {
-	ShowCommand = function(self)
-		self:settext(active and ("Active: " .. active:GetName()) or "No playlist picked"):diffuse(W.gray)
-		self:maxwidth((W.width - 140) / 0.34)
-	end,
-}
-t[#t + 1] = W.button("NEW", W.width - 100, W.top + 12, 50, function()
-	SONGMAN:NewPlaylist()
-end)
-t[#t + 1] = W.button("ADD", W.width - 46, W.top + 12, 50, function()
-	SCREENMAN:GetTopScreen():AddCurrentChartToActivePlaylist()
-	refresh()
-end, function()
-	return active ~= nil and GAMESTATE:GetCurrentSteps() ~= nil
-end)
-t[#t + 1] = W.button("PLAY", W.width - 46, W.top + 30, 50, function()
-	SCREENMAN:GetTopScreen():StartPlaylistAsCourse(active:GetName())
-end, function()
-	return active ~= nil and active:GetNumCharts() > 0
-end)
-
--- the playlists
-local function head(x, y, align, label)
-	t[#t + 1] = W.text(x, y, 0.3, align, function(self)
-		self:settext(label):diffuse(W.gray)
-	end)
+local function isActive(pl)
+	return active ~= nil and pl:GetName() == active:GetName()
 end
-head(10, listY - 14, 0, "PLAYLIST")
-head(W.width - 12, listY - 14, 1, "CHARTS")
-for i = 1, plRows do
-	local y = listY + (i - 1) * W.rowH
-	t[#t + 1] = Def.ActorFrame {
-		ShowCommand = function(self)
-			self:visible(plEntry(i) ~= nil)
+
+t[#t + 1] = W.info(function()
+	return active and active:GetName() or ""
+end)
+-- the playlists' side, and the charts' side
+local SPLIT, CHARTS_X = 400, 440
+t[#t + 1] = W.drop(0, {
+	W.button {x = W.LEFT, y = W.CONTROLS, w = 170, label = "NEW", click = function()
+		SONGMAN:NewPlaylist()
+	end},
+	W.button {
+		x = CHARTS_X, y = W.CONTROLS, w = 250, label = "ADD THIS CHART",
+		click = function()
+			SCREENMAN:GetTopScreen():AddCurrentChartToActivePlaylist()
+			refresh()
 		end,
-		W.rowBand(i, y, function(i)
-			local pl = plEntry(i)
-			return pl and active and pl:GetName() == active:GetName()
-		end, function(i)
-			local pl = plEntry(i)
-			if pl then
-				SONGMAN:SetActivePlaylist(pl:GetName())
-				chartPage = 0
+		enabled = function()
+			return active ~= nil and GAMESTATE:GetCurrentSteps() ~= nil
+		end,
+	},
+	W.button {
+		x = W.RIGHT, y = W.CONTROLS, w = 200, align = 1, label = "PLAY", main = true,
+		click = function()
+			SCREENMAN:GetTopScreen():StartPlaylistAsCourse(active:GetName())
+		end,
+		enabled = function()
+			return active ~= nil and active:GetNumCharts() > 0
+		end,
+	},
+})
+
+t[#t + 1] = W.list {
+	y = listY, rows = plRows, x = W.LEFT - 20, w = SPLIT - W.LEFT + 20,
+	entry = plEntry,
+	id = function()
+		return tostring(plPage)
+	end,
+	picked = isActive,
+	click = function(pl)
+		SONGMAN:SetActivePlaylist(pl:GetName())
+		chartPage = 0
+		refresh()
+	end,
+	cols = {
+		{x = W.LEFT, head = "PLAYLIST", font = rxFont.bold, px = 23, w = 270, get = function(pl)
+			return pl:GetName(), W.pale
+		end},
+		{x = SPLIT - 16, align = 1, head = "CHARTS", px = 22, get = function(pl)
+			return tostring(pl:GetNumCharts()), W.gray
+		end},
+	},
+}
+
+-- the playlist's own chart (7K, 9K, DP...), not the song's 7K one
+local function chartSong(i)
+	local k = chartPage * chartRows + i
+	local song = active and active:GetSonglist()[k]
+	return song, song and (active:GetStepslist()[k] or getBMSSongSteps(song))
+end
+t[#t + 1] = W.list {
+	y = listY, rows = chartRows, x = CHARTS_X - 20, w = W.END - CHARTS_X + 20,
+	entry = chartEntry,
+	id = function()
+		return (active and active:GetName() or "") .. " " .. chartPage
+	end,
+	click = function(_, i)
+		local song = chartSong(i)
+		if song then
+			W.pickSong(song)
+		end
+	end,
+	cols = {
+		{x = CHARTS_X, head = "LEVEL", w = 104, get = function(_, i)
+			local song, steps = chartSong(i)
+			if not song then
+				return ""
+			end
+			local _, name = getBMSLevel(song, steps)
+			-- every table the chart is in
+			return rxTablesLabel and rxTablesLabel(steps:GetChartKey(), steps, song, nil, name) or name or "", W.lime
+		end},
+		{x = CHARTS_X + 120, head = "TITLE", font = rxFont.bold, px = 23, w = 460, get = function(ch)
+			return ch:GetSongTitle(), ch:IsLoaded() and W.pale or W.red
+		end},
+		{x = 1130, align = 1, head = "RATE", px = 20, get = function(ch)
+			return getRateString(notShit.round(ch:GetRate(), 3)), W.gray
+		end},
+		W.deleteCol(1178, function(i)
+			if active and chartEntry(i) then
+				active:DeleteChart(chartPage * chartRows + i)
 				refresh()
 			end
 		end),
-		W.text(10, y, 0.32, 0, function(self)
-			self:maxwidth((W.width - 90) / 0.32)
-		end) .. {
-			ShowCommand = function(self)
-				local pl = plEntry(i)
-				self:settext(pl and pl:GetName() or "")
-			end,
-		},
-		W.text(W.width - 12, y, 0.32, 1) .. {
-			ShowCommand = function(self)
-				local pl = plEntry(i)
-				self:settext(pl and pl:GetNumCharts() or "")
-			end,
-		},
-	}
-end
-t[#t + 1] = W.text(W.width / 2, listY - 14, 0.3, 0.5) .. {
-	ShowCommand = function(self)
-		if #playlists == 0 then
-			self:settext("No playlists, NEW makes one"):diffuse(W.gray)
-		else
-			self:settext("")
-		end
+	},
+}
+t[#t + 1] = W.empty(listY + 60, function()
+	return #playlists == 0 and "No playlists yet" or ""
+end, W.LEFT, SPLIT - W.LEFT - 20)
+t[#t + 1] = W.empty(listY + 60, function()
+	if not active then
+		return #playlists > 0 and "Pick a playlist" or ""
+	end
+	return #charts() == 0 and "Empty, add a chart" or ""
+end, CHARTS_X, W.RIGHT - CHARTS_X)
+
+local plPager = {
+	rows = plRows,
+	count = function()
+		return #playlists
+	end,
+	get = function()
+		return plPage
+	end,
+	set = function(to)
+		plPage = to
+		refresh()
 	end,
 }
-
--- the active playlist's charts
-head(10, chartY - 14, 0, "TITLE")
-head(W.width - 120, chartY - 14, 0.5, "RATE")
-head(W.width - 44, chartY - 14, 1, "LV")
-for i = 1, chartRows do
-	local y = chartY + (i - 1) * W.rowH
-	t[#t + 1] = Def.ActorFrame {
-		ShowCommand = function(self)
-			self:visible(chartEntry(i) ~= nil)
-		end,
-		W.rowBand(i, y, nil, function(i)
-			local ch = chartEntry(i)
-			local songs = active and active:GetSonglist() or {}
-			local song = songs[chartPage * chartRows + i]
-			if ch and song then
-				W.pickSong(song)
-			end
-		end),
-		W.text(10, y, 0.32, 0, function(self)
-			self:maxwidth((W.width - 160) / 0.32)
-		end) .. {
-			ShowCommand = function(self)
-				local ch = chartEntry(i)
-				if ch then
-					self:settext(ch:GetSongTitle()):diffuse(ch:IsLoaded() and W.white or W.red)
-				end
-			end,
-		},
-		W.text(W.width - 120, y, 0.3, 0.5) .. {
-			ShowCommand = function(self)
-				local ch = chartEntry(i)
-				self:settext(ch and getRateString(notShit.round(ch:GetRate(), 3)) or "")
-			end,
-		},
-		W.text(W.width - 44, y, 0.32, 1) .. {
-			ShowCommand = function(self)
-				-- the playlist's own chart (7K, 9K, DP...), not the song's 7K one
-				local k = chartPage * chartRows + i
-				local songs = active and active:GetSonglist() or {}
-				local steps = active and active:GetStepslist() or {}
-				local song = songs[k]
-				local name = ""
-				if song then
-					local _, n = getBMSLevel(song, steps[k] or getBMSSongSteps(song))
-					name = n or ""
-				end
-				self:settext(name):diffuse(color("#d080ff"))
-			end,
-		},
-		UIElements.TextToolTip(1, 1, "Common Normal") .. {
-			InitCommand = function(self)
-				self:xy(W.x + W.width - 16, y):zoom(0.34):settext("X"):diffuse(W.red)
-			end,
-			MouseOverCommand = function(self)
-				self:diffusealpha(0.6)
-			end,
-			MouseOutCommand = function(self)
-				self:diffusealpha(1)
-			end,
-			MouseDownCommand = function(self, params)
-				if active and chartEntry(i) and params.event == "DeviceButton_left mouse button" then
-					active:DeleteChart(chartPage * chartRows + i)
-					refresh()
-				end
-			end,
-		},
-	}
-end
-
-local pageY = chartY + chartRows * W.rowH + 8
-local function chartPages()
-	return math.max(1, math.ceil(#charts() / chartRows))
-end
-t[#t + 1] = W.button("PREV", 34, pageY, 56, function()
-	chartPage = (chartPage - 1) % chartPages()
-	refresh()
-end)
-t[#t + 1] = W.button("NEXT", W.width - 34, pageY, 56, function()
-	chartPage = (chartPage + 1) % chartPages()
-	refresh()
-end)
-t[#t + 1] = W.text(W.width / 2, pageY, 0.3, 0.5) .. {
-	ShowCommand = function(self)
-		local n = #charts()
-		if not active then
-			self:settext("")
-		elseif n == 0 then
-			self:settext("Empty, ADD puts the selected chart here"):diffuse(W.gray)
-		else
-			self:settextf("%d-%d of %d", chartPage * chartRows + 1, math.min(n, (chartPage + 1) * chartRows), n):diffuse(W.gray)
-		end
+local chartPager = {
+	x = CHARTS_X, rows = chartRows,
+	count = function()
+		return #charts()
+	end,
+	get = function()
+		return chartPage
+	end,
+	set = function(to)
+		chartPage = to
+		refresh()
 	end,
 }
+t[#t + 1] = W.pager(plPager)
+t[#t + 1] = W.pager(chartPager)
+-- the mouse wheel turns the side it is over
+W.onScroll(tab, function(delta)
+	local side = INPUTFILTER:GetMouseX() < ecfnX(SPLIT + 20) and plPager or chartPager
+	local to = side.get() + delta
+	if to >= 0 and to < math.ceil(side.count() / side.rows) then
+		side.set(to)
+	end
+end)
 
 return t

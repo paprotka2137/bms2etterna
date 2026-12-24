@@ -500,6 +500,21 @@ t[#t+1] = Def.NoteFieldPreview {
         -- magic numbers rule the world. never forget it.
         local compensation = getPlayerOptions():UsingReverse() and (notefieldYCenter * z) or (-notefieldYCenter/2 * z)
         self:y(notefieldYCenter + compensation)
+        -- the receptor size shrinks the field like gameplay shrinks it, so the
+        -- notes scroll as fast as they look there; the receptors stay on the same
+        -- line and the notes still reach the top (_fallback/Scripts/KeyModeSettings.lua)
+        local rs = PreviewReceptorScale and PreviewReceptorScale() or 1
+        if rs ~= 1 then
+            local ry = getPlayerOptions():UsingReverse() and THEME:GetMetric("Player", "ReceptorArrowsYReverse")
+                or THEME:GetMetric("Player", "ReceptorArrowsYStandard")
+            self:addy(ry * z * (1 - rs))
+            z = z * rs
+            self:zoom(z)
+            self:SetConstantMini(ReceptorSizeToMini(z))
+        end
+        if PreviewMiniDrawScale then
+            l = math.floor(l / rs / PreviewMiniDrawScale() + 0.5)
+        end
         self:UpdateDrawDistance(notefieldAllowBeyondReceptorPixels, l)
         self:UpdateYReversePixels(notefieldYReversePixelsBase)
     end,
