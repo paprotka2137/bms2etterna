@@ -85,8 +85,31 @@ end
 
 -- lamp of a score on the shown rank: a full combo comes and goes with the
 -- judge rank, the clear doesn't
+-- a replay's result: the engine marks the replay's own score failed (a
+-- replay counts as autoplay), its lamp is the one of the score replayed
+local function replayedScore(s)
+	if s == nil or REPLAYS == nil or
+		GAMESTATE:GetPlayerState():GetPlayerController() ~= "PlayerController_Replay" then
+		return s
+	end
+	local cur = STATSMAN:GetCurStageStats():GetPlayerStageStats():GetHighScore()
+	if cur == nil or cur:GetScoreKey() ~= s:GetScoreKey() then
+		return s
+	end
+	local r = REPLAYS:GetActiveReplay()
+	local key, ck = r and r:GetScoreKey(), r and r:GetChartKey()
+	for _, t in pairs(key and ck and SCOREMAN:GetScoresByKey(ck) or {}) do
+		for _, o in ipairs(t:GetScores()) do
+			if o:GetScoreKey() == key then
+				return o
+			end
+		end
+	end
+	return s
+end
+
 local function viewLamp(s)
-	local lamp = getBMSLampFromScore(s)
+	local lamp = getBMSLampFromScore(replayedScore(s))
 	local r = viewTNS(s)
 	if r and lamp ~= 6 then
 		local breaks = r.TapNoteScore_W4 + r.TapNoteScore_W5 + r.TapNoteScore_Miss +
@@ -236,8 +259,14 @@ do
 		end
 	end
 	local found = false
-	for _, s in ipairs(localScores) do
+	local replayed = replayedScore(score)
+	for i, s in ipairs(localScores) do
 		if s:GetScoreKey() == score:GetScoreKey() then
+			found = true
+		elseif replayed ~= score and s:GetScoreKey() == replayed:GetScoreKey() then
+			-- a replay's result takes the place of the score replayed, it
+			-- is not a score of its own
+			localScores[i] = score
 			found = true
 		end
 	end
@@ -268,8 +297,13 @@ local targetEx = curRank == 1 and maxEx or djBorder(1)
 -- LR2 windows the score was judged on, and fast/slow per judgment from the replay
 local judgeRank = viewRank
 local windows = getBMSWindowsMs(judgeRank)
--- the gauge went by the chart's own #RANK
-local gaugeWindows = getBMSWindowsMs(chartRank or playedRank)
+-- the gauge went by the chart's own #RANK (the picked one for a chart
+-- without one). Another judge rank shows the gauge as it would have gone on
+-- that rank: the play replayed from its replay with the notes judged there.
+local gaugeRank = chartRank or playedRank
+local gaugeOnPlayedRank = not canRejudge or viewRank == gaugeRank
+local gaugeViewRank = gaugeOnPlayedRank and gaugeRank or viewRank
+local gaugeWindows = getBMSWindowsMs(gaugeViewRank)
 local finalSecond = math.max(steps:GetLastSecond(), 1)
 local td = steps:GetTimingData()
 -- O2Jam windows follow the bpm: each note by its own, the graphs by the
@@ -310,6 +344,45 @@ do
 				slow[j] = slow[j] + 1
 			elseif o < 0 then
 				fast[j] = fast[j] + 1
+			end
+		end
+	end
+	-- LR2: a long note let go before its end is one BAD whatever its head
+	-- got (Player.cpp; the totals count it so): it moves from its head's
+	-- judgment to a FAST BAD, let go early. O2Jam judges its tails apart.
+	if not o2jam then
+		local trk = replay:GetTrackVector() or {}
+		local heads = {}
+		for i in ipairs(dvt) do
+			if types[i] == "TapNoteType_HoldHead" and trk[i] and nrt[i] then
+				heads[trk[i]] = heads[trk[i]] or {}
+				table.insert(heads[trk[i]], i)
+			end
+		end
+		for _, h in pairs(heads) do
+			table.sort(h, function(a, b) return nrt[a] < nrt[b] end)
+		end
+		local moved = {}
+		for _, d in ipairs(replay:GetHoldNoteVector() or {}) do
+			local head
+			for _, i in ipairs(heads[d.track] or {}) do
+				if nrt[i] > d.row then
+					break
+				end
+				head = i
+			end
+			if head and not moved[head] then
+				moved[head] = true
+				local o = dvt[head]
+				local j = offsetJudgment(o, nil)
+				if j <= 3 then
+					if o > 0 then
+						slow[j] = slow[j] - 1
+					elseif o < 0 then
+						fast[j] = fast[j] - 1
+					end
+					fast[4] = fast[4] + 1
+				end
 			end
 		end
 	end
@@ -606,6 +679,16 @@ local usedGAS = string.lower(score:GetModifiers() or ""):find("gas", 1, true) ~=
 local shownGauge = gaugeName
 if usedGAS and not cleared then
 	shownGauge = "Easy"
+	-- it falls back to its minimum gauge (EASY unless one was set): the
+	-- lowest gauge that ran
+	if isCurrentPlay and pss.GetBMSGaugeRecord then
+		for i, g in ipairs({"Easy", "Groove", "Hard", "ExHard", "Death"}) do
+			if pss:GetBMSGaugeRecord(i - 1, 1, 1) then
+				shownGauge = g
+				break
+			end
+		end
+	end
 end
 
 -- LR2 gauge tables (same as LifeMeterBar.cpp BMS_GAUGES):
@@ -726,16 +809,13 @@ local gaugeLine = {
 	ExHard = {color("#ffff00"), color("#ffff00")},
 	Death = {color("#cccccc"), color("#cccccc")},
 }
--- gauges the graph can show, + and - switch between them: with auto shift
--- the ones that ran (the picked one and everything below), else all of them
+-- gauges the graph can show, + and - switch between them: all of them, with
+-- auto shift too (the ones that didn't run are replayed)
 local viewGauges = {}
 if o2jam then
 	viewGauges = {"Hard"}
-elseif usedGAS then
-	for g = 1, gaugeIndex[gaugeName] or 2 do
-		viewGauges[#viewGauges + 1] = gaugeOrder[g]
-	end
 else
+	-- with auto shift too: the gauges that didn't run are replayed
 	viewGauges = gaugeOrder
 end
 local viewIndex = 1
@@ -747,21 +827,31 @@ end
 
 local lifeCache = {}
 local function gaugeLife(name, samples)
-	if lifeCache[name] then
-		return lifeCache[name]
+	-- by gauge and sample count: callers ask for different widths
+	local cacheKey = name .. ":" .. tostring(samples)
+	if lifeCache[cacheKey] then
+		return lifeCache[cacheKey]
 	end
 	local life
 	-- the engine keeps every gauge that ran on its own (empty POORs and
 	-- dropped long notes included), but only for the play that just happened
-	local rec = isCurrentPlay and pss.GetBMSGaugeRecord and
-		pss:GetBMSGaugeRecord(gaugeIndex[name] - 1, finalSecond / math.max(score:GetMusicRate(), 0.01), samples)
+	local lastSecond = finalSecond / math.max(score:GetMusicRate(), 0.01)
+	local rec = gaugeOnPlayedRank and isCurrentPlay and pss.GetBMSGaugeRecord and
+		pss:GetBMSGaugeRecord(gaugeIndex[name] - 1, lastSecond, samples)
+	-- a score opened again, a gauge that didn't run or another judge rank:
+	-- the engine plays the gauge again from the replay, by the game's own
+	-- rules (a long note counts when it ends, a BAD when let go; empty POORs
+	-- are not in replays)
+	if not rec and not o2jam and score.GetBMSGaugeGraph then
+		rec = score:GetBMSGaugeGraph(gaugeIndex[name] - 1, gaugeViewRank, lastSecond, samples)
+	end
 	if rec then
 		life = rec
 	-- the life record is only the gauge on an engine without gauge records:
 	-- a score opened from song select is rebuilt from its replay, has no
 	-- gauge record, and its life record is Etterna's own life bar (it
 	-- empties and refills on its own rules), so the gauge is replayed then
-	elseif not usedGAS and name == gaugeName and isCurrentPlay and not pss.GetBMSGaugeRecord then
+	elseif not usedGAS and name == gaugeName and isCurrentPlay and gaugeOnPlayedRank and not pss.GetBMSGaugeRecord then
 		-- the life record is kept in real seconds (chart time / rate)
 		local rate = score:GetMusicRate()
 		rate = rate > 0 and rate or 1
@@ -780,7 +870,7 @@ local function gaugeLife(name, samples)
 	else
 		life = simulateGauge(name, samples)
 	end
-	lifeCache[name] = life
+	lifeCache[cacheKey] = life
 	return life
 end
 

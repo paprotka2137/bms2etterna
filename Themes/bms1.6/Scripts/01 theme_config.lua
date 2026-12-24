@@ -16,6 +16,7 @@ local defaultConfig = {
 		ShowBanners = true, -- false to turn off banners everywhere
 		PlayTitleMusic = true,
         PlaySongSelectBGM = true,
+		LastKeyMode = "StepsType_Kb7_Single", -- key mode of the song select, kept between game starts ("ALL" = every mode)
 	},
 	NPSDisplay = {
 		MaxWindow = 2,

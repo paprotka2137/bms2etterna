@@ -7,6 +7,9 @@
 #define o2calc o2jc_calc
 #define o2calc_all o2jc_calc_all
 #define o2notes o2jc_notes
+#define o2shape o2jc_shape
+#define o2shape_all o2jc_shape_all
+#define shape_n o2jc_shape_n
 // MSVC has no __builtin_popcount (the note model uses it for the row masks)
 #ifdef _MSC_VER
 static int

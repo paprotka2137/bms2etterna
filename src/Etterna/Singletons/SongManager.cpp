@@ -743,11 +743,14 @@ SongManager::DifferentialReloadDir(string dir) -> int
 			songCount++;
 			unknownGroup.songs.emplace_back(SongDir(folder));
 		} else {
-			OJNLoader::SortLooseCharts(dir + folder);
 			std::vector<std::string> songdirs;
 			FILEMAN->GetDirListing(dir + folder + "/*", songdirs, ONLY_DIR, true);
+			for (auto& loose : OJNLoader::LooseChartSongs(dir + folder))
+				songdirs.emplace_back(loose);
 			Group group(folder);
 			for (auto& song : songdirs) {
+				if (OJNLoader::IsLooseChartHolder(song))
+					continue;
 				group.songs.emplace_back(SongDir(song));
 			}
 
@@ -879,6 +882,16 @@ SongManager::InitSongsFromDisk(LoadingWindow* ld)
 	// Tell SONGINDEX to not write the cache index file every time a song adds
 	// an entry. -Kyz
 	SONGINDEX->delay_save_cache = true;
+	/* O2Jam charts lying loose in a pack: bring their song folders up to date
+	 * before the cache is checked against them, so a changed or deleted .ojn
+	 * isn't served from the cache. */
+	for (const auto& root : { SpecialFiles::SONGS_DIR, ADDITIONAL_SONGS_DIR }) {
+		std::vector<std::string> packs;
+		FILEMAN->GetDirListing(root + "*", packs, ONLY_DIR);
+		for (const auto& pack : packs)
+			if (!IsSongDir(root + pack))
+				OJNLoader::LooseChartSongs(root + pack);
+	}
 	if (PREFSMAN->m_bFastLoad) {
 		SONGINDEX->LoadCache(ld, cache);
 	}
@@ -1453,9 +1466,17 @@ SongManager::LoadStepManiaSongDir(std::string sDir, LoadingWindow* ld)
 		if (IsSongDir(burp)) {
 			unknownGroup.songs.emplace_back("/" + burp);
 		} else {
-			OJNLoader::SortLooseCharts(sDir + folder);
 			auto group = Group(folder);
 			FILEMAN->GetDirListing(sDir + folder + "/*", group.songs, ONLY_DIR, true);
+			group.songs.erase(
+			  std::remove_if(group.songs.begin(),
+							 group.songs.end(),
+							 [](const std::string& d) {
+								 return OJNLoader::IsLooseChartHolder(d);
+							 }),
+			  group.songs.end());
+			for (auto& loose : OJNLoader::LooseChartSongs(sDir + folder))
+				group.songs.emplace_back(loose);
 			groups.emplace_back(group);
 		}
 	}

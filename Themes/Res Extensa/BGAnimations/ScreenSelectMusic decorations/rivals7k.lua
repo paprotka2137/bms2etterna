@@ -1,5 +1,4 @@
--- 7k: the "Rivals" window (key 7) in the Dan window's look (Scripts/
--- ECFNWindow.lua), the game's side of the ranking site's rivals (#/rivals
+-- 7k: the "Rivals" window (key 7, its look is Scripts/ECFNWindow.lua), the game's side of the ranking site's rivals (#/rivals
 -- and a profile's Rivals tab). It uses the same rivals as the site and the
 -- chat's /rival, through POST /api/game/chat/rival:
 --   PASSED YOU  charts a rival passed your best EX on in the last 30 days
@@ -14,8 +13,8 @@
 -- computer). Needs the in-game login of the ranking site (Ranking window).
 local W = ECFNWindow
 local tab = 13
-local listY = W.top + 62
-local rows = 17
+local listY = 318
+local rows = 14
 local page = 0
 
 -- kept in a global so the data and the view stay when the screen is reloaded
@@ -213,78 +212,20 @@ end
 local function entry(i)
 	return current()[page * rows + i]
 end
-local function pages()
-	return math.max(1, math.ceil(#current() / rows))
-end
 
 local function songOf(e)
 	return e and e.ck and e.ck ~= "" and SONGMAN:GetSongByChartKey(e.ck) or nil
 end
 local function titleOf(e)
 	local song = songOf(e)
-	return song and song:GetDisplayMainTitle() or e.title, song and W.white or W.gray
+	return song and song:GetDisplayMainTitle() or e.title, song and W.pale or W.gray
 end
-local lvColor = color("#d080ff")
 local function lampColor(lamp)
 	if lamp and lamp >= 1 and lamp <= 6 and getBMSLampInfo then
 		return getBMSLampInfo(lamp, 2)
 	end
 	return W.white
 end
-
--- the columns of each view: x, align, name, max width, and the text and
--- color of an entry
-local cols = {
-	list = {
-		{24, 0, "RIVAL", 120, function(e)
-			return e.name, W.white
-		end},
-		{W.width - 150, 1, "AHEAD OF YOU", 90, function(e)
-			return tostring(e.ahead), W.red
-		end},
-		{W.width - 60, 1, "BEHIND YOU", 90, function(e)
-			return tostring(e.behind), W.green
-		end},
-		{W.width - 10, 1, "", 40, function(e)
-			return "VS >", W.gray
-		end},
-	},
-	passed = {
-		{24, 0, "RIVAL", 70, function(e)
-			return e.rival, W.gold
-		end},
-		{100, 0, "LV", 34, function(e)
-			return e.lv, lvColor
-		end},
-		{136, 0, "TITLE", W.width - 300, titleOf},
-		{W.width - 112, 1, "RIVAL", 54, function(e)
-			return score(e.tbl, e.them), W.white
-		end},
-		{W.width - 62, 1, "YOU", 54, function(e)
-			return score(e.tbl, e.me), W.gray
-		end},
-		{W.width - 10, 1, "GAP", 50, function(e)
-			return gap(e.tbl, e.them - e.me), W.red
-		end},
-	},
-	vs = {
-		{24, 0, "LV", 34, function(e)
-			return e.lv, lvColor
-		end},
-		{62, 0, "TITLE", W.width - 230, titleOf},
-		{W.width - 112, 1, "RIVAL", 54, function(e)
-			return score(e.tbl, e.them), lampColor(e.themLamp)
-		end},
-		{W.width - 62, 1, "YOU", 54, function(e)
-			return score(e.tbl, e.me), lampColor(e.myLamp)
-		end},
-		{W.width - 10, 1, "GAP", 50, function(e)
-			local d = math.abs(e.them - e.me)
-			return gap(e.tbl, d), e.them > e.me and W.red or W.green
-		end},
-	},
-}
-local MAXCOLS = 6
 
 local t = W.frame(tab, "BMSRivals", function()
 	page = 0
@@ -300,212 +241,216 @@ t.BMSRivalsRefreshMessageCommand = function(self)
 end
 
 -- views
-local views = {{"passed", "PASSED YOU", 80}, {"list", "RIVALS", 60}, {"vs", "VS", 40}}
-local vx = 8
-for _, v in ipairs(views) do
-	t[#t + 1] = W.button(v[2], vx + v[3] / 2, W.top + 12, v[3], function()
-		S.errs.add, S.errs.remove = nil, nil
-		S.mode = v[1]
-		page = 0
-		if v[1] == "vs" and S.vsName and stale(S.vsTime) then
-			loadVs(S.vsName)
-		end
-		refresh()
-	end, function()
-		return loggedIn() and (v[1] ~= "vs" or S.vsName ~= nil)
-	end, function()
-		return S.mode == v[1]
-	end)
-	vx = vx + v[3] + 4
+local function setMode(m)
+	S.errs.add, S.errs.remove = nil, nil
+	S.mode = m
+	page = 0
+	if m == "vs" and S.vsName and stale(S.vsTime) then
+		loadVs(S.vsName)
+	end
+	refresh()
 end
--- add a rival by nickname
-t[#t + 1] = W.button("+ ADD RIVAL", W.width - 8 - 40, W.top + 12, 80, function()
-	easyInputStringWithFunction("Nickname of the rival on the ranking site:", 32, false, function(answer)
-		answer = (answer or ""):gsub("^%s+", ""):gsub("%s+$", "")
-		if answer ~= "" then
-			setRival(answer, "add")
-		end
-	end)
-end, loggedIn)
-
--- second line: what the view is about, or what went wrong in red
-t[#t + 1] = W.text(8, W.top + 32, 0.32, 0) .. {
-	ShowCommand = function(self)
-		local s = ""
-		local err = loggedIn() and (S.errs.add or S.errs.remove or viewErr())
-		if not loggedIn() then
-			s = ""
-		elseif err then
-			self:settext(err):diffuse(W.red):maxwidth((W.width - (S.mode == "vs" and 200 or 16)) / 0.32)
-			return
-		elseif S.mode == "list" then
-			s = S.list and string.format("%d rival%s (at most 50)", #S.list, #S.list == 1 and "" or "s") or ""
-		elseif S.mode == "passed" then
-			s = S.passed and string.format("Passed you on %d chart%s in the last 30 days", #S.passed, #S.passed == 1 and "" or "s") or ""
-		elseif S.vs then
-			s = string.format("%s: ahead on %d, behind on %d", S.vs.name, #S.vs.ahead, #S.vs.behind)
-		elseif S.vsName then
-			s = S.vsName
-		end
-		self:settext(s):diffuse(W.gray):maxwidth((W.width - 200) / 0.32)
-	end,
-}
--- VS: which side, and rival or not
 local function inVs()
 	return loggedIn() and S.mode == "vs" and S.vs ~= nil
 end
-local sides = {{"ahead", "AHEAD"}, {"behind", "BEHIND"}}
-for k, sd in ipairs(sides) do
-	t[#t + 1] = Def.ActorFrame {
-		ShowCommand = function(self)
-			self:visible(inVs())
+
+t[#t + 1] = W.info(function()
+	if not loggedIn() then
+		return ""
+	elseif S.mode == "vs" then
+		return S.vs and S.vs.name or S.vsName or ""
+	end
+	return S.list and string.format("%d rival%s", #S.list, #S.list == 1 and "" or "s") or ""
+end)
+t[#t + 1] = W.drop(0, {
+	W.switch {
+		x = W.LEFT, y = W.CONTROLS, items = {{"passed", "PASSED YOU"}, {"list", "RIVALS"}, {"vs", "VS"}},
+		get = function()
+			return S.mode
 		end,
-		W.button(sd[2], W.width - 190 + (k - 1) * 58 + 27, W.top + 32, 54, function()
-			S.vsSide = sd[1]
-			page = 0
-			refresh()
-		end, nil, function()
-			return S.vsSide == sd[1]
-		end),
-	}
-end
-t[#t + 1] = Def.ActorFrame {
-	ShowCommand = function(self)
-		self:visible(inVs())
-	end,
-	W.button("REMOVE", W.width - 8 - 30, W.top + 32, 60, function()
-		if S.vs then
-			setRival(S.vs.name, S.vs.isRival and "remove" or "add")
-		end
-	end) .. {
-		ShowCommand = function(self)
-			self:GetChild("Label"):settext(S.vs and not S.vs.isRival and "ADD" or "REMOVE")
+		set = setMode,
+		enabled = function(m)
+			return loggedIn() and (m ~= "vs" or S.vsName ~= nil)
 		end,
 	},
+	-- by nickname
+	W.button {x = W.RIGHT, y = W.CONTROLS, w = 200, align = 1, label = "ADD RIVAL", main = true, enabled = loggedIn, click = function()
+		easyInputStringWithFunction("Nickname of the rival on the ranking site:", 32, false, function(answer)
+			answer = (answer or ""):gsub("^%s+", ""):gsub("%s+$", "")
+			if answer ~= "" then
+				setRival(answer, "add")
+			end
+		end)
+	end},
+})
+
+-- second line: what the view is about, or what went wrong in red; VS: which
+-- side, and rival or not
+t[#t + 1] = W.drop(0.02, {
+	W.switch {
+		x = W.LEFT, y = 256, px = 24, gap = 26, shown = inVs,
+		items = {
+			{"ahead", function()
+				return "AHEAD " .. (S.vs and #S.vs.ahead or 0)
+			end},
+			{"behind", function()
+				return "BEHIND " .. (S.vs and #S.vs.behind or 0)
+			end},
+		},
+		get = function()
+			return S.vsSide
+		end,
+		set = function(side)
+			S.vsSide = side
+			page = 0
+			refresh()
+		end,
+	},
+	W.button {
+		x = W.RIGHT, y = 256, w = 200, h = 34, px = 17, align = 1, shown = inVs,
+		label = function()
+			return S.vs and not S.vs.isRival and "ADD" or "REMOVE RIVAL"
+		end,
+		click = function()
+			if S.vs then
+				setRival(S.vs.name, S.vs.isRival and "remove" or "add")
+			end
+		end,
+	},
+	W.text {x = W.LEFT, y = 256, px = 21, font = rxFont.semibold, w = 1150, color = W.gray, get = function()
+		local err = loggedIn() and (S.errs.add or S.errs.remove or viewErr())
+		if err and not inVs() then
+			return err, W.red
+		elseif not loggedIn() or S.mode == "vs" then
+			return ""
+		elseif S.mode == "list" then
+			return "Best EX on the charts you both cleared."
+		end
+		return S.passed and string.format("They passed your best EX on %d chart%s in the last 30 days.", #S.passed, #S.passed == 1 and "" or "s") or ""
+	end},
+	W.text {x = 960, y = 256, px = 18, font = rxFont.semibold, align = 1, w = 480, color = W.red, get = function()
+		return inVs() and (S.errs.add or S.errs.remove or viewErr()) or "", W.red
+	end},
+})
+
+-- the columns of each view
+local lists = {
+	list = {
+		{x = W.LEFT, head = "RIVAL", font = rxFont.bold, px = 25, w = 480, get = function(e)
+			return e.name, W.pale
+		end},
+		{x = 760, align = 1, head = "AHEAD OF YOU", px = 26, get = function(e)
+			return tostring(e.ahead), W.red
+		end},
+		{x = 960, align = 1, head = "BEHIND YOU", px = 26, get = function(e)
+			return tostring(e.behind), W.green
+		end},
+		{x = W.RIGHT, align = 1, px = 20, get = function()
+			return "VS", W.gray
+		end},
+	},
+	passed = {
+		{x = W.LEFT, head = "RIVAL", font = rxFont.bold, px = 22, w = 180, get = function(e)
+			return e.rival, W.white
+		end},
+		{x = 244, head = "LEVEL", w = 80, get = function(e)
+			return e.lv, W.lime
+		end},
+		{x = 340, head = "TITLE", font = rxFont.bold, px = 23, w = 470, get = titleOf},
+		{x = 950, align = 1, head = "RIVAL", get = function(e)
+			return score(e.tbl, e.them), W.white
+		end},
+		{x = 1080, align = 1, head = "YOU", get = function(e)
+			return score(e.tbl, e.me), W.gray
+		end},
+		{x = W.RIGHT, align = 1, head = "GAP", px = 25, get = function(e)
+			return gap(e.tbl, e.them - e.me), W.red
+		end},
+	},
+	vs = {
+		{x = W.LEFT, head = "LEVEL", w = 90, get = function(e)
+			return e.lv, W.lime
+		end},
+		{x = 150, head = "TITLE", font = rxFont.bold, px = 23, w = 660, get = titleOf},
+		{x = 950, align = 1, head = "RIVAL", get = function(e)
+			return score(e.tbl, e.them), lampColor(e.themLamp)
+		end},
+		{x = 1080, align = 1, head = "YOU", get = function(e)
+			return score(e.tbl, e.me), lampColor(e.myLamp)
+		end},
+		{x = W.RIGHT, align = 1, head = "GAP", px = 25, get = function(e)
+			return gap(e.tbl, math.abs(e.them - e.me)), e.them > e.me and W.red or W.green
+		end},
+	},
 }
-
--- column names
-for k = 1, MAXCOLS do
-	t[#t + 1] = W.text(0, listY - 14, 0.3, 0) .. {
-		ShowCommand = function(self)
-			local c = cols[S.mode][k]
-			self:visible(c ~= nil and loggedIn())
-			if c then
-				self:x(W.x + c[1]):halign(c[2]):settext(c[3]):diffuse(W.gray)
-			end
+for mode, cols in pairs(lists) do
+	t[#t + 1] = W.list {
+		y = listY, rows = rows, cols = cols, entry = entry,
+		shown = function()
+			return loggedIn() and S.mode == mode
 		end,
-	}
-end
-
-for i = 1, rows do
-	local y = listY + (i - 1) * W.rowH
-	local f = Def.ActorFrame {
-		ShowCommand = function(self)
-			self:visible(loggedIn() and entry(i) ~= nil)
+		id = function()
+			return mode .. " " .. S.vsSide .. " " .. page .. " " .. #current() .. (S.vsName or "")
 		end,
-		W.rowBand(i, y, nil, function(i)
-			local e = entry(i)
-			if not e then
-				return
-			end
-			if S.mode == "list" then
+		-- your own lamp, or who is ahead
+		lamp = mode == "vs" and function(e)
+			return rxSiteLampColor(e.myLamp)
+		end or nil,
+		click = function(e)
+			if mode == "list" then
 				S.mode = "vs"
 				page = 0
 				loadVs(e.name)
 				refresh()
-			else
-				local song = songOf(e)
-				if song then
-					W.pickSong(song)
-				end
+				return
 			end
-		end),
-		W.text(18, y, 0.3, 1) .. {
-			ShowCommand = function(self)
-				self:settext(entry(i) and (page * rows + i) or ""):diffuse(W.gray)
-			end,
-		},
+			local song = songOf(e)
+			if song then
+				W.pickSong(song)
+			end
+		end,
 	}
-	for k = 1, MAXCOLS do
-		f[#f + 1] = W.text(0, y, 0.32, 0) .. {
-			ShowCommand = function(self)
-				local c = cols[S.mode][k]
-				local e = entry(i)
-				if not c or not e then
-					self:settext("")
-					return
-				end
-				local s, col = c[5](e)
-				self:x(W.x + c[1]):halign(c[2]):maxwidth(c[4] / 0.32)
-				self:settext(s or ""):diffuse(col or W.white)
-			end,
-		}
-	end
-	t[#t + 1] = f
 end
 
--- pages and messages
-local pageY = listY + rows * W.rowH + 8
-t[#t + 1] = W.button("PREV", 34, pageY, 56, function()
-	page = (page - 1) % pages()
-	refresh()
+-- in place of an empty list: why it is empty
+t[#t + 1] = W.empty(listY + 60, function()
+	if not loggedIn() then
+		return "Log in to the ranking site in the Ranking window (key 1)"
+	elseif viewErr() or #current() > 0 then
+		return ""
+	elseif S.mode == "list" then
+		return S.list and "No rivals yet" or "Loading..."
+	elseif S.mode == "passed" then
+		return S.passed and "No rival passed you in the last 30 days" or "Loading..."
+	elseif not S.vs then
+		return "Loading..."
+	elseif S.vsSide == "ahead" then
+		return S.vs.name .. " is not ahead of you on any chart"
+	end
+	return "You are not ahead of " .. S.vs.name .. " on any chart"
 end)
-t[#t + 1] = W.button("NEXT", W.width - 34, pageY, 56, function()
-	page = (page + 1) % pages()
-	refresh()
+t[#t + 1] = W.pager {
+	tab = tab, rows = rows,
+	count = function()
+		return loggedIn() and #current() or 0
+	end,
+	get = function()
+		return page
+	end,
+	set = function(to)
+		page = to
+		refresh()
+	end,
+}
+t[#t + 1] = W.hint(function()
+	if not loggedIn() then
+		return ""
+	elseif S.mode == "list" then
+		return "Click a rival to compare chart by chart."
+	elseif S.mode == "vs" then
+		return "Charts you both cleared, the smallest gap first."
+	end
+	return "Click a line to go to the song."
 end)
-t[#t + 1] = W.text(W.width / 2, pageY, 0.3, 0.5) .. {
-	ShowCommand = function(self)
-		local n = #current()
-		self:diffuse(W.gray)
-		if n > 0 then
-			self:settextf("%d-%d of %d", page * rows + 1, math.min(n, (page + 1) * rows), n)
-		else
-			self:settext("")
-		end
-	end,
-}
--- in the middle of an empty list: why it is empty
-t[#t + 1] = W.text(W.width / 2, listY + 40, 0.36, 0.5, function(self)
-	self:maxwidth((W.width - 40) / 0.36)
-end) .. {
-	ShowCommand = function(self)
-		local s = ""
-		local col = W.gray
-		if not loggedIn() then
-			s = "Log in to the ranking site in the Ranking window (key 1) to see your rivals"
-		elseif viewErr() then
-			s = "" -- the error is on the line above
-		elseif #current() == 0 then
-			if S.mode == "list" then
-				s = S.list and "No rivals yet: + ADD RIVAL, /rival nick in the chat, or + Add rival on a profile on the site" or "Loading..."
-			elseif S.mode == "passed" then
-				s = S.passed and "No rival passed you in the last 30 days" or "Loading..."
-			elseif not S.vs then
-				s = "Loading..."
-			elseif S.vsSide == "ahead" then
-				s = S.vs.name .. " is not ahead of you on any chart you both cleared"
-			else
-				s = "You are not ahead of " .. S.vs.name .. " on any chart you both cleared"
-			end
-		end
-		self:settext(s):diffuse(col)
-	end,
-}
-t[#t + 1] = W.text(W.width / 2, pageY + 16, 0.26, 0.5) .. {
-	ShowCommand = function(self)
-		local s = ""
-		if loggedIn() then
-			if S.mode == "passed" then
-				s = "A rival uploaded a better EX than your best on a chart you cleared. Click a row to pick the song."
-			elseif S.mode == "list" then
-				s = "Best EX on charts you both cleared. Click a rival to compare chart by chart."
-			else
-				s = "Charts you both cleared, the smallest gap first. Click a row to pick the song."
-			end
-		end
-		self:settext(s):diffuse(W.gray):maxwidth((W.width - 20) / 0.26)
-	end,
-}
 
 return t

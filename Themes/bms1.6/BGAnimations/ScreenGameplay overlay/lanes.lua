@@ -65,7 +65,7 @@ local labels = {
 	BMSArrange_RRandom = "R-RANDOM",
 	BMSArrange_SRandom = "S-RANDOM",
 	BMSArrange_HRandom = "H-RANDOM",
-	BMSArrange_Custom = "CUSTOM",
+	BMSArrange_Custom = "RANDOM", -- a picked lane order shows as RANDOM, like on the site
 }
 
 local allowedCustomization = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).CustomizeGameplay
@@ -73,6 +73,16 @@ local allowedCustomization = playerConfig:get_data(pn_to_profile_slot(PLAYER_1))
 local function current()
 	local po = GAMESTATE:GetPlayerState():GetPlayerOptions("ModsLevel_Stage")
 	local label = labels[po:ArrangeSetting()]
+	-- 10K / DP: the 2P side's own option and FLIP
+	if sides == 2 and po.BMSArrange2P and po:BMSArrange2P() then
+		local l2 = labels[po:Arrange2PSetting()]
+		if label or l2 then
+			label = (label or "OFF") .. " / " .. (l2 or "OFF")
+		end
+	end
+	if sides == 2 and po.BMSFlip and po:BMSFlip() then
+		label = label and ("FLIP, " .. label) or "FLIP"
+	end
 	local order = GAMESTATE.GetBMSLaneOrder and GAMESTATE:GetBMSLaneOrder() or ""
 	-- one digit per key, the sides one after the other
 	order = order:gsub("%s", "")

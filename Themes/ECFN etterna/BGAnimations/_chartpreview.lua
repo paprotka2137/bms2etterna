@@ -19,6 +19,104 @@ local translated_info = {
 	BPM = THEME:GetString("ChordDensityGraph", "BPM"),
 }
 
+-- wider key modes (9K, 10K, DP 16 lanes) are shrunk to the width a 7K field
+-- takes, so they stay inside the preview panel
+local wideCols = {
+	StepsType_Kb7_Double14 = 16,
+	StepsType_Kb7_Double10 = 10,
+	StepsType_Kb7_Nine = 9,
+	-- the style may still be the last chart's when this is read
+	StepsType_Kb7_Single = 7,
+}
+local function previewCols(steps)
+	if steps ~= nil then
+		local n = wideCols[steps:GetStepsType()]
+		if n then return n end
+	end
+	local style = GAMESTATE:GetCurrentStyle()
+	return style and style:ColumnsPerPlayer() or 7
+end
+
+-- DP: the columns move like in gameplay (Scripts/02 CustomizeGameplay.lua,
+-- NotefieldLayout): the scratch lanes are the noteskin's scratch width
+-- (96, wider than the 64 the engine spaces them by, so they covered the
+-- keys next to them) and the 1P and 2P sides are the saved gap apart.
+-- Returns each column's x shift and how many pixels wider the field gets.
+local dpGapKeyMode = {StepsType_Kb7_Double14 = "16K", StepsType_Kb7_Double10 = "10K"}
+local function previewShifts(steps, cols)
+	local shift = {}
+	for i = 1, cols do
+		shift[i] = 0
+	end
+	local st = steps ~= nil and steps:GetStepsType() or nil
+	local km = st and dpGapKeyMode[st]
+	if km == nil then
+		return shift, 0
+	end
+	local extra = 0
+	if st == "StepsType_Kb7_Double14" and cols == 16 then
+		local sw = NotefieldScratchWidth and NotefieldScratchWidth() or 64
+		local d = sw - 64
+		if d ~= 0 then
+			shift[1] = shift[1] - d / 2
+			shift[16] = shift[16] + d / 2
+			extra = extra + d
+		end
+	end
+	local gap = 0
+	pcall(function()
+		local sizes = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).GameplaySizes[km]
+		-- gameplay zooms the lanes by the Width but not the gap: the same share here
+		gap = math.max(0, sizes.NotefieldGap or 0) / math.max(0.1, sizes.NotefieldWidth or 1)
+	end)
+	if gap > 0 then
+		local h = math.floor(cols / 2)
+		for i = 1, cols do
+			shift[i] = shift[i] + (i <= h and -gap / 2 or gap / 2)
+		end
+		extra = extra + gap
+	end
+	return shift, extra
+end
+
+-- the receptor size shrinks the preview's field like gameplay shrinks it, so
+-- the notes scroll as fast as they look there (players with small receptors
+-- raise their scroll speed to make up for it). The receptors stay on the same
+-- line and the notes still reach the top. Helpers: _fallback/Scripts/KeyModeSettings.lua
+local previewDrawBefore = hideMSD() and 390 or 600
+local function fitPreviewZoom(nf)
+	local z = prevZoom * (PreviewReceptorScale and PreviewReceptorScale() or 1)
+	-- sized for the chart's key mode, with the DP scratch width and gap
+	local steps = nf.rxSteps or GAMESTATE:GetCurrentSteps()
+	local cols = previewCols(steps)
+	local shift, extra = previewShifts(steps, cols)
+	nf.rxCols, nf.rxShift = cols, shift
+	if cols > 7 and hideMSD() then
+		z = z * 7 / (cols + extra / 64)
+	end
+	nf.rxZoom = z
+	if PreviewDrawDistance then
+		nf:UpdateDrawDistance(0, PreviewDrawDistance(previewDrawBefore, prevZoom, z))
+	end
+	nf:zoom(z)
+	-- the field's own y, worked out every time: it used to be read from the
+	-- field once, before the song select had put it in place, so opening the
+	-- preview a second time (or changing the chart with it open) moved it up
+	local pOptions = GAMESTATE:GetPlayerState():GetCurrentPlayerOptions()
+	local y = yPos * 2.85
+	if pOptions:Split() ~= 0 or pOptions:Alternate() ~= 0 or pOptions:Cross() ~= 0 or pOptions:Centered() ~= 0 then
+		y = yPos * 3.55
+	elseif pOptions:UsingReverse() then
+		y = yPos * 2.85 + yPosReverse
+	end
+	if pOptions:Split() == 0 and pOptions:Alternate() == 0 and pOptions:Cross() == 0 and pOptions:Centered() == 0 then
+		local ry = pOptions:UsingReverse() and THEME:GetMetric("Player", "ReceptorArrowsYReverse")
+			or THEME:GetMetric("Player", "ReceptorArrowsYStandard")
+		y = y + ry * (prevZoom - z)
+	end
+	nf:y(y)
+end
+
 local function UpdatePreviewPos(self)
 	if not self:IsVisible() then return end
 	local scrnm = SCREENMAN:GetTopScreen():GetName()
@@ -99,18 +197,27 @@ local t = Def.ActorFrame {
 		elseif usingreverse then
 			nf:y(yPos * 2.85 + yPosReverse)
 		end
+		-- the receptor size may have changed
+		nf.rxBaseY = nf:GetY()
+		if self:GetVisible() then
+			nf:playcommand("LoadNoteData", {steps = GAMESTATE:GetCurrentSteps()})
+		else
+			fitPreviewZoom(nf)
+		end
 	end,
 
 	Def.NoteFieldPreview {
 		Name = "NoteField",
 		-- 7k: notes stop under the density graph instead of running into the top bar
-		DrawDistanceBeforeTargetsPixels = hideMSD() and 390 or 600,
+		DrawDistanceBeforeTargetsPixels = previewDrawBefore,
 		DrawDistanceAfterTargetsPixels = 0,
 		--YReverseOffsetPixels = 100,
 
 		BeginCommand = function(self)
 			self:zoom(prevZoom):draworder(90)
 			self:x(wodth/2)
+			self.rxBaseY = self:GetY()
+			fitPreviewZoom(self)
 			self:GetParent():SortByDrawOrder()
 		end,
 		CurrentStepsChangedMessageCommand = function(self, params)
@@ -120,13 +227,26 @@ local t = Def.ActorFrame {
 				self:playcommand("LoadNoteData", {steps = steps})
 			end
 		end,
+		RXFitYCommand = function(self)
+			fitPreviewZoom(self)
+		end,
 		LoadNoteDataCommand = function(self, params)
 			local steps = params.steps
+			self.rxSteps = steps
+			-- the draw distance is taken when the notes load
+			fitPreviewZoom(self)
 			if steps ~= nil then
 				self:LoadNoteData(steps)
 			else
 				self:LoadDummyNoteData()
 			end
+			-- the column actors are kept between charts, so every column is
+			-- set, not moved
+			local columns = self:get_column_actors()
+			for i, col in ipairs(columns) do
+				col:x(#columns == self.rxCols and self.rxShift[i] or 0)
+			end
+			self:GetParent():GetChild("BG"):playcommand("Size")
 		end,
 		CalcInfoOnMessageCommand = function(self)
 			self:show_interval_bars(true)
@@ -152,6 +272,10 @@ local t = Def.ActorFrame {
 				return
 			end
 			local cols = style:ColumnsPerPlayer()
+			if hideMSD() then
+				-- every key mode is shrunk to the width of a 7K field
+				cols = math.min(cols, 7)
+			end
 			if hideMSD() then
 				-- 7k (ECFN song select): only between the top bar and the tabs,
 				-- see-through like the ECFN panels

@@ -165,10 +165,13 @@ f[#f + 1] = rxText(rxFont.normal, 1404, 620, 15, 0, 316, function()
 	end
 	return string.format("BP %d   ·   MAX COMBO %d   ·   %d play%s", best.bp or 0, best.combo or 0, best.plays, best.plays == 1 and "" or "s")
 end, rxColor("muted"))
--- View result: the result screen of that best play
+-- View result: the result screen of that best play (made from its replay)
+local function canView()
+	return best.sc ~= nil and best.sc:HasReplayData()
+end
 f[#f + 1] = Def.ActorFrame {
 	RefreshCommand = function(self)
-		self:visible(best.sc ~= nil)
+		self:visible(canView())
 	end,
 	vgButtonFace(1730, 603, 136, 34, false),
 	rxLabel(rxFont.semibold, 1798, 620, 15, 0.5, "View result", rxColor("text")),
@@ -180,7 +183,7 @@ f[#f + 1] = Def.ActorFrame {
 			end
 		end
 	end, function()
-		return not open or best.sc == nil
+		return not open or not canView()
 	end),
 }
 return f

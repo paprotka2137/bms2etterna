@@ -171,11 +171,34 @@ end
 
 -- frame of the ECFN clear lamp sheet:
 -- 0 NO PLAY 1 FAILED 4 E-CLEAR 5 CLEAR 6 H-CLEAR 7 EXH-CLEAR 8 F-COMBO 9 PERFECT 10 MAX
+-- a replay's result: the engine marks the replay's own score failed (a
+-- replay counts as autoplay), its lamp is the one of the score replayed
+local function replayedScore(s)
+	if s == nil or REPLAYS == nil or
+		GAMESTATE:GetPlayerState():GetPlayerController() ~= "PlayerController_Replay" then
+		return s
+	end
+	local cur = STATSMAN:GetCurStageStats():GetPlayerStageStats():GetHighScore()
+	if cur == nil or cur:GetScoreKey() ~= s:GetScoreKey() then
+		return s
+	end
+	local r = REPLAYS:GetActiveReplay()
+	local key, ck = r and r:GetScoreKey(), r and r:GetChartKey()
+	for _, t in pairs(key and ck and SCOREMAN:GetScoresByKey(ck) or {}) do
+		for _, o in ipairs(t:GetScores()) do
+			if o:GetScoreKey() == key then
+				return o
+			end
+		end
+	end
+	return s
+end
+
 local function lampFrame(s)
 	if s == nil then
 		return 0
 	end
-	local lamp = getBMSLampFromScore(s)
+	local lamp = getBMSLampFromScore(replayedScore(s))
 	-- a full combo comes and goes with the judge rank, the clear doesn't
 	local r = viewTNS(s)
 	if r and lamp ~= 6 then
@@ -236,8 +259,14 @@ do
 		end
 	end
 	local found = false
-	for _, s in ipairs(localScores) do
+	local replayed = replayedScore(score)
+	for i, s in ipairs(localScores) do
 		if s:GetScoreKey() == score:GetScoreKey() then
+			found = true
+		elseif replayed ~= score and s:GetScoreKey() == replayed:GetScoreKey() then
+			-- a replay's result takes the place of the score replayed, it
+			-- is not a score of its own
+			localScores[i] = score
 			found = true
 		end
 	end
@@ -268,8 +297,13 @@ local targetEx = curRank == 1 and maxEx or djBorder(1)
 -- LR2 windows the score was judged on, and fast/slow per judgment from the replay
 local judgeRank = viewRank
 local windows = getBMSWindowsMs(judgeRank)
--- the gauge went by the chart's own #RANK
-local gaugeWindows = getBMSWindowsMs(chartRank or playedRank)
+-- the gauge went by the chart's own #RANK (the picked one for a chart
+-- without one). Another judge rank shows the gauge as it would have gone on
+-- that rank: the play replayed from its replay with the notes judged there.
+local gaugeRank = chartRank or playedRank
+local gaugeOnPlayedRank = not canRejudge or viewRank == gaugeRank
+local gaugeViewRank = gaugeOnPlayedRank and gaugeRank or viewRank
+local gaugeWindows = getBMSWindowsMs(gaugeViewRank)
 local finalSecond = math.max(steps:GetLastSecond(), 1)
 local td = steps:GetTimingData()
 -- O2Jam windows follow the bpm: each note by its own, the graphs by the
@@ -304,12 +338,51 @@ do
 		if ty == nil or ty == "TapNoteType_Tap" or ty == "TapNoteType_HoldHead" or ty == "TapNoteType_Lift" then
 			local j = offsetJudgment(o, o2jam and nrt[i] and o2jamWindowsAt(nrt[i] / 48) or nil)
 			local t = nrt[i] and td:GetElapsedTimeFromNoteRow(nrt[i]) or 0
-			taps[#taps + 1] = {t, o, j, o2jam and j or offsetJudgment(o, gaugeWindows)}
+			taps[#taps + 1] = {t, o, j, o2jam and j or offsetJudgment(o, gaugeWindows), ty == "TapNoteType_HoldHead"}
 			-- missed notes went by, beatoraja counts them as late
 			if j == 5 or o > 0 then
 				slow[j] = slow[j] + 1
 			elseif o < 0 then
 				fast[j] = fast[j] + 1
+			end
+		end
+	end
+	-- LR2: a long note let go before its end is one BAD whatever its head
+	-- got (Player.cpp; the totals count it so): it moves from its head's
+	-- judgment to a FAST BAD, let go early. O2Jam judges its tails apart.
+	if not o2jam then
+		local trk = replay:GetTrackVector() or {}
+		local heads = {}
+		for i in ipairs(dvt) do
+			if types[i] == "TapNoteType_HoldHead" and trk[i] and nrt[i] then
+				heads[trk[i]] = heads[trk[i]] or {}
+				table.insert(heads[trk[i]], i)
+			end
+		end
+		for _, h in pairs(heads) do
+			table.sort(h, function(a, b) return nrt[a] < nrt[b] end)
+		end
+		local moved = {}
+		for _, d in ipairs(replay:GetHoldNoteVector() or {}) do
+			local head
+			for _, i in ipairs(heads[d.track] or {}) do
+				if nrt[i] > d.row then
+					break
+				end
+				head = i
+			end
+			if head and not moved[head] then
+				moved[head] = true
+				local o = dvt[head]
+				local j = offsetJudgment(o, nil)
+				if j <= 3 then
+					if o > 0 then
+						slow[j] = slow[j] - 1
+					elseif o < 0 then
+						fast[j] = fast[j] - 1
+					end
+					fast[4] = fast[4] + 1
+				end
 			end
 		end
 	end
@@ -323,6 +396,35 @@ end
 -- (ecfn.lua); everything below draws it in the res extensa website's look,
 -- in the same 1920x1080 space scaled to the screen height.
 ---------------------------------------------------------------------------
+
+-- A play that just ended comes in from the band the gameplay screen ended on
+-- (_rxsongend.lua): the band thins into the rule, the graph is played once
+-- and the numbers count with it, then the lamp is stamped. fin is that band,
+-- nil for a score opened later; q is the seconds since this screen came up.
+-- All these times are at RXFlow.SPEED 1 (_rxsongresult.lua speeds them up).
+local fin = not rebuilt and RXFlow and RXFlow.run and RXFlow.takeFinish(song) or nil
+local RUN, RUN_LENGTH = 0.62, 1.15 -- the graph is played
+local END = RUN + RUN_LENGTH
+local STAMP = END + 0.12
+local q = 0
+-- actors the animation moves or writes to, by name
+local live = {}
+local function keep(name)
+	return {
+		InitCommand = function(self)
+			live[name] = self
+		end,
+	}
+end
+-- a delay in ms: this one normally, that one in the animation
+local function at(delay, animated)
+	return fin and animated or delay
+end
+-- Enter during the animation: every fade is over at once
+local function skip(self)
+	self:finishtweening()
+end
+local skippable = {RXResultSkipMessageCommand = skip}
 
 local function fadeIn(self, delay, len)
 	self:diffusealpha(0):sleep((delay or 0) / 1000):linear((len or 200) / 1000):diffusealpha(1)
@@ -346,6 +448,7 @@ local function Text(font, x, y, px, align, maxw, text, c, delay)
 				self:diffusealpha(0):sleep(delay / 1000):linear(0.15):diffusealpha(a)
 			end
 		end,
+		RXResultSkipMessageCommand = skip,
 	}
 end
 
@@ -356,7 +459,7 @@ end
 local quad = rxQuad
 
 -- quads built once by build(verts)
-local function Quads(x, y, build, delay)
+local function Quads(x, y, build, delay, len)
 	return Def.ActorMultiVertex {
 		InitCommand = function(self)
 			self:xy(x, y)
@@ -370,9 +473,9 @@ local function Quads(x, y, build, delay)
 			self:SetDrawState {Mode = "DrawMode_Quads", First = 1, Num = #verts}
 		end,
 		OnCommand = function(self)
-			fadeIn(self, delay or 100, 200)
+			fadeIn(self, delay or 100, len or 200)
 		end,
-	}
+	} .. skippable
 end
 
 local function signed(v)
@@ -458,8 +561,14 @@ end
 -- the title, the headline of the screen
 t[#t + 1] = Text(rxFont.black, 46, 92, 112, 0, 1830, (song:GetDisplayMainTitle():gsub("[\r\n]+", " ")), rxColor("white")) .. {
 	OnCommand = function(self)
+		if fin then
+			-- the title from the band flies here
+			self:visible(false)
+			return
+		end
 		self:diffusealpha(0):addx(-40):decelerate(0.3):addx(40):diffusealpha(1)
 	end,
+	InitCommand = keep("title").InitCommand,
 }
 
 -- lane option and gauge
@@ -503,6 +612,16 @@ local usedGAS = string.lower(score:GetModifiers() or ""):find("gas", 1, true) ~=
 local shownGauge = gaugeName
 if usedGAS and not cleared then
 	shownGauge = "Easy"
+	-- it falls back to its minimum gauge (EASY unless one was set): the
+	-- lowest gauge that ran
+	if isCurrentPlay and pss.GetBMSGaugeRecord then
+		for i, g in ipairs({"Easy", "Groove", "Hard", "ExHard", "Death"}) do
+			if pss:GetBMSGaugeRecord(i - 1, 1, 1) then
+				shownGauge = g
+				break
+			end
+		end
+	end
 end
 
 -- LR2 gauge tables (same as LifeMeterBar.cpp BMS_GAUGES):
@@ -613,11 +732,8 @@ local gaugeLine = {
 local viewGauges = {}
 if o2jam then
 	viewGauges = {"Hard"}
-elseif usedGAS then
-	for g = 1, gaugeIndex[gaugeName] or 2 do
-		viewGauges[#viewGauges + 1] = gaugeOrder[g]
-	end
 else
+	-- with auto shift too: the gauges that didn't run are replayed
 	viewGauges = gaugeOrder
 end
 local viewIndex = 1
@@ -629,19 +745,29 @@ end
 
 local lifeCache = {}
 local function gaugeLife(name, samples)
-	if lifeCache[name] then
-		return lifeCache[name]
+	-- by gauge and sample count: callers ask for different widths
+	local cacheKey = name .. ":" .. tostring(samples)
+	if lifeCache[cacheKey] then
+		return lifeCache[cacheKey]
 	end
 	local life
-	local rec = isCurrentPlay and pss.GetBMSGaugeRecord and
-		pss:GetBMSGaugeRecord(gaugeIndex[name] - 1, finalSecond / math.max(score:GetMusicRate(), 0.01), samples)
+	local lastSecond = finalSecond / math.max(score:GetMusicRate(), 0.01)
+	local rec = gaugeOnPlayedRank and isCurrentPlay and pss.GetBMSGaugeRecord and
+		pss:GetBMSGaugeRecord(gaugeIndex[name] - 1, lastSecond, samples)
+	-- a score opened again, a gauge that didn't run or another judge rank:
+	-- the engine plays the gauge again from the replay, by the game's own
+	-- rules (a long note counts when it ends, a BAD when let go; empty POORs
+	-- are not in replays)
+	if not rec and not o2jam and score.GetBMSGaugeGraph then
+		rec = score:GetBMSGaugeGraph(gaugeIndex[name] - 1, gaugeViewRank, lastSecond, samples)
+	end
 	if rec then
 		life = rec
 	-- the life record is only the gauge on an engine without gauge records:
 	-- a score opened from song select is rebuilt from its replay, has no
 	-- gauge record, and its life record is Etterna's own life bar (it
 	-- empties and refills on its own rules), so the gauge is replayed then
-	elseif not usedGAS and name == gaugeName and isCurrentPlay and not pss.GetBMSGaugeRecord then
+	elseif not usedGAS and name == gaugeName and isCurrentPlay and gaugeOnPlayedRank and not pss.GetBMSGaugeRecord then
 		local rate = score:GetMusicRate()
 		rate = rate > 0 and rate or 1
 		life = pss:GetLifeRecord(finalSecond / rate, samples)
@@ -656,7 +782,7 @@ local function gaugeLife(name, samples)
 	else
 		life = simulateGauge(name, samples)
 	end
-	lifeCache[name] = life
+	lifeCache[cacheKey] = life
 	return life
 end
 
@@ -793,7 +919,7 @@ do
 	local f = Def.ActorFrame {
 		Name = "InfoLine",
 		OnCommand = function(self)
-			self:diffusealpha(0):sleep(0.15):linear(0.2):diffusealpha(1)
+			self:diffusealpha(0):sleep(at(150, 420) / 1000):linear(0.2):diffusealpha(1)
 		end,
 		BeginCommand = function(self)
 			-- each part after the one before it
@@ -836,7 +962,7 @@ do
 			x = x + o:GetZoomedWidth() + 40
 			place("Facts", 0)
 		end,
-	}
+	} .. skippable
 	local function part(name, font, px, text, c)
 		local z = rxZoom(font, px)
 		return LoadFont(font) .. {
@@ -903,6 +1029,10 @@ if curLamp == 5 then
 elseif curLamp >= 4 and curLamp <= 7 then
 	lampText = lampText .. " CLEAR"
 end
+-- a song of a dan course has no clear of its own: passed or failed
+if curLamp == 1 and fin and not fin.failed then
+	lampText = "PASSED"
+end
 local newLamp = curLamp > best.lamp and curLamp >= 2
 local newRank = bestRank and curRank < bestRank
 local newEx = best.ex and curEx > best.ex
@@ -924,17 +1054,24 @@ do
 			self:maxwidth(600 / rxZoom(rxFont.outline, 310))
 		end,
 		OnCommand = function(self)
+			if fin then
+				-- it goes up with the score, see the clock at the end
+				live.level, live.levelText, live.levelColor = self, g, c
+				self:diffusealpha(0):addx(-80):sleep(0.5):decelerate(0.35):addx(80):diffusealpha(1)
+				return
+			end
 			self:diffusealpha(0):addx(-80):sleep(0.2):decelerate(0.35):addx(80):diffusealpha(1)
 			if newRank then
 				self:sleep(0.1):glow(color("1,1,1,0.8")):linear(0.5):glow(color("1,1,1,0"))
 			end
 		end,
+		RXResultSkipMessageCommand = skip,
 	}
 end
 
 -- the lamp, stamped at an angle over the top of the DJ level
 do
-	local lc = rxLampColor(curLamp)
+	local lc = lampText == "PASSED" and rxColor("white") or rxLampColor(curLamp)
 	local stamp = Def.ActorFrame {
 		InitCommand = function(self)
 			self:xy(310, 262):rotationz(-7)
@@ -959,14 +1096,17 @@ do
 			self:GetChild("R"):zoomto(6, h + 6):x(w / 2)
 		end,
 		OnCommand = function(self)
-			if newLamp then
+			if fin then
+				-- stamped once the numbers stand
+				self:diffusealpha(0):zoom(1.7):rotationz(-14):sleep(STAMP):accelerate(0.13):zoom(1):rotationz(-7):diffusealpha(1)
+			elseif newLamp then
 				self:diffusealpha(0):zoom(1.6):sleep(0.45):decelerate(0.16):zoom(0.95):diffusealpha(1)
 				self:bounceend(0.12):zoom(1)
 			else
 				self:diffusealpha(0):sleep(0.3):linear(0.25):diffusealpha(1)
 			end
 		end,
-	}
+	} .. skippable
 	-- the stamp is solid so the DJ level under it doesn't show through
 	stamp[#stamp + 1] = Def.Quad {
 		Name = "Fill",
@@ -1001,11 +1141,11 @@ do
 				self:xy(0, 78)
 			end,
 			OnCommand = function(self)
-				self:diffusealpha(0):sleep(0.7):linear(0.1):diffusealpha(1)
+				self:diffusealpha(0):sleep(at(700, (STAMP + 0.18) * 1000) / 1000):linear(0.1):diffusealpha(1)
 			end,
 			Box(-107, -18, 214, 36, lime),
 			Text(rxFont.heavy, 0, 0, 22, 0.5, 200, "NEW RECORD", ink),
-		}
+		} .. skippable
 	end
 	t[#t + 1] = stamp
 end
@@ -1019,15 +1159,15 @@ do
 			b = b .. "  ·  " .. pct(best.ex)
 		end
 	end
-	t[#t + 1] = Text(rxFont.semibold, 56, 590, 19, 0, 560, b, rxColor("muted"), 400)
+	t[#t + 1] = Text(rxFont.semibold, 56, 590, 19, 0, 560, b, rxColor("muted"), at(400, (END + 0.4) * 1000))
 end
 
 -- rate and EX score big, the rest on one small line under them
 do
 	local X = 660
 	local green, red, muted = rxColor("gd"), rxColor("pr"), rxColor("muted")
-	local function big(y, value, label, diff, diffColor, isNew, delay)
-		t[#t + 1] = Text(rxFont.heavy, X, y, 104, 0, 700, value, rxColor("white"), delay)
+	local function big(y, value, label, diff, diffColor, isNew, delay, name)
+		t[#t + 1] = Text(rxFont.heavy, X, y, 104, 0, 700, value, rxColor("white"), delay) .. keep(name)
 		local lab = Def.ActorFrame {
 			InitCommand = function(self)
 				self:xy(X + 4, y + 64)
@@ -1048,7 +1188,13 @@ do
 			OnCommand = function(self)
 				fadeIn(self, (delay or 0) + 100, 150)
 			end,
-		}
+		} .. skippable
+		-- in the animation what changed shows once the numbers stand
+		local function late(self)
+			if fin then
+				fadeIn(self, END * 1000, 150)
+			end
+		end
 		lab[#lab + 1] = LoadFont(rxFont.semibold) .. {
 			Name = "L",
 			InitCommand = function(self)
@@ -1061,14 +1207,17 @@ do
 				InitCommand = function(self)
 					self:halign(0):zoom(rxZoom(rxFont.heavy, 22)):settext(diff):diffuse(diffColor)
 				end,
+				OnCommand = late,
+				RXResultSkipMessageCommand = skip,
 			}
 		end
 		if isNew then
 			lab[#lab + 1] = Def.ActorFrame {
 				Name = "N",
+				OnCommand = late,
 				Box(0, -12, 60, 24, lime),
 				Text(rxFont.heavy, 30, 0, 15, 0.5, 56, "NEW", ink),
-			}
+			} .. skippable
 		end
 		t[#t + 1] = lab
 	end
@@ -1086,14 +1235,14 @@ do
 		end
 		local d = bestDm and (dm - bestDm) or nil
 		big(300, string.format("%.3f", dm), "O2JAM SCORE", d and string.format("%+.3f", d) or nil,
-			d and (d >= 0 and green or red) or muted, bestDm and dm > bestDm, 200)
-		big(452, tostring(maxCombo(score)), "MAX COMBO", nil, nil, false, 260)
+			d and (d >= 0 and green or red) or muted, bestDm and dm > bestDm, at(200, 420), "rate")
+		big(452, tostring(maxCombo(score)), "MAX COMBO", nil, nil, false, at(260, 500), "ex")
 		small[#small + 1] = "NOTES " .. notes .. " (LN = 2)"
 	else
 		big(300, pct(curEx), "RATE", best.ex and string.format("%+.2f", (curEx - best.ex) / maxEx * 100) or nil,
-			(best.ex and curEx >= best.ex) and green or red, false, 200)
+			(best.ex and curEx >= best.ex) and green or red, false, at(200, 420), "rate")
 		local d = curEx - (best.ex or 0)
-		big(452, tostring(curEx), "EX SCORE / " .. maxEx, best.ex and signed(d) or nil, d >= 0 and green or red, newEx, 260)
+		big(452, tostring(curEx), "EX SCORE / " .. maxEx, best.ex and signed(d) or nil, d >= 0 and green or red, newEx, at(260, 500), "ex")
 		local targetName = curRank == 1 and "MAX" or "AAA"
 		small[#small + 1] = "TO " .. targetName .. " " .. signed(curEx - targetEx)
 		if curRank > 2 then
@@ -1106,9 +1255,9 @@ do
 		end
 		small[#small + 1] = miss
 	end
-	t[#t + 1] = Text(rxFont.semibold, X + 4, 568, 21, 0, 720, table.concat(small, "   ·   "), rxColor("text"), 420)
+	t[#t + 1] = Text(rxFont.semibold, X + 4, 568, 21, 0, 720, table.concat(small, "   ·   "), rxColor("text"), at(420, 580)) .. keep("small")
 end
-t[#t + 1] = Box(56, 630, 1808, 2, rxColor("white"))
+t[#t + 1] = Box(56, 630, 1808, 2, rxColor("white")) .. keep("rule")
 
 ---------------------------------------------------------------------------
 -- judgments with FAST and SLOW
@@ -1129,11 +1278,11 @@ do
 	local fastC, slowC = color("#9cc8ff"), color("#ffb27a")
 	for k = 1, 6 do
 		local y = y0 + 52 * (k - 1)
-		local d = 300 + 40 * k
+		local d = at(300 + 40 * k, 340 + 45 * k)
 		t[#t + 1] = Text(rxFont.heavy, xName, y, 23, 0, 200, names[k], names[k] == "–" and rxColor("dim") or cols[k], d)
-		t[#t + 1] = Text(rxFont.heavy, xCount, y, 32, 1, 120, tostring(rows[k]), rxColor("white"), d)
-		t[#t + 1] = Text(rxFont.heavy, xFast, y, 25, 1, 90, k == 1 and "" or tostring(fast[k]), fastC, d)
-		t[#t + 1] = Text(rxFont.heavy, xSlow, y, 25, 1, 90, (k == 1 or k == 6) and "" or tostring(slow[k]), slowC, d)
+		t[#t + 1] = Text(rxFont.heavy, xCount, y, 32, 1, 120, tostring(rows[k]), rxColor("white"), d) .. keep("count" .. k)
+		t[#t + 1] = Text(rxFont.heavy, xFast, y, 25, 1, 90, k == 1 and "" or tostring(fast[k]), fastC, d) .. keep("fast" .. k)
+		t[#t + 1] = Text(rxFont.heavy, xSlow, y, 25, 1, 90, (k == 1 or k == 6) and "" or tostring(slow[k]), slowC, d) .. keep("slow" .. k)
 		t[#t + 1] = Box(xName, y + 26, xSlow - xName, 1, color("#1e1e1e"))
 	end
 	local totalFast, totalSlow = 0, 0
@@ -1143,7 +1292,7 @@ do
 	end
 	t[#t + 1] = Text(rxFont.semibold, xName, 1036, 17, 0, 560,
 		string.format("FAST %d  ·  SLOW %d  ·  COMBO BREAK %d  ·  NOTES %d", totalFast, totalSlow, counts[4] + counts[5], notes),
-		rxColor("muted"))
+		rxColor("muted"), fin and (END + 0.1) * 1000)
 end
 
 ---------------------------------------------------------------------------
@@ -1179,7 +1328,8 @@ t[#t + 1] = Quads(GX, GY, function(v)
 			quad(v, x, y - 2, x + 4, y + 2, judgeColors[tp[3]])
 		end
 	end
-end, 300)
+	-- the animation has it under an empty panel until it is played
+end, at(300, RUN * 1000 - 50), at(200, 10))
 
 local function buildGaugeLine(v, name)
 	local border = (name == "Easy" or name == "Groove") and 0.8 or 0
@@ -1221,7 +1371,7 @@ t[#t + 1] = Def.ActorMultiVertex {
 		self:playcommand("Redraw")
 	end,
 	OnCommand = function(self)
-		fadeIn(self, 450, 250)
+		fadeIn(self, at(450, RUN * 1000 - 50), at(250, 10))
 		if #viewGauges > 1 then
 			SCREENMAN:GetTopScreen():AddInputCallback(function(event)
 				if event.type ~= "InputEventType_FirstPress" then
@@ -1244,7 +1394,19 @@ t[#t + 1] = Def.ActorMultiVertex {
 	ECFNGaugeViewMessageCommand = function(self)
 		self:playcommand("Redraw")
 	end,
-}
+} .. skippable
+if fin then
+	-- the part of the graph that wasn't played yet
+	t[#t + 1] = Def.Quad {
+		InitCommand = function(self)
+			live.cover = self
+			self:halign(1):valign(0):xy(GX + GW, GY):zoomto(GW, GH):diffuse(color("#141414"))
+		end,
+		OnCommand = function(self)
+			fadeIn(self, 350, 200)
+		end,
+	} .. skippable
+end
 
 do
 	local function label()
@@ -1252,6 +1414,9 @@ do
 		local s = "TIMING + GAUGE  —  " .. (o2jam and "O2JAM HARD" or gaugeNames[view])
 		if view ~= gaugeName then
 			s = s .. "  (played " .. gaugeNames[gaugeName] .. ")"
+		end
+		if not o2jam and not gaugeOnPlayedRank then
+			s = s .. "  ON " .. string.upper(getBMSOptionName("JudgeRank", viewRank)) .. " JUDGE"
 		end
 		return s
 	end
@@ -1273,7 +1438,7 @@ do
 	if #viewGauges > 1 then
 		r[#r + 1] = "+ / −  other gauges"
 	end
-	t[#t + 1] = Text(rxFont.semibold, GX + GW, 664, 15, 1, 600, table.concat(r, "  ·  "), rxColor("muted"))
+	t[#t + 1] = Text(rxFont.semibold, GX + GW, 664, 15, 1, 600, table.concat(r, "  ·  "), rxColor("muted"), fin and (END + 0.1) * 1000)
 	t[#t + 1] = Text(rxFont.semibold, GX + 8, GY + 14, 13, 0, 200, "−" .. range .. " ms early", rxColor("dim"), 500)
 	t[#t + 1] = Text(rxFont.semibold, GX + 8, GY + GH - 14, 13, 0, 200, "+" .. range .. " ms late", rxColor("dim"), 500)
 end
@@ -1307,13 +1472,41 @@ do
 		return b
 	end
 	-- judgments up to that moment
+	-- O2Jam judges a long note twice, the replay only has the heads: what
+	-- the score has beyond the replay's judgments (the tails, BADs a pill
+	-- turned into COOLs) is spread over the song by the long notes reached,
+	-- so the card ends on the score's own counts
+	local o2Extra, o2Holds = {0, 0, 0, 0, 0}, 0
+	if o2jam then
+		local fromReplay = {0, 0, 0, 0, 0}
+		for _, tp in ipairs(sorted) do
+			fromReplay[tp[3]] = fromReplay[tp[3]] + 1
+			if tp[5] then
+				o2Holds = o2Holds + 1
+			end
+		end
+		for k = 1, 5 do
+			o2Extra[k] = counts[k] - fromReplay[k]
+		end
+	end
 	local function countsTo(sec)
 		local c = {0, 0, 0, 0, 0}
+		local holds, reached = 0, 0
 		for _, tp in ipairs(sorted) do
 			if tp[1] > sec then
 				break
 			end
 			c[tp[3]] = c[tp[3]] + 1
+			reached = reached + 1
+			if tp[5] then
+				holds = holds + 1
+			end
+		end
+		if o2jam then
+			local frac = o2Holds > 0 and holds / o2Holds or (#sorted > 0 and reached / #sorted or 0)
+			for k = 1, 5 do
+				c[k] = math.max(0, c[k] + o2Extra[k] * frac)
+			end
 		end
 		return c
 	end
@@ -1394,7 +1587,9 @@ do
 					return
 				end
 				lastX = x
-				local sec = x / GW * finalSecond
+				-- the last screen pixel is the end of the chart, so the card
+				-- there shows the whole score (the mouse never gets to x = GW)
+				local sec = math.min(1, x / math.max(1, GW - 1 / scale - 1)) * finalSecond
 				h:GetChild("Line"):x(GX + x)
 				local card = h:GetChild("Card")
 				card:xy(GX + x + (x > GW - CW - 20 and -(CW + 12) or 12), GY + 10)
@@ -1415,8 +1610,13 @@ do
 				-- notes judged up to here (O2Jam: COOL 2, GOOD 1 the same way)
 				local judged = c[1] + c[2] + c[3] + c[4] + c[5]
 				local acc = card:GetChild("Acc")
-				if judged > 0 then
-					local ex = o2jam and ((c[1] + c[2]) * 2 + c[3]) or (c[1] * 2 + c[2])
+				if judged > 0 and o2jam then
+					-- O2Jam: the DMJam score of the notes judged so far and its
+					-- grade, as the result's own (not an EX rate)
+					local v = getO2JamScoreOf(c[1] + c[2], c[3], judged, judged)
+					acc:settext(string.format("%.2f%%  %s", v, getO2JamGrade(v)))
+				elseif judged > 0 then
+					local ex = c[1] * 2 + c[2]
 					local rate = ex / (judged * 2)
 					local level = ""
 					if not o2jam then
@@ -1428,7 +1628,12 @@ do
 				else
 					acc:settext("")
 				end
-				card:GetChild("Counts"):settext(string.format("%d / %d / %d / %d / %d so far", c[1], c[2], c[3], c[4], c[5]))
+				if o2jam then
+					local r = function(x) return math.floor(x + 0.5) end
+					card:GetChild("Counts"):settext(string.format("%d / %d / %d / %d so far", r(c[1] + c[2]), r(c[3]), r(c[4]), r(c[5])))
+				else
+					card:GetChild("Counts"):settext(string.format("%d / %d / %d / %d / %d so far", c[1], c[2], c[3], c[4], c[5]))
+				end
 				local view = viewGauges[viewIndex]
 				local life = gaugeLife(view, gaugeSamples)
 				local k = math.max(1, math.min(#life, math.floor(x / GW * gaugeSamples) + 1))
@@ -1480,9 +1685,14 @@ do
 		local mine = s:GetScoreKey() == score:GetScoreKey()
 		local row = Def.ActorFrame {
 			OnCommand = function(self)
-				fadeIn(self, 100 + 20 * k, 100)
+				if fin and mine then
+					-- this play takes its place once the score stands
+					self:diffusealpha(0):addx(60):sleep(END + 0.5):decelerate(0.35):addx(-60):diffusealpha(1)
+					return
+				end
+				fadeIn(self, at(100 + 20 * k, 400 + 30 * k), 100)
 			end,
-		}
+		} .. skippable
 		if mine then
 			row[#row + 1] = Box(RX0, y - rowH / 2 + 2, RX1 - RX0, rowH - 4, rxColor("white", 0.08))
 		end
@@ -1679,11 +1889,20 @@ if hasIR then
 				if r then
 					self:playcommand("Row", {row = r})
 				end
+				if fin and r and r == board.me and r.ex == curEx and not live.placed then
+					-- the site has this play: it takes its place
+					live.placed = true
+					self:finishtweening():diffusealpha(0):addx(60)
+					self:sleep(math.max(0, END + 0.5 - q) / RXFlow.SPEED):decelerate(0.35):addx(-60):diffusealpha(1)
+				end
 			end,
 			OnCommand = function(self)
-				fadeIn(self, 100 + 20 * k, 100)
+				if live.placed and rowFor(k) == board.me then
+					return
+				end
+				fadeIn(self, at(100 + 20 * k, 400 + 30 * k), 100)
 			end,
-		}
+		} .. skippable
 		row[#row + 1] = Box(RX0, y - rowH / 2 + 2, RX1 - RX0, rowH - 4, rxColor("white", 0.08)) .. {
 			RowCommand = function(self, p)
 				self:visible(board.me == p.row)
@@ -1767,7 +1986,55 @@ end
 -- CLEAR / FAILED: a huge word over the screen that drops away
 ---------------------------------------------------------------------------
 
-t[#t + 1] = Def.ActorFrame {
+if fin then
+	t[#t + 1] = LoadActor("../_rxsongresult", {
+		fin = fin,
+		live = live,
+		time = function(v)
+			q = v
+		end,
+		run = RUN, runLength = RUN_LENGTH, stamp = STAMP,
+		title = {x = 46, y = 92, px = 112, w = 1830, text = (song:GetDisplayMainTitle():gsub("[\r\n]+", " "))},
+		level = {x = 56, y = 178, px = 26, w = 1000, stays = tablesText == fin.levelText},
+		graph = {x = GX, y = GY, w = GW, h = GH, line = gaugeLife(viewGauges[viewIndex], gaugeSamples)},
+		taps = taps,
+		seconds = finalSecond,
+		counts = {counts[1], counts[2], counts[3], counts[4], counts[5], emptyPoors},
+		fast = fast,
+		slow = slow,
+		maxCombo = maxCombo(score),
+		-- the texts for a score so far
+		rate = function(c, part)
+			if o2jam then
+				return string.format("%.3f", getO2JamScore(score) * part)
+			end
+			return pct(c[1] * 2 + c[2])
+		end,
+		big = function(c, combo)
+			return tostring(o2jam and combo or c[1] * 2 + c[2])
+		end,
+		grade = function(c, part)
+			if o2jam then
+				local g = getO2JamGrade(getO2JamScore(score) * part)
+				return g, getO2JamGradeColor(g)
+			end
+			return djNames[djLevel(c[1] * 2 + c[2])], rxColor("white")
+		end,
+		small = not o2jam and function(c, combo)
+			local ex = c[1] * 2 + c[2]
+			local i = djLevel(ex)
+			local parts = {"TO " .. (i == 1 and "MAX" or "AAA") .. " " .. signed(ex - (i == 1 and maxEx or djBorder(1)))}
+			if i > 2 then
+				parts[#parts + 1] = djNames[i - 1] .. " " .. signed(ex - djBorder(i - 1))
+			end
+			parts[#parts + 1] = "MAX COMBO " .. combo
+			parts[#parts + 1] = "MISS " .. (c[4] + c[5] + c[6])
+			return table.concat(parts, "   ·   ")
+		end or nil,
+	})
+end
+
+t[#t + 1] = not fin and Def.ActorFrame {
 	InitCommand = function(self)
 		self:xy(W / 2, H / 2)
 	end,
@@ -1794,7 +2061,7 @@ t[#t + 1] = Def.ActorFrame {
 			self:linear(0.15):diffusealpha(1):sleep(0.72):accelerate(0.25):addy(60):diffusealpha(0)
 		end,
 	},
-}
+} or Def.ActorFrame {}
 
 ---------------------------------------------------------------------------
 -- a song of a dan course: hand this song over for the COURSE RESULT screen

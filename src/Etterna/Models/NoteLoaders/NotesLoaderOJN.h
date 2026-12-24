@@ -19,11 +19,18 @@ bool
 LoadFromDir(const std::string& sDir, Song& out);
 bool
 LoadNoteDataFromSimfile(const std::string& path, Steps& out);
-/** O2Jam keeps every .ojn/.ojm loose in one folder. Give each chart lying
- * directly in a pack folder its own song folder, so a pack can be filled the
- * same way as O2Jam's Music folder. */
-void
-SortLooseCharts(const std::string& packDir);
+/** O2Jam keeps every .ojn/.ojm loose in one folder. Charts lying directly in
+ * a pack folder are read where they lie, each as a song of its own, and
+ * nothing is written next to them: this returns their song folders, which
+ * only exist in memory (/@o2jam/<pack>/<chart>), and forgets charts that are
+ * gone. A pack can be filled the same way as O2Jam's Music folder, and song
+ * folders of their own keep working next to it. */
+std::vector<std::string>
+LooseChartSongs(const std::string& packDir);
+/** <pack>/_o2jam, where an older build kept loose charts' song folders. It
+ * isn't a song folder itself. */
+bool
+IsLooseChartHolder(const std::string& dir);
 /** A chart read from an O2Jam .ojn. It plays by O2Jam rules (judge windows,
  * long note tails, DMJam score and the O2Jam hard gauge). */
 bool

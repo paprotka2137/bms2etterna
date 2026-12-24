@@ -73,11 +73,59 @@ local translated_info = {
 	Gauge = THEME:GetString("GeneralInfo", "ProfileGauge"),
 	Arrange = THEME:GetString("GeneralInfo", "ProfileArrange"),
 	AutoShift = THEME:GetString("GeneralInfo", "ProfileAutoShift"),
+	KeyMode = THEME:GetString("GeneralInfo", "ProfileKeyMode"),
+	Arrange2P = THEME:GetString("GeneralInfo", "ProfileArrange2P"),
+	Flip = THEME:GetString("GeneralInfo", "ProfileFlip"),
 	RefreshSongs = THEME:GetString("GeneralInfo", "DifferentialReloadTrigger"),
 	SongsLoaded = THEME:GetString("GeneralInfo", "ProfileSongsLoaded"),
 	SessionTime = THEME:GetString("GeneralInfo", "SessionTime"),
 	GroupsLoaded = THEME:GetString("GeneralInfo", "GroupsLoaded"),
 }
+
+-- the key mode shown in the wheel (like Res Extensa). FILTERMAN:SetKeyModeFilter
+-- is the engine side (Song charts and the wheel's song list follow it).
+local function wheelOf()
+	local top = SCREENMAN:GetTopScreen()
+	return top and top.GetMusicWheel and top:GetMusicWheel()
+end
+local function onSongSelect()
+	return wheelOf() ~= nil
+end
+local function onDP()
+	return onSongSelect() and hideMSD() and isBMSDoubleStyle(GAMESTATE:GetCurrentStyle())
+end
+local keyModes = {
+	{st = "StepsType_Kb7_Single", label = "7K"},
+	{st = "StepsType_Kb7_Nine", label = "9K"},
+	{st = "StepsType_Kb7_Double10", label = "10K"},
+	{st = "StepsType_Kb7_Double14", label = "DP"},
+	{st = nil, label = "All"},
+}
+local function keyModeIndex()
+	local cur = FILTERMAN.GetKeyModeFilter and FILTERMAN:GetKeyModeFilter() or nil
+	for i, m in ipairs(keyModes) do
+		if m.st == cur then
+			return i
+		end
+	end
+	return #keyModes
+end
+local function nextKeyMode(dir)
+	if not FILTERMAN.SetKeyModeFilter then
+		return
+	end
+	local i = (keyModeIndex() - 1 + (dir or 1)) % #keyModes + 1
+	FILTERMAN:SetKeyModeFilter(keyModes[i].st)
+	-- kept for the next game start (ScreenTitleMenu underlay.lua)
+	themeConfig:get_data().global.LastKeyMode = keyModes[i].st or "ALL"
+	themeConfig:set_dirty()
+	themeConfig:save()
+	local wheel = wheelOf()
+	if wheel then
+		wheel:ReloadSongList()
+	end
+	MESSAGEMAN:Broadcast("RXKeyModeChanged")
+end
 
 local function UpdateTime(self)
 	local year = Year()
@@ -628,6 +676,135 @@ t[#t + 1] = Def.ActorFrame {
 			if not self:IsVisible() then return end
 			if params.event == "DeviceButton_left mouse button" or params.event == "DeviceButton_right mouse button" then
 				toggleBMSAutoShift()
+			end
+		end
+	},
+	-- the key mode shown in the wheel: 7K, 9K, 10K, DP (14K) or every mode
+	UIElements.TextToolTip(1, 1, "Common Normal") .. {
+		InitCommand = function(self)
+			self:xy(SCREEN_CENTER_X + capWideScale(125,175), AvatarY + 5):halign(0.5):zoom(0.4):diffuse(ButtonColor)
+		end,
+		BeginCommand = function(self)
+			self:queuecommand("Set")
+		end,
+		OptionsScreenClosedMessageCommand = function(self)
+			self:queuecommand("Set")
+		end,
+		RXKeyModeChangedMessageCommand = function(self)
+			self:queuecommand("Set")
+		end,
+		SetCommand = function(self)
+			if ecfn or not onSongSelect() or not FILTERMAN.SetKeyModeFilter then
+				self:visible(false)
+				return
+			end
+			local online = IsNetSMOnline() and IsSMOnlineLoggedIn() and NSMAN:IsETTP()
+			self:y(AvatarY + 5 - (online and 18 or 0))
+			self:visible(true)
+			self:settextf("%s: %s", translated_info["KeyMode"], keyModes[keyModeIndex()].label)
+		end,
+		MouseOverCommand = function(self)
+			highlightIfOver(self)
+		end,
+		MouseOutCommand = function(self)
+			highlightIfOver(self)
+		end,
+		MouseDownCommand = function(self, params)
+			if not self:IsVisible() then return end
+			if params.event == "DeviceButton_left mouse button" then
+				nextKeyMode(1)
+			elseif params.event == "DeviceButton_right mouse button" then
+				nextKeyMode(-1)
+			end
+		end
+	},
+	-- DP / 10K: the 2P side's own lanes (Same = the 1P option on both sides)
+	UIElements.TextToolTip(1, 1, "Common Normal") .. {
+		InitCommand = function(self)
+			self:xy(SCREEN_CENTER_X + capWideScale(125,175), AvatarY + 17):halign(0.5):zoom(0.4):diffuse(ButtonColor)
+		end,
+		BeginCommand = function(self)
+			self:queuecommand("Set")
+		end,
+		OptionsScreenClosedMessageCommand = function(self)
+			self:queuecommand("Set")
+		end,
+		BMSOptionChangedMessageCommand = function(self)
+			self:queuecommand("Set")
+		end,
+		CurrentStepsChangedMessageCommand = function(self)
+			self:queuecommand("Set")
+		end,
+		CurrentStyleChangedMessageCommand = function(self)
+			self:queuecommand("Set")
+		end,
+		SetCommand = function(self)
+			if ecfn or not onDP() or not hasBMSArrange2P() then
+				self:visible(false)
+				return
+			end
+			local online = IsNetSMOnline() and IsSMOnlineLoggedIn() and NSMAN:IsETTP()
+			self:y(AvatarY + 17 - (online and 18 or 0))
+			self:visible(true)
+			self:settextf("%s: %s", translated_info["Arrange2P"], getBMSArrange2PText())
+		end,
+		MouseOverCommand = function(self)
+			highlightIfOver(self)
+		end,
+		MouseOutCommand = function(self)
+			highlightIfOver(self)
+		end,
+		MouseDownCommand = function(self, params)
+			if not self:IsVisible() then return end
+			if params.event == "DeviceButton_left mouse button" then
+				changeBMSArrange2P(1)
+			elseif params.event == "DeviceButton_right mouse button" then
+				changeBMSArrange2P(-1)
+			end
+		end
+	},
+	-- DP / 10K: FLIP, the 1P and 2P sides swap
+	UIElements.TextToolTip(1, 1, "Common Normal") .. {
+		InitCommand = function(self)
+			self:xy(SCREEN_CENTER_X + capWideScale(125,175), AvatarY + 29):halign(0.5):zoom(0.4):diffuse(ButtonColor)
+		end,
+		BeginCommand = function(self)
+			self:queuecommand("Set")
+		end,
+		OptionsScreenClosedMessageCommand = function(self)
+			self:queuecommand("Set")
+		end,
+		BMSOptionChangedMessageCommand = function(self)
+			self:queuecommand("Set")
+		end,
+		CurrentStepsChangedMessageCommand = function(self)
+			self:queuecommand("Set")
+		end,
+		CurrentStyleChangedMessageCommand = function(self)
+			self:queuecommand("Set")
+		end,
+		SetCommand = function(self)
+			if ecfn or not onDP() then
+				self:visible(false)
+				return
+			end
+			local online = IsNetSMOnline() and IsSMOnlineLoggedIn() and NSMAN:IsETTP()
+			self:y(AvatarY + 29 - (online and 18 or 0))
+			self:visible(true)
+			self:settextf("%s: %s", translated_info["Flip"], THEME:GetString("OptionNames", getBMSFlip() and "On" or "Off"))
+		end,
+		MouseOverCommand = function(self)
+			highlightIfOver(self)
+		end,
+		MouseOutCommand = function(self)
+			highlightIfOver(self)
+		end,
+		MouseDownCommand = function(self, params)
+			if not self:IsVisible() then return end
+			if params.event == "DeviceButton_left mouse button" then
+				toggleBMSFlip()
+			elseif params.event == "DeviceButton_right mouse button" then
+				toggleBMSFlip()
 			end
 		end
 	},

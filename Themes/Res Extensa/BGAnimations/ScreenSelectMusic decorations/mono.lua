@@ -372,13 +372,11 @@ end
 ---------------------------------------------------------------------------
 -- Res Extensa mono layout, in the same 1920x1080 space as the ECFN one
 -- (scaled to the screen height and centered). The left panel runs from x 48
--- to 900, the wheel from 960 to the right edge (metrics.ini).
+-- to 1200, the wheel from 1244 to the right edge (metrics.ini).
 ---------------------------------------------------------------------------
 
--- three columns: the chart's card on the left, the player's options and best
--- score in the middle, the wheel on the right (x 1264 to 1904, metrics.ini)
-local L, R = 48, 600
-local RL, RR = 680, 1200
+local L, RR = 48, 1200
+local HW = RR - L
 
 -- the chart under the wheel as a string (song folder and chart key)
 local function currentChartId()
@@ -395,7 +393,6 @@ local function queueChart(self)
 		self:queuecommand("Chart")
 	end
 end
-local PW = R - L
 
 -- the steps of HeavyCommand, one a frame; each stops if the wheel moved on
 local heavySteps = {
@@ -567,112 +564,110 @@ do
 	t[#t + 1] = f
 end
 
-local tabWindows
--- the Til Death tab panels slide in over the left panel on a near-opaque
--- backdrop in the site's ground color
-do
-	local wide = SCREEN_WIDTH * 0.56
-	local narrow = capWideScale(360, 400)
-	local top, bottom = 41, SCREEN_HEIGHT - 34
-	local widths = {
-		[2] = wide, -- Scores
-		-- as wide as the Ranking list itself (ranking.lua uses ECFNWindow.width)
-		[10] = ECFNWindow and ECFNWindow.width or narrow, -- Ranking
-	}
-	local f = Def.ActorFrame {
-		BeginCommand = function(self)
-			self:playcommand("Place")
-		end,
-		TabChangedMessageCommand = function(self)
-			self:playcommand("Place")
-		end,
-	}
-	f[#f + 1] = Def.Quad {
-		InitCommand = function(self)
-			self:visible(false):halign(0):valign(0)
-		end,
-		PlaceCommand = function(self)
-			local w = widths[getTabIndex()]
-			if w then
-				self:stoptweening():visible(true):zoomto(w, bottom - top):xy(10 - 560, top)
-				self:diffuse(rxColor("bg", 0)):bouncebegin(0.2):x(10):diffusealpha(0.96)
-			elseif self:GetVisible() then
-				self:stoptweening():bouncebegin(0.2):addx(-560):diffusealpha(0)
-				self:sleep(0.04):queuecommand("Hide")
-			end
-		end,
-		HideCommand = function(self)
-			self:visible(false)
-		end,
-	}
-	tabWindows = f
-end
-
+-- the chart preview is up
+local previewUp = false
+-- the panels: gone while the preview, a tab window or the options are up
 local p = Def.ActorFrame {
 	Name = "Panels",
 	InitCommand = function(self)
 		self:xy(ecfnOX(), ecfnOY()):zoom(scale)
 	end,
 	BeginCommand = function(self)
-		self.preview = false
-		self:visible(true)
+		previewUp = false
+		self.options, self.lanes, self.away = false, false, false
+		self:playcommand("ShowPanels")
 	end,
 	ChartPreviewOnMessageCommand = function(self)
-		self.preview = true
-		self:visible(false)
+		previewUp = true
+		self:playcommand("ShowPanels")
 	end,
 	ChartPreviewOffMessageCommand = function(self)
-		self.preview = false
-		self:visible(true)
+		previewUp = false
+		self:playcommand("ShowPanels")
 	end,
-	-- a tab window (Profile, Goals, Ranking...) hides the panels so its
-	-- rows don't sit over the song's text; the search tab types in the top bar
+	ShowPanelsCommand = function(self)
+		self:visible(not previewUp and not (self.away and self.gone))
+	end,
+	-- the options (shiftoptions.lua), the lane window (ScreenBMSLanes) and the
+	-- tab windows (Profile, Goals, Ranking...) take the place of the panels; the
+	-- search tab types in the top bar
+	RXOptionsMessageCommand = function(self, params)
+		self.options = params.open
+		self:playcommand("MakeRoom")
+	end,
+	RXLanesMessageCommand = function(self, params)
+		self.lanes = params.open
+		self:playcommand("MakeRoom")
+	end,
 	TabChangedMessageCommand = function(self)
-		local i = getTabIndex()
-		self:visible(not self.preview and (i == 0 or i == 3))
+		self:playcommand("MakeRoom")
+	end,
+	MakeRoomCommand = function(self)
+		local tab = getTabIndex()
+		local away = self.options or self.lanes or (tab ~= 0 and tab ~= 3)
+		if away == self.away then
+			return
+		end
+		self.away = away
+		self:stoptweening()
+		if away then
+			self:decelerate(0.2):x(ecfnOX() - 60 * scale):diffusealpha(0):queuecommand("PanelsGone")
+			return
+		end
+		self.gone = false
+		self:playcommand("ShowPanels")
+		self:sleep(0.06):decelerate(0.24):x(ecfnOX()):diffusealpha(1)
+	end,
+	PanelsGoneCommand = function(self)
+		self.gone = true
+		self:playcommand("ShowPanels")
 	end,
 }
 t[#t + 1] = p
 
--- glass cards behind the chart facts and the best score, over the song's
--- picture (the underlay draws it)
--- Poster: no boxes, a faint ground and a white rule on top
-local function card(x, y, w, h)
-	-- round 3: the faint ground read as gray boxes, only the rule is left
-	p[#p + 1] = rxBox(x, y, w, 2, rxColor("white", 0.9))
-end
-card(L - 20, 312, PW + 40, 284)
--- the score card sits under the chart's card, in the left column
--- r3: the score card moved to the middle column, under the options
-card(RL - 20, 584, RR - RL + 40, 284)
--- Poster: the options get the middle column's card, under the headline
-card(RL - 20, 312, RR - RL + 40, 284)
+-- Poster: no boxes, a white rule under the headline and everything about the
+-- chart on four columns below it, over the song's picture (the underlay draws
+-- it). The play options are not here: they come up while Shift is held
+-- (shiftoptions.lua), one quiet line at the bottom says what is picked.
+local COL_W = 288
+local COL = {L, L + COL_W, L + 2 * COL_W, L + 3 * COL_W}
+local TEXT_W = COL_W - 16
+-- one size step per kind
+local BIG, SMALL, LABEL = 64, 32, 13
+
+p[#p + 1] = rxBox(L - 20, 292, HW + 40, 2, rxColor("white", 0.9))
 
 ---------------------------------------------------------------------------
 -- header: level and genre, the title big, subtitle, artist (the folder is in
--- the wheel). The
--- song's picture is the screen's background now; a click here still opens
--- the chart preview.
+-- the wheel). The song's picture is the screen's background; a click here
+-- still opens the chart preview.
 ---------------------------------------------------------------------------
 
--- Poster: the header runs over both columns. The tables big in lime, the
--- title as the headline, the artist (and subtitle) under it.
-local HW = RR - L
 -- the music rate, only when it is not 1.0x
-p[#p + 1] = rxText(rxFont.heavy, RR, 104, 26, 1, 160, function()
+local function rateText()
 	if data.rate and math.abs(data.rate - 1) > 0.001 then
 		return getRateString(notShit.round(data.rate, 3))
 	end
 	return nil
-end, rxColor("slow"))
+end
+p[#p + 1] = rxText(rxFont.heavy, RR, 101, 24, 1, 160, rateText, rxColor("slow"))
 -- every table the chart is in (Scripts/RXTables.lua)
-p[#p + 1] = rxText(rxFont.heavy, L, 102, 58, 0, HW - 400, stepsOnly(function()
+p[#p + 1] = rxText(rxFont.heavy, L, 100, 50, 0, HW - 400, stepsOnly(function()
 	return rxChartTablesText and rxChartTablesText(data.steps, data.song) or nil
 end), rxColor("lime"))
-p[#p + 1] = rxText(rxFont.semibold, RR - 180, 106, 18, 1, 380, songOnly(function()
+-- the genre at the right end, left of the rate when there is one
+local genre = rxText(rxFont.semibold, RR, 102, 17, 1, 360, songOnly(function()
 	return string.upper(data.song:GetGenre() or "")
 end), rxColor("muted"))
-p[#p + 1] = rxText(rxFont.black, L - 6, 208, 130, 0, HW, songOnly(function()
+do
+	local refresh = genre.RefreshCommand
+	genre.RefreshCommand = function(self)
+		refresh(self)
+		self:x(rateText() and RR - 120 or RR)
+	end
+end
+p[#p + 1] = genre
+p[#p + 1] = rxText(rxFont.black, L - 5, 192, 112, 0, HW, songOnly(function()
 	return (data.song:GetDisplayMainTitle():gsub("[\r\n]+", " "))
 end), rxColor("white"))
 -- r9: the song's charts as a row of chips on the right of the artist line
@@ -725,7 +720,7 @@ for i = 1, CHIP_MAX do
 	chipRow[#chipRow + 1] = Def.ActorFrame {
 		Name = "Chip" .. i,
 		InitCommand = function(self)
-			self:y(290 - CHIP_H / 2):visible(false)
+			self:y(264 - CHIP_H / 2):visible(false)
 		end,
 		UIElements.QuadButton(1, 1) .. {
 			InitCommand = function(self)
@@ -779,8 +774,8 @@ end
 -- the artist line gives way to the chips
 p[#p + 1] = LoadFont("RX SemiBold") .. {
 	InitCommand = function(self)
-		local z = rxZoom("RX SemiBold", 24)
-		self:xy(L, 290):halign(0):valign(0.5):zoom(z):diffuse(rxColor("text")):maxwidth(HW / z)
+		local z = rxZoom("RX SemiBold", 22)
+		self:xy(L, 264):halign(0):valign(0.5):zoom(z):diffuse(rxColor("text")):maxwidth(HW / z)
 	end,
 	RefreshCommand = function(self)
 		if not data.song then
@@ -792,7 +787,7 @@ p[#p + 1] = LoadFont("RX SemiBold") .. {
 		if sub ~= "" then
 			a = a .. "    " .. sub
 		end
-		local z = rxZoom("RX SemiBold", 24)
+		local z = rxZoom("RX SemiBold", 22)
 		local _, n = chartChips()
 		local room = n > 0 and HW - n * (CHIP_W + CHIP_GAP) - 24 or HW
 		self:maxwidth(room / z):settext(a)
@@ -820,20 +815,19 @@ local function togglePreview(event)
 	end
 end
 -- genre and subtitle/artist rows toggle the preview, the title row searches
-p[#p + 1] = rxClick(L, 80, HW, 80, togglePreview, noTab)
-p[#p + 1] = rxClick(L, 160, HW, 104, function(event)
+p[#p + 1] = rxClick(L, 76, HW, 66, togglePreview, noTab)
+p[#p + 1] = rxClick(L, 142, HW, 98, function(event)
 	if event == "DeviceButton_left mouse button" then
 		searchTitle()
 	end
 end, noTab)
-p[#p + 1] = rxClick(L, 264, HW, 40, togglePreview, noTab)
+p[#p + 1] = rxClick(L, 240, HW, 44, togglePreview, noTab)
 
 ---------------------------------------------------------------------------
 -- facts: BPM, notes, length, total
 ---------------------------------------------------------------------------
 
 do
-	local y0 = 316
 	local facts = {
 		{"BPM", stepsOnly(function()
 			if data.minBpm and data.minBpm ~= data.maxBpm then
@@ -847,24 +841,291 @@ do
 		end)},
 		{"TOTAL", stepsOnly(function() return data.total and fmtInt(data.total) or "–" end)},
 	}
-	local cw = PW / #facts
 	for i, f in ipairs(facts) do
-		local x = L + (i - 1) * cw
-		-- r4: one size step per kind: facts 40, ratings 80, skillsets 40, labels 14
-		p[#p + 1] = rxText(rxFont.heavy, x, y0 + 40, 40, 0, cw - 12, f[2], rxColor("white"))
-		p[#p + 1] = rxLabel(rxFont.heavy, x, y0 + 76, 14, 0, f[1], rxColor("muted"))
+		p[#p + 1] = rxText(rxFont.heavy, COL[i], 328, SMALL, 0, TEXT_W, f[2], rxColor("white"))
+		p[#p + 1] = rxText(rxFont.heavy, COL[i], 356, LABEL, 0, TEXT_W, stepsOnly(function() return f[1] end), rxColor("muted"))
 	end
+	p[#p + 1] = rxHLine(L, 380, HW, rxColor("white", 0.08)) .. {
+		RefreshCommand = function(self)
+			self:visible(data.steps ~= nil)
+		end,
+	}
 end
 
 ---------------------------------------------------------------------------
--- notes per second (long notes and mines stacked, the BPM line) with the
--- clear difficulty next to its label
+-- the ranking site's board of the chart under the wheel: your place, who is
+-- next, and the best play for a chart you have not played
+---------------------------------------------------------------------------
+
+-- the Rivals window's data (rivals7k.lua), its list is shared
+BMSRivals = BMSRivals or {mode = "passed", vsSide = "ahead"}
+
+local site = {}
+do
+	local RK = BMSRanking
+
+	local function online()
+		return RK ~= nil and RK.available ~= nil and RK.available()
+	end
+
+	-- the rows, nil while the site answers, when it can't, and while the
+	-- wheel moves
+	function site.board()
+		local b = site.loaded
+		if not b or b.err or not data.steps or site.steps ~= data.steps or #b.rows == 0 then
+			return nil
+		end
+		return b
+	end
+
+	function site.rate(row)
+		return RK.rate(site.board(), row, RK.chartNotes())
+	end
+
+	-- "25 EX", on O2Jam the difference of the DMJam scores
+	local function gap(a, b)
+		local d = math.abs(a.ex - b.ex)
+		if d == 0 then
+			return "TIED", "WITH "
+		end
+		return data.o2jam and string.format("%.3f", d / 1000) or d .. " EX"
+	end
+
+	-- the two cells under the score: {value, label} each, or nil
+	function site.place()
+		local b = site.board()
+		if not b then
+			return nil
+		end
+		local players = math.max(b.players or 0, #b.rows)
+		if b.me then
+			return {"#" .. b.me.rank .. " of " .. players, "ON THE SITE"}
+		end
+		return {players .. (players == 1 and " player" or " players"), "ON THE SITE"}
+	end
+	function site.next()
+		local b = site.board()
+		if not b then
+			return nil
+		end
+		if not b.me then
+			-- without a score of yours the best one is up in its place
+			return data.bestEx and {site.rate(b.rows[1]), "BEST, " .. b.rows[1].name} or nil
+		end
+		local ahead = b.rows[b.me.rank - 1]
+		local other = ahead or b.rows[b.me.rank + 1]
+		if not other then
+			return nil
+		end
+		local text, with = gap(b.me, other)
+		return {text, (with or (ahead and "BEHIND " or "AHEAD OF ")) .. other.name}
+	end
+
+	p[#p + 1] = Def.Actor {
+		-- the wheel stopped on a chart (it is read by then). A board that was
+		-- here already comes at once, the site is only asked once the wheel
+		-- has rested for a moment.
+		HeavyCommand = function(self)
+			self:stoptweening()
+			site.steps, site.loaded = data.steps, nil
+			site.key = getBMSSiteChartKey(data.steps)
+			if not site.key or not online() then
+				return
+			end
+			if RK.cache[site.key] then
+				self:playcommand("Ask")
+			else
+				self:sleep(0.5):queuecommand("Ask")
+			end
+		end,
+		AskCommand = function(self)
+			if site.steps ~= data.steps or not site.key then
+				return
+			end
+			site.loaded = RK.chart(site.key)
+			if site.loaded then
+				self:GetParent():playcommand("Refresh")
+			end
+		end,
+		BMSBoardLoadedMessageCommand = function(self, params)
+			if params and params.chartkey == site.key and RK.cache[site.key] then
+				site.loaded = RK.cache[site.key].board
+				self:GetParent():playcommand("Refresh")
+			end
+		end,
+		BMSLoginChangedMessageCommand = function(self)
+			self:playcommand("Heavy")
+		end,
+		BMSScoreUploadedMessageCommand = function(self)
+			self:playcommand("Heavy")
+		end,
+	}
+end
+
+---------------------------------------------------------------------------
+-- the four big ones: how hard the chart is to EASY and to HARD clear, your
+-- best score, your lamp
 ---------------------------------------------------------------------------
 
 do
-	local gx, gy, gw, gh = L, 590, PW, 64
-	p[#p + 1] = rxHLine(L, 420, PW, rxColor("white", 0.08))
-	p[#p + 1] = rxHLine(gx, gy + gh, gw, rxColor("line2"))
+	local y = 428
+	local labelY = 472
+
+	-- good enough rating: on the scale of the chart's table, or the one
+	-- picked with a click
+	local function stars(v, prefix)
+		if v == nil then
+			return "–"
+		end
+		return BMSLevelText(v, prefix)
+	end
+	p[#p + 1] = rxText(rxFont.heavy, COL[1], y, BIG, 0, TEXT_W, stepsOnly(function()
+		if data.o2jam then
+			return data.o2Level and string.format("%.1f", data.o2Level) or nil
+		end
+		return stars(data.easyClear, data.clearPrefix)
+	end), rxColor("easy"))
+	p[#p + 1] = rxText(rxFont.heavy, COL[1], labelY, LABEL, 0, TEXT_W, stepsOnly(function()
+		if data.o2jam then
+			return data.o2Level and "O2JAM LEVEL" or nil
+		end
+		return "EASY CLEAR"
+	end), rxColor("muted"))
+	p[#p + 1] = rxText(rxFont.heavy, COL[2], y, BIG, 0, TEXT_W, stepsOnly(function()
+		if data.o2jam then
+			return nil
+		end
+		return stars(data.hardClear, data.hardPrefix)
+	end), rxColor("#ff4545"))
+	p[#p + 1] = rxText(rxFont.heavy, COL[2], labelY, LABEL, 0, TEXT_W, stepsOnly(function()
+		return not data.o2jam and "HARD CLEAR" or nil
+	end), rxColor("muted"))
+	-- a click gives another table's scale: left forward, right back
+	local scaleNames = {insane = "insane (sp)", satellite = "Satellite (sl)", stella = "Stella (st)", overjoy = "Overjoy (oj)"}
+	p[#p + 1] = rxClick(L, 390, 2 * COL_W - 16, 94, function(event)
+		local dir
+		if event == "DeviceButton_left mouse button" then
+			dir = 1
+		elseif event == "DeviceButton_right mouse button" then
+			dir = -1
+		end
+		if not dir or not cycleBMSClearScale or not data.steps or data.o2jam then
+			return
+		end
+		local s = cycleBMSClearScale(dir)
+		SCREENMAN:SystemMessage("Clear ratings on " .. (s and scaleNames[s] or "the chart's own table") .. " scale")
+		MESSAGEMAN:Broadcast("BMSClearScaleChanged")
+	end, noTab)
+
+	-- the best score as a rate (DMJam score on O2Jam). A chart you have not
+	-- played shows the site's best in gray.
+	p[#p + 1] = rxText(rxFont.heavy, COL[3], y, BIG, 0, TEXT_W, stepsOnly(function()
+		if data.bestEx then
+			if data.o2jam then
+				return string.format("%.3f", data.bestEx / 1000)
+			end
+			return string.format("%.2f%%", math.max(data.bestEx, 0) / data.maxEx * 100)
+		end
+		local b = site.board()
+		return b and site.rate(b.rows[1]) or "–"
+	end), function()
+		return data.bestEx and rxColor("white") or rxColor("#7a7a7a")
+	end)
+	-- the DJ level and the way to the next one, the O2Jam grade
+	local djNames = {"AAA", "AA", "A", "B", "C", "D", "E", "F"}
+	p[#p + 1] = rxText(rxFont.heavy, COL[3], labelY, LABEL, 0, TEXT_W, stepsOnly(function()
+		if not data.bestEx then
+			local b = site.board()
+			return b and "BEST ON THE SITE, " .. b.rows[1].name or "NO SCORE YET"
+		end
+		if data.o2jam then
+			return "GRADE " .. (data.grade or "")
+		end
+		return string.format("%s   %s %+d", djNames[data.dj], data.dj == 1 and "MAX" or djNames[data.dj - 1], data.bestEx - data.nextEx)
+	end), rxColor("muted"))
+
+	-- the lamp as a block of its color
+	local LAMP_H = 48
+	p[#p + 1] = Def.Quad {
+		InitCommand = function(self)
+			self:halign(0):xy(COL[4], y):zoomto(COL_W, LAMP_H)
+		end,
+		RefreshCommand = function(self)
+			local lamp = data.lamp or 0
+			self:visible(data.steps ~= nil):diffuse(rxLampColor(lamp))
+			-- PERFECT and MAX shimmer like on LR2
+			if lamp >= 9 then
+				self:diffuseshift():effectcolor1(rxLampColor(lamp)):effectcolor2(color("#ffffff")):effectperiod(1)
+			else
+				self:stopeffect()
+			end
+		end,
+	}
+	p[#p + 1] = rxText(rxFont.black, COL[4] + COL_W / 2, y, 38, 0.5, COL_W - 24, stepsOnly(function()
+		return rxLampLabel(data.lamp)
+	end), function()
+		return rxLampTextColor(data.lamp or 0)
+	end)
+
+	-- a click on the score or the lamp opens the result screen of the best
+	-- score (only when the game kept its replay data, that screen needs it),
+	-- the whole board on a chart you have not played
+	local function canView()
+		return data.best ~= nil and data.best.HasReplayData ~= nil and data.best:HasReplayData()
+	end
+	local over = false
+	local viewText = rxText(rxFont.heavy, COL[4], labelY, LABEL, 0, TEXT_W, stepsOnly(function()
+		return canView() and "VIEW RESULT" or "LAMP"
+	end), function()
+		return over and canView() and rxColor("lime") or rxColor("muted")
+	end)
+	viewText.RXResultHoverMessageCommand = function(self)
+		self:playcommand("Refresh")
+	end
+	p[#p + 1] = viewText
+	p[#p + 1] = rxClick(COL[3], 390, 2 * COL_W, 94, function(event)
+		if event ~= "DeviceButton_left mouse button" then
+			return
+		end
+		if canView() then
+			SCREENMAN:GetTopScreen():ShowEvalScreenForScore(data.best)
+		elseif not data.best then
+			site.open()
+		end
+	end, noTab) .. {
+		MouseOverCommand = function()
+			over = true
+			MESSAGEMAN:Broadcast("RXResultHover")
+		end,
+		MouseOutCommand = function()
+			over = false
+			MESSAGEMAN:Broadcast("RXResultHover")
+		end,
+	}
+end
+
+-- the Ranking window with the whole board of the chart
+function site.open()
+	if not site.board() then
+		return
+	end
+	local from = getTabIndex()
+	BMSRankingMode = "ir"
+	setTabIndex(10)
+	MESSAGEMAN:Broadcast("TabChanged", {from = from, to = 10})
+end
+
+---------------------------------------------------------------------------
+-- notes per second (long notes and mines stacked, the BPM line)
+---------------------------------------------------------------------------
+
+do
+	local gx, gy, gw, gh = L, 498, HW, 72
+	p[#p + 1] = rxHLine(gx, gy + gh, gw, rxColor("line2")) .. {
+		RefreshCommand = function(self)
+			self:visible(data.steps ~= nil)
+		end,
+	}
 	local noteColor = rxColor("text", 0.7)
 	local longColor = rxColor("dim")
 	local mineColor = rxColor("pr")
@@ -875,7 +1136,7 @@ do
 			return
 		end
 		local n = #d.nps
-		local bars = math.min(n, 160)
+		local bars = math.min(n, 240)
 		local bw = gw / bars
 		local sums, cnt = {}, {}
 		for i = 1, bars do
@@ -924,849 +1185,189 @@ do
 		end
 	end
 	p[#p + 1] = graph
+end
 
-	-- the clear difficulty, right of the label. Click for another table's
-	-- scale: left forward, right back
-	local function stars(v, prefix)
-		if v == nil then
-			return "–"
-		end
-		return BMSLevelText(v, prefix)
-	end
-	-- good enough rating: the level the chart is to EASY and to HARD clear,
-	-- big, the HARD one in red
-	local half = PW / 2
-	p[#p + 1] = rxText(rxFont.heavy, L, 490, 80, 0, half - 16, stepsOnly(function()
-		if data.o2jam then
-			return data.o2Level and string.format("%.1f", data.o2Level) or nil
-		end
-		return stars(data.easyClear, data.clearPrefix)
-	end), rxColor("easy"))
-	p[#p + 1] = rxText(rxFont.heavy, L, 544, 14, 0, half - 16, stepsOnly(function()
-		if data.o2jam then
-			return data.o2Level and "O2JAM LEVEL" or nil
-		end
-		return "EASY CLEAR"
-	end), rxColor("muted"))
-	p[#p + 1] = rxText(rxFont.heavy, L + half, 490, 80, 0, half - 16, stepsOnly(function()
-		if data.o2jam then
-			return nil
-		end
-		return stars(data.hardClear, data.hardPrefix)
-	end), rxColor("#ff4545"))
-	p[#p + 1] = rxText(rxFont.heavy, L + half, 544, 14, 0, half - 16, stepsOnly(function()
-		return not data.o2jam and "HARD CLEAR" or nil
-	end), rxColor("muted"))
-	p[#p + 1] = rxText(rxFont.heavy, R, 544, 12, 1, 200, stepsOnly(function()
-		return not data.o2jam and "good enough rating" or nil
-	end), rxColor("dim"))
-	-- the main skillset under the graph: the pattern most of the chart's hard
-	-- notes are in, and a second one when it is close, with their shares
+---------------------------------------------------------------------------
+-- under the graph: the pattern most of the chart's hard notes are in (and a
+-- second one when it is close), your place on the site and who is next
+---------------------------------------------------------------------------
+
+do
+	local y, labelY = 608, 636
 	local function skillset(i)
-		return stepsOnly(function()
-			local s = not data.o2jam and data.skillsets and data.skillsets[i]
-			if not s then
-				return nil
-			end
-			return string.format("%s %d%%", s.name, math.floor(s.share * 100 + 0.5))
+		return not data.o2jam and data.skillsets and data.skillsets[i] or nil
+	end
+	for i = 1, 2 do
+		p[#p + 1] = rxText(rxFont.heavy, COL[i], y, SMALL, 0, TEXT_W, stepsOnly(function()
+			local s = skillset(i)
+			return s and string.format("%s %d%%", s.name, math.floor(s.share * 100 + 0.5)) or nil
+		end), function()
+			local s = skillset(i)
+			return s and getBMSPatternColor and rxColor(getBMSPatternColor(s.key)) or rxColor("text")
 		end)
 	end
-	local function skillsetColor(i)
-		return function()
-			local s = data.skillsets and data.skillsets[i]
-			return s and getBMSPatternColor and rxColor(getBMSPatternColor(s.key)) or rxColor("text")
-		end
-	end
-	p[#p + 1] = rxText(rxFont.heavy, L, 708, 40, 0, half - 16, skillset(1), skillsetColor(1))
-	p[#p + 1] = rxText(rxFont.heavy, L + half, 708, 40, 0, half - 16, skillset(2), skillsetColor(2))
-	p[#p + 1] = rxText(rxFont.heavy, L, 744, 14, 0, half - 16, stepsOnly(function()
-		return not data.o2jam and data.skillsets and "MAIN SKILLSET" or nil
+	p[#p + 1] = rxText(rxFont.heavy, COL[1], labelY, LABEL, 0, TEXT_W, stepsOnly(function()
+		return skillset(1) and "MAIN SKILLSET" or nil
 	end), rxColor("muted"))
-	local scaleNames = {insane = "insane (sp)", satellite = "Satellite (sl)", stella = "Stella (st)", overjoy = "Overjoy (oj)"}
-	p[#p + 1] = rxClick(L, 440, PW, 110, function(event)
-		local dir
+	for i, get in ipairs({site.place, site.next}) do
+		p[#p + 1] = rxText(rxFont.heavy, COL[i + 2], y, SMALL, 0, TEXT_W, stepsOnly(function()
+			local cell = get()
+			return cell and cell[1] or nil
+		end), rxColor("white"))
+		p[#p + 1] = rxText(rxFont.heavy, COL[i + 2], labelY, LABEL, 0, TEXT_W, stepsOnly(function()
+			local cell = get()
+			return cell and cell[2] or nil
+		end), rxColor("muted"))
+	end
+	p[#p + 1] = rxClick(COL[3], 586, 2 * COL_W, 62, function(event)
 		if event == "DeviceButton_left mouse button" then
-			dir = 1
-		elseif event == "DeviceButton_right mouse button" then
-			dir = -1
+			site.open()
 		end
-		if not dir or not cycleBMSClearScale or not data.steps or data.o2jam then
-			return
-		end
-		local s = cycleBMSClearScale(dir)
-		SCREENMAN:SystemMessage("Clear ratings on " .. (s and scaleNames[s] or "the chart's own table") .. " scale")
-		MESSAGEMAN:Broadcast("BMSClearScaleChanged")
 	end, noTab)
 end
 
 ---------------------------------------------------------------------------
--- 7k options as one quiet row: lanes, gauge, gauge auto shift, judge rank.
--- Left click forward, right back, middle click on the lanes asks for a
--- custom order.
+-- the picked options in one line. Holding Shift, or a click on the line,
+-- brings them up (shiftoptions.lua); what was changed there lights up here.
 ---------------------------------------------------------------------------
 
-do
-	local y0 = 330
-	local options = {
-		{
-			-- DP / 10K: this is the 1P side's option, the 2P one is below
-			label = function()
-				local l = THEME:GetString("GeneralInfo", "ProfileArrange")
-				if isBMSDoubleStyle(GAMESTATE:GetCurrentStyle()) and hasBMSArrange2P() then
-					return l .. " 1P"
-				end
-				return l
-			end,
-			value = getBMSArrangeText,
-			click = function(event)
-				if event == "DeviceButton_left mouse button" then
-					changeBMSOption("Arrange", 1)
-				elseif event == "DeviceButton_right mouse button" then
-					changeBMSOption("Arrange", -1)
-				elseif event == "DeviceButton_middle mouse button" then
-					editBMSLanes()
-					return
-				else
-					return
-				end
-				if isBMSCustomArrange() then
-					editBMSLanes()
-				end
-			end,
-		},
-		{
-			-- O2Jam plays on the O2Jam hard gauge, its cell picks FLN / SLN
-			label = function()
-				if data.o2jam then
-					return "LN"
-				end
-				return THEME:GetString("GeneralInfo", "ProfileGauge")
-			end,
-			value = function()
-				if data.o2jam then
-					return getBMSOptionName("LNMod")
-				end
-				return getBMSOptionName("Gauge")
-			end,
-			click = function(event)
-				local kind = data.o2jam and "LNMod" or "Gauge"
-				if event == "DeviceButton_left mouse button" then
-					changeBMSOption(kind, 1)
-				elseif event == "DeviceButton_right mouse button" then
-					changeBMSOption(kind, -1)
-				end
-			end,
-		},
-		{
-			-- O2Jam has no auto shift, its cell sets the FLN gap / SLN length
-			label = function()
-				if data.o2jam then
-					return "LN " .. getBMSLNValueLabel()
-				end
-				return THEME:GetString("GeneralInfo", "ProfileAutoShift")
-			end,
-			value = function()
-				if data.o2jam then
-					return getBMSLNValueText()
-				end
-				return getBMSAutoShiftText()
-			end,
-			click = function(event)
-				if data.o2jam then
-					if event == "DeviceButton_left mouse button" then
-						changeBMSLNValue(1)
-					elseif event == "DeviceButton_right mouse button" then
-						changeBMSLNValue(-1)
-					end
-					return
-				end
-				if event == "DeviceButton_left mouse button" then
-					cycleBMSAutoShift(1)
-				elseif event == "DeviceButton_right mouse button" then
-					cycleBMSAutoShift(-1)
-				end
-			end,
-		},
-		{
-			label = "Judge",
-			value = function()
-				if not data.steps then
-					return nil
-				end
-				if data.o2jam then
-					return "O2Jam"
-				end
-				return getBMSJudgeRankName()
-			end,
-			click = function(event)
-				if event == "DeviceButton_left mouse button" then
-					changeBMSOption("JudgeRank", 1)
-				elseif event == "DeviceButton_right mouse button" then
-					changeBMSOption("JudgeRank", -1)
-				end
-			end,
-		},
-	}
-	-- DP / 10K: the 2P side's own lanes (SAME = the 1P option on both sides)
-	-- and FLIP (the sides swap)
-	local function dp()
-		return hasBMSArrange2P() and isBMSDoubleStyle(GAMESTATE:GetCurrentStyle())
-	end
-	local lanes2P = {
-		label = "LANES 2P",
-		value = getBMSArrange2PText,
-		click = function(event)
-			if event == "DeviceButton_left mouse button" then
-				changeBMSArrange2P(1)
-			elseif event == "DeviceButton_right mouse button" then
-				changeBMSArrange2P(-1)
-			end
-		end,
-	}
-	local flip = {
-		label = "FLIP",
-		value = function()
-			return getBMSFlip() and "On" or "Off"
-		end,
-		click = function(event)
-			if event == "DeviceButton_left mouse button" or event == "DeviceButton_right mouse button" then
-				toggleBMSFlip()
-			end
-		end,
-	}
-	-- one layout for SP (2x2: lanes, gauge / auto shift, judge) and one for
-	-- DP (user asked 2026-12-15, 2x3: lanes 1P, lanes 2P / gauge, auto shift
-	-- / judge, flip), the mode small under the grid; Refresh shows the one of
-	-- the key mode picked
-	local function layout(list, pitch, valuePx, modeY, forDP)
-		local f = Def.ActorFrame {
-			RefreshCommand = function(self)
-				self:visible(dp() == forDP)
-			end,
-		}
-		local cw = (RR - RL) / 2
-		for i, o in ipairs(list) do
-			local x = RL + ((i - 1) % 2) * cw
-			local y = y0 + math.floor((i - 1) / 2) * pitch
-			if type(o.label) == "function" then
-				f[#f + 1] = rxText(rxFont.normal, x, y + 14, 13, 0, cw - 16, function()
-					return string.upper(o.label())
-				end, rxColor("muted"))
-			else
-				f[#f + 1] = rxLabel(rxFont.normal, x, y + 14, 13, 0, string.upper(o.label), rxColor("muted"), cw - 16)
-			end
-			f[#f + 1] = rxText(rxFont.heavy, x, y + 46, valuePx, 0, cw - 16, function()
-				return o.value()
-			end, rxColor("white"))
-			f[#f + 1] = rxClick(x, y, cw - 8, pitch - 10, o.click, noTab)
-		end
-		-- the play mode, one line under the grid: BMS or O2Jam rules, Auto
-		-- lets the chart decide
-		local my = y0 + modeY
-		f[#f + 1] = rxLabel(rxFont.normal, RL, my, 13, 0, "MODE", rxColor("muted"), 80)
-		f[#f + 1] = rxText(rxFont.semibold, RL + 80, my, forDP and 17 or 20, 0, RR - RL - 96, function()
-			if not data.steps then
-				return nil
-			end
-			return getBMSPlayModeText(data.steps)
-		end, rxColor("text"))
-		f[#f + 1] = rxClick(RL, my - 14, RR - RL - 8, 28, function(event)
-			if event == "DeviceButton_left mouse button" then
-				changeBMSOption("PlayMode", 1)
-			elseif event == "DeviceButton_right mouse button" then
-				changeBMSOption("PlayMode", -1)
-			end
-		end, noTab)
-		return f
-	end
-	p[#p + 1] = layout(options, 92, 32, 184, false)
-	p[#p + 1] = layout({options[1], lanes2P, options[2], options[3], options[4], flip}, 78, 30, 3 * 78 + 6, true)
+local function twoSides()
+	return hasBMSArrange2P() and isBMSDoubleStyle(GAMESTATE:GetCurrentStyle())
 end
 
----------------------------------------------------------------------------
--- best score: lamp and DJ level, the EX score with its rate, the DJ level
--- bar, and one line of counts. A chart never played shows only NO PLAY.
----------------------------------------------------------------------------
-
 do
-	-- LOCAL on the card's switch (below): this profile's best
-	local lf = Def.ActorFrame {
-		RefreshCommand = function(self)
-			self:visible((BMSScoreCardMode or "local") == "local")
-		end,
-	}
-	p[#p + 1] = lf
-	-- r3: the middle column, under the options (the left was crowded)
-	local y0 = 600
-	local L, R = RL, RR
-	local PW = R - L
-	lf[#lf + 1] = rxLampChip(L, y0, 150, 28, 15, function()
-		if not data.steps then
-			return nil
-		end
-		return data.lamp or 0
-	end)
-	-- DJ level (O2Jam grade) and the way to the next one
-	lf[#lf + 1] = rxText(rxFont.bold, L + 172, y0 + 14, 30, 0, 120, function()
-		if data.o2jam then
-			return data.grade
-		end
-		local names = {"AAA", "AA", "A", "B", "C", "D", "E", "F"}
-		return data.dj and names[data.dj] or nil
-	end, function()
-		if data.o2jam and data.grade then
-			return getO2JamGradeColor(data.grade)
-		end
-		return rxColor("white")
-	end)
-
-	-- EX rate big (DMJam score on O2Jam), the EX score beside it
-	lf[#lf + 1] = rxText(rxFont.large, L, y0 + 84, 56, 0, 260, function()
-		if not data.bestEx then
-			return nil
-		end
-		if data.o2jam then
-			return string.format("%.3f", data.bestEx / 1000)
-		end
-		return string.format("%.2f%%", math.max(data.bestEx, 0) / data.maxEx * 100)
-	end, rxColor("white"))
-	lf[#lf + 1] = rxText(rxFont.normal, L + 280, y0 + 76, 22, 0, 200, function()
-		if not data.bestEx or data.o2jam then
-			return nil
-		end
-		return tostring(data.bestEx)
-	end, rxColor("text"))
-	lf[#lf + 1] = rxText(rxFont.normal, L + 280, y0 + 100, 15, 0, 300, function()
-		if not data.dj or data.o2jam or not data.bestEx then
-			return nil
-		end
-		local names = {"AAA", "AA", "A", "B", "C", "D", "E", "F"}
-		local diff = data.bestEx - data.nextEx
-		if data.dj == 1 then
-			return string.format("MAX %+d", diff)
-		end
-		return string.format("%s %+d", names[data.dj - 1] or "", diff)
-	end, rxColor("muted"))
-
-	-- the EX score bar with the A, AA and AAA borders
-	local by = y0 + 136
-	local bw = PW
-	lf[#lf + 1] = Def.ActorFrame {
-		RefreshCommand = function(self)
-			self:visible(data.bestEx ~= nil and not data.o2jam)
-		end,
-		rxBox(L, by, bw, 4, rxColor("line")),
-		Def.Quad {
-			InitCommand = function(self)
-				self:halign(0):valign(0):xy(L, by):zoomto(bw, 4):diffuse(rxColor("text"))
-			end,
-			RefreshCommand = function(self)
-				local r = (data.bestEx and not data.o2jam) and math.max(data.bestEx, 0) / data.maxEx or 0
-				self:finishtweening():cropright(1 - r)
-			end,
-		},
-		rxBox(L + bw * 6 / 9, by - 3, 1, 10, rxColor("muted")),
-		rxBox(L + bw * 7 / 9, by - 3, 1, 10, rxColor("muted")),
-		rxBox(L + bw * 8 / 9, by - 3, 1, 10, rxColor("muted")),
-	}
-
-	-- one line: miss count, max combo, clears
-	lf[#lf + 1] = rxText(rxFont.normal, L, by + 36, 16, 0, PW, function()
-		if not data.bestEx then
-			return nil
-		end
-		local parts = {}
-		if data.minMiss then
-			parts[#parts + 1] = "miss " .. data.minMiss
-		end
-		if data.maxCombo then
-			parts[#parts + 1] = "combo " .. data.maxCombo .. " / " .. (data.judged or 0)
-		end
-		parts[#parts + 1] = "clears " .. (data.clears or 0) .. " / " .. (data.plays or 0)
-		return table.concat(parts, "     ")
-	end, rxColor("muted"))
-
-	-- r9: VIEW RESULT opens the result screen of the best score (only when
-	-- the game kept its replay data, the result screen needs it)
-	local function canView()
-		return (BMSScoreCardMode or "local") == "local" and data.best ~= nil
-			and data.best.HasReplayData ~= nil and data.best:HasReplayData()
-	end
-	local vw, vh = 170, 30
-	local vx, vy = R - vw, by + 21
-	local viewHover = false
-	-- the button itself (white, lime under the mouse); the text over it
-	lf[#lf + 1] = UIElements.QuadButton(1, 1) .. {
-		InitCommand = function(self)
-			self:halign(0):valign(0):xy(vx, vy):zoomto(vw, vh)
-		end,
-		RefreshCommand = function(self)
-			self:visible(canView()):diffuse(viewHover and rxColor("lime") or rxColor("white"))
-		end,
-		MouseOverCommand = function(self)
-			viewHover = true
-			self:diffuse(rxColor("lime"))
-		end,
-		MouseOutCommand = function(self)
-			viewHover = false
-			self:diffuse(rxColor("white"))
-		end,
-		MouseDownCommand = function(self, params)
-			if params.event ~= "DeviceButton_left mouse button" or noTab() or not canView() then
-				return
-			end
-			SCREENMAN:GetTopScreen():ShowEvalScreenForScore(data.best)
-		end,
-	}
-	lf[#lf + 1] = rxText(rxFont.heavy, vx + vw / 2, vy + vh / 2, 16, 0.5, vw - 8, function()
-		return canView() and "VIEW RESULT" or nil
-	end, color("#0a0a0a"))
-
-	-- the best score's judgments: PGREAT GREAT GOOD BAD POOR
-	local jn = {"PGREAT", "GREAT", "GOOD", "BAD", "POOR"}
-	local jc = {"pg", "gr", "gd", "bd", "pr"}
-	local cw = PW / 5
-	for i = 1, 5 do
-		local x = L + (i - 1) * cw
-		lf[#lf + 1] = rxText(rxFont.semibold, x, by + 82, 14, 0, cw - 8, function()
-			return data.bestCounts and jn[i] or nil
-		end, rxColor(jc[i]))
-		lf[#lf + 1] = rxText(rxFont.bold, x, by + 112, 28, 0, cw - 8, function()
-			return data.bestCounts and tostring(data.bestCounts[i]) or nil
-		end, rxColor("white"))
-	end
-end
-
----------------------------------------------------------------------------
--- the score card's switch, top right of the card: LOCAL (this profile's
--- best, above), IR (the ranking site's top plays on the chart, the same
--- board as the Ranking window) and RIVALS (your rivals' best on the chart,
--- picked out of that board by the rivals list of the Rivals window). The
--- choice is kept while the game runs. A click on the list opens the
--- Ranking or Rivals window.
----------------------------------------------------------------------------
-
-BMSScoreCardMode = BMSScoreCardMode or "local"
--- the Rivals window's data (rivals7k.lua), its list is shared
-BMSRivals = BMSRivals or {mode = "passed", vsSide = "ahead"}
-
-do
-	local y0 = 600
-	local L, R = RL, RR
-	local PW = R - L
-	local RK = BMSRanking
-	local N = 7 -- rows shown
-	local rowH = 26
-	local listY = y0 + 70
-	-- the board of the chart under the wheel: site key, the steps it is
-	-- for, the board (nil while the site answers)
-	local sc = {}
-
-	local function online()
-		return RK ~= nil and RK.available ~= nil and RK.available()
-	end
-	local function loggedIn()
-		return online() and RK.loggedIn()
-	end
-	local function siteKey(steps)
-		if steps and getBMSSiteChartKey then
-			return getBMSSiteChartKey(steps)
-		end
-		return steps and steps:GetChartKey() or nil
-	end
-
-	-- the rivals list from the site (op=list, like the Rivals window),
-	-- asked again after a minute
-	local function splitOn(s, sep)
+	local y = 978
+	-- {the option's kind, text}, left to right
+	local function parts()
 		local out = {}
-		local start = 1
-		while true do
-			local i = s:find(sep, start, true)
-			if not i then
-				out[#out + 1] = s:sub(start)
-				return out
+		local function add(kind, text)
+			out[#out + 1] = {kind, text}
+		end
+		local lanes = getBMSArrangeText()
+		if getBMSOption("Arrange") == 1 then
+			lanes = "Lanes off"
+		end
+		if data.o2jam then
+			add("Arrange", lanes)
+			add("LNMod", "LN " .. getBMSOptionName("LNMod"))
+			if getBMSLNValue() then
+				add("LNValue", getBMSLNValueText())
 			end
-			out[#out + 1] = s:sub(start, i - 1)
-			start = i + #sep
-		end
-	end
-	local rivalsAsked
-	local function loadRivals()
-		local S = BMSRivals
-		if not loggedIn() then
-			return
-		end
-		local now = GetTimeSinceStart()
-		if S.list and S.listTime and now - S.listTime < 60 then
-			return
-		end
-		if rivalsAsked and now - rivalsAsked < 10 then
-			return
-		end
-		rivalsAsked = now
-		DLMAN:BMSRequest("POST", "/api/game/chat/rival", {op = "list", name = ""}, function(status, body)
-			local lines = {}
-			for _, l in ipairs(splitOn((body or ""):gsub("\r", ""), "\n")) do
-				if l ~= "" then
-					lines[#lines + 1] = splitOn(l, "\t")
+			add("JudgeRank", "Judge O2Jam")
+		else
+			if twoSides() then
+				add("Arrange", "1P " .. getBMSArrangeText())
+				add("Arrange2P", "2P " .. getBMSArrange2PText())
+				if getBMSFlip() then
+					add("Flip", "Flip")
 				end
-			end
-			if status ~= 200 or not lines[1] or lines[1][1] ~= "OK" then
-				sc.rivalsErr = status == 0 and "No connection to the ranking site"
-					or (lines[1] and lines[1][1] == "ERR" and lines[1][2]) or ("Site error " .. tostring(status))
 			else
-				sc.rivalsErr = nil
-				local list = {}
-				for i = 2, #lines do
-					local f = lines[i]
-					list[#list + 1] = {name = f[1] or "?", ahead = tonumber(f[2]) or 0, behind = tonumber(f[3]) or 0}
-				end
-				S.list = list
-				S.listTime = GetTimeSinceStart()
+				add("Arrange", lanes)
 			end
-			MESSAGEMAN:Broadcast("BMSRivalsRefresh")
-		end)
-	end
-
-	local function load(force)
-		sc.steps = data.steps
-		sc.ck = siteKey(data.steps)
-		sc.board = nil
-		sc.memo = nil
-		if BMSScoreCardMode == "local" or not sc.ck or not online() then
-			return
-		end
-		sc.board = RK.chart(sc.ck, force)
-		if BMSScoreCardMode == "rivals" then
-			loadRivals()
-		end
-	end
-
-	-- the board of this chart, nil while it loads or while the wheel moves
-	local function board()
-		if sc.steps ~= data.steps or not data.steps then
-			return nil
-		end
-		return sc.board
-	end
-
-	-- the rows shown: IR the top places (you in the last row when you are
-	-- below them), RIVALS the rivals who played it and you, by place
-	local function rows()
-		local b = board()
-		local key = tostring(b) .. BMSScoreCardMode .. tostring(BMSRivals.list)
-		if sc.memo and sc.memoKey == key then
-			return sc.memo
-		end
-		local out = {}
-		if b and not b.err then
-			if BMSScoreCardMode == "ir" then
-				for i = 1, math.min(N, #b.rows) do
-					out[i] = b.rows[i]
-				end
-				if b.me and b.me.rank > N then
-					out[N] = b.me
-				end
-			elseif BMSScoreCardMode == "rivals" then
-				local names = {}
-				for _, r in ipairs(BMSRivals.list or {}) do
-					names[string.lower(r.name)] = true
-				end
-				for _, row in ipairs(b.rows) do
-					if row == b.me or names[string.lower(row.name)] then
-						out[#out + 1] = row
-					end
-				end
-				if #out > N then
-					local mine
-					for i = N, #out do
-						if out[i] == b.me then
-							mine = b.me
-						end
-					end
-					for i = #out, N + 1, -1 do
-						out[i] = nil
-					end
-					if mine then
-						out[N] = mine
-					end
-				end
+			add("Gauge", getBMSOptionName("Gauge"))
+			if not getBMSAutoShift() then
+				add("AutoShift", "No auto shift")
+			elseif getBMSMinGauge() > 1 then
+				add("AutoShift", "Auto shift, min " .. getBMSOptionName("Gauge", getBMSMinGauge()))
+			else
+				add("AutoShift", "Auto shift")
 			end
+			add("JudgeRank", "Judge " .. getBMSJudgeRankName())
 		end
-		sc.memo, sc.memoKey = out, key
+		add("PlayMode", "Mode " .. getBMSPlayModeText(data.steps))
 		return out
 	end
 
-	local function rivalCount()
-		local n = 0
-		local b = board()
-		for _, row in ipairs(rows()) do
-			if not b or row ~= b.me then
-				n = n + 1
-			end
-		end
-		return n
-	end
-
-	-- the line over the list: players and your place, or why it is empty
-	local function status()
-		if not data.steps then
-			return nil
-		end
-		if not online() then
-			return "This build of the game has no ranking support"
-		end
-		if BMSScoreCardMode == "rivals" and not loggedIn() then
-			return "Log in to the ranking site (Ranking window) to see rivals"
-		end
-		local b = board()
-		if not b then
-			return "Loading..."
-		end
-		if b.err then
-			return b.err
-		end
-		if BMSScoreCardMode == "ir" then
-			if #b.rows == 0 then
-				return "No scores on this chart yet"
-			end
-			local s = string.format("%d player%s", b.players or #b.rows, (b.players or #b.rows) == 1 and "" or "s")
-			if b.me then
-				s = s .. string.format("     you #%d", b.me.rank)
-			elseif loggedIn() then
-				s = s .. "     you: not played"
-			end
-			return s
-		end
-		if sc.rivalsErr and not BMSRivals.list then
-			return sc.rivalsErr
-		end
-		if not BMSRivals.list then
-			return "Loading rivals..."
-		end
-		if #BMSRivals.list == 0 then
-			return "No rivals yet, add them in the Rivals window"
-		end
-		local n = rivalCount()
-		if n == 0 then
-			return string.format("None of your %d rival%s played this chart", #BMSRivals.list, #BMSRivals.list == 1 and "" or "s")
-		end
-		local s = string.format("%d of %d rival%s played it", n, #BMSRivals.list, #BMSRivals.list == 1 and "" or "s")
-		if b.me then
-			s = s .. string.format("     you #%d", b.me.rank)
-		end
-		return s
-	end
-
-	local function openWindow(to)
-		local from = getTabIndex()
-		if to == 10 then
-			BMSRankingMode = "ir"
-		end
-		setTabIndex(to)
-		MESSAGEMAN:Broadcast("TabChanged", {from = from, to = to})
-	end
-
-	local f = Def.ActorFrame {
+	local MAX_PARTS = 8
+	local ROOM = 900
+	local textColor = color("#d8d8d8")
+	local kinds = {}
+	local line = Def.ActorFrame {
+		InitCommand = function(self)
+			self:xy(L, y)
+		end,
 		RefreshCommand = function(self)
-			self:visible(BMSScoreCardMode ~= "local" and data.steps ~= nil)
-		end,
-		-- the wheel stopped on a chart (the chart is read by then)
-		HeavyCommand = function(self)
-			self:queuecommand("Load")
-		end,
-		LoadCommand = function(self)
-			load(false)
-			self:playcommand("Refresh")
-		end,
-		RXScoreCardModeMessageCommand = function(self)
-			self:playcommand("Load")
-		end,
-		BMSBoardLoadedMessageCommand = function(self, params)
-			if params and params.chartkey == sc.ck and RK.cache[sc.ck] then
-				sc.board = RK.cache[sc.ck].board
-				sc.memo = nil
-				self:playcommand("Refresh")
-			end
-		end,
-		BMSRivalsRefreshMessageCommand = function(self)
-			if BMSScoreCardMode == "rivals" then
-				sc.memo = nil
-				self:playcommand("Refresh")
-			end
-		end,
-		BMSLoginChangedMessageCommand = function(self)
-			BMSRivals.list, BMSRivals.listTime = nil, nil
-			self:queuecommand("Load")
-		end,
-		BMSScoreUploadedMessageCommand = function(self)
-			self:queuecommand("Load")
-		end,
-	}
-
-	f[#f + 1] = rxText(rxFont.normal, L, y0 + 14, 16, 0, PW - 230, status, function()
-		local b = board()
-		if b and b.err then
-			return color("#ff7777")
-		end
-		return rxColor("muted")
-	end)
-
-	-- columns
-	local cx = {
-		rank = L + 30, lamp = L + 42, name = L + 56, lampText = L + 300,
-		ex = L + 384, rate = L + 470, bp = R - 4,
-	}
-	local heads = {
-		{"#", cx.rank, 1}, {"PLAYER", cx.name, 0}, {"LAMP", cx.lampText, 0.5},
-		{"EX", cx.ex, 1}, {"RATE", cx.rate, 1}, {"BP", cx.bp, 1},
-	}
-	for _, h in ipairs(heads) do
-		f[#f + 1] = rxText(rxFont.normal, h[2], y0 + 50, 12, h[3], 120, function()
-			if #rows() == 0 then
-				return nil
-			end
-			-- O2Jam: the score is in the RATE column
-			if h[1] == "EX" and isO2JamPlay() then
-				return nil
-			end
-			if h[1] == "RATE" and isO2JamPlay() then
-				return "SCORE"
-			end
-			return h[1]
-		end, rxColor("muted"))
-	end
-
-	for i = 1, N do
-		local y = listY + (i - 1) * rowH
-		local function row()
-			return rows()[i]
-		end
-		local function isMe()
-			local b = board()
-			return b ~= nil and b.me ~= nil and row() == b.me
-		end
-		local function field(get)
-			return function()
-				local r = row()
-				if not r then
-					return nil
+			local list = parts()
+			local z = rxZoom(rxFont.semibold, 19)
+			local x = 0
+			for i = 1, MAX_PARTS do
+				local f = self:GetChild("Part" .. i)
+				local part = list[i]
+				kinds[i] = part and part[1]
+				f:visible(part ~= nil)
+				if part then
+					local text = f:GetChild("Text")
+					text:settext(part[2])
+					local w = text:GetWidth() * z
+					f:x(x):GetChild("Glow"):zoomto(w + 16, 30)
+					x = x + w + 34
 				end
-				return get(r)
 			end
-		end
-		-- your row is lit, every other row a little
-		f[#f + 1] = Def.Quad {
-			InitCommand = function(self)
-				self:halign(0):valign(0.5):xy(L - 6, y):zoomto(PW + 12, rowH - 3)
-			end,
-			RefreshCommand = function(self)
-				local r = row()
-				self:visible(r ~= nil)
-				if r then
-					if isMe() then
-						self:diffuse(rxColor("white", 0.12))
-					else
-						self:diffuse(rxColor("white", i % 2 == 0 and 0.04 or 0))
-					end
-				end
-			end,
-		}
-		f[#f + 1] = rxText(rxFont.normal, cx.rank, y, 16, 1, 40, field(function(r)
-			return tostring(r.rank)
-		end), rxColor("muted"))
-		f[#f + 1] = Def.Quad {
-			InitCommand = function(self)
-				self:halign(0):valign(0.5):xy(cx.lamp, y):zoomto(5, rowH - 9)
-			end,
-			RefreshCommand = function(self)
-				local r = row()
-				self:visible(r ~= nil)
-				if r then
-					self:diffuse(rxSiteLampColor(r.lamp))
-				end
-			end,
-		}
-		f[#f + 1] = rxText(rxFont.semibold, cx.name, y, 17, 0, cx.lampText - 50 - cx.name, field(function(r)
-			return r.name
-		end), function()
-			return isMe() and rxColor("white") or rxColor("text")
-		end)
-		f[#f + 1] = rxText(rxFont.bold, cx.lampText, y, 13, 0.5, 90, field(function(r)
-			return getBMSLampInfo(r.lamp, 1)
-		end), function()
-			local r = row()
-			return r and rxSiteLampColor(r.lamp) or rxColor("muted")
-		end)
-		f[#f + 1] = rxText(rxFont.normal, cx.ex, y, 16, 1, 70, field(function(r)
-			if isO2JamPlay() then
-				return nil
-			end
-			return tostring(r.ex)
-		end), rxColor("text"))
-		f[#f + 1] = rxText(rxFont.semibold, cx.rate, y, 17, 1, 100, field(function(r)
-			return RK.rate(board(), r, RK.chartNotes())
-		end), rxColor("white"))
-		f[#f + 1] = rxText(rxFont.normal, cx.bp, y, 16, 1, 50, field(function(r)
-			return tostring(r.bp or "")
-		end), rxColor("muted"))
-	end
-
-	-- a click on the list opens the whole board (Ranking) or the rivals
-	f[#f + 1] = rxText(rxFont.normal, R, listY + N * rowH - 4, 12, 1, PW, function()
-		if #rows() == 0 then
-			return nil
-		end
-		return BMSScoreCardMode == "rivals" and "click for the Rivals window" or "click for the full ranking"
-	end, rxColor("muted", 0.7))
-	f[#f + 1] = rxClick(L - 6, y0 + 36, PW + 12, listY + N * rowH - y0 - 36, function(event)
-		if event ~= "DeviceButton_left mouse button" or BMSScoreCardMode == "local" then
-			return
-		end
-		openWindow(BMSScoreCardMode == "rivals" and 13 or 10)
-	end, function()
-		return noTab() or BMSScoreCardMode == "local"
-	end)
-	p[#p + 1] = f
-
-	-- the switch
-	local modes = {{"local", "LOCAL"}, {"ir", "IR"}, {"rivals", "RIVALS"}}
-	local bw, gap = 66, 4
-	for i, m in ipairs(modes) do
-		local x = R - (#modes - i + 1) * bw - (#modes - i) * gap
-		p[#p + 1] = Def.Quad {
-			InitCommand = function(self)
-				self:halign(0):valign(0):xy(x, y0):zoomto(bw, 28)
-			end,
-			RefreshCommand = function(self)
-				self:visible(data.steps ~= nil)
-				-- r3 Poster: the picked one is a lime block, the others bare text
-				self:diffuse(BMSScoreCardMode == m[1] and rxColor("lime") or rxColor("white", 0))
-			end,
-		}
-		p[#p + 1] = rxText(rxFont.heavy, x + bw / 2, y0 + 14, 15, 0.5, bw - 6, function()
-			return data.steps and m[2] or nil
-		end, function()
-			return BMSScoreCardMode == m[1] and color("#0a0a0a") or rxColor("muted")
-		end)
-		p[#p + 1] = rxClick(x, y0, bw, 28, function(event)
-			if event ~= "DeviceButton_left mouse button" or BMSScoreCardMode == m[1] then
+			-- two sides have more to say
+			self:zoom(math.min(1, ROOM / math.max(x, 1)))
+		end,
+		RXOptionsMessageCommand = function(self, params)
+			if params.open then
 				return
 			end
-			BMSScoreCardMode = m[1]
-			MESSAGEMAN:Broadcast("RXScoreCardMode")
-		end, noTab)
-	end
-	-- the switch and the local score follow the mode
-	p[#p + 1] = Def.Actor {
-		RXScoreCardModeMessageCommand = function(self)
-			self:GetParent():playcommand("Refresh")
+			for i = 1, MAX_PARTS do
+				if kinds[i] and params.changed and params.changed[kinds[i]] then
+					self:GetChild("Part" .. i):playcommand("Light")
+				end
+			end
 		end,
 	}
+	for i = 1, MAX_PARTS do
+		line[#line + 1] = Def.ActorFrame {
+			Name = "Part" .. i,
+			Def.Quad {
+				Name = "Glow",
+				InitCommand = function(self)
+					self:halign(0):x(-8):diffuse(rxColor("lime", 0))
+				end,
+				LightCommand = function(self)
+					self:stoptweening():diffusealpha(1):sleep(0.7):linear(0.4):diffusealpha(0)
+				end,
+			},
+			LoadFont(rxFont.semibold) .. {
+				Name = "Text",
+				InitCommand = function(self)
+					self:halign(0):zoom(rxZoom(rxFont.semibold, 19)):diffuse(textColor)
+				end,
+				LightCommand = function(self)
+					self:stoptweening():diffuse(color("#0a0a0a")):sleep(0.7):linear(0.4):diffuse(textColor)
+				end,
+			},
+		}
+	end
+	p[#p + 1] = line
+
+	p[#p + 1] = rxLabel(rxFont.normal, 1116, y, 16, 1, "hold for options", rxColor("muted"))
+	-- the key, an outline
+	local kx, ky, kw, kh = 1130, y - 14, 70, 28
+	local edge = rxColor("dim")
+	p[#p + 1] = rxBox(kx, ky, kw, 1.5, edge)
+	p[#p + 1] = rxBox(kx, ky + kh - 1.5, kw, 1.5, edge)
+	p[#p + 1] = rxBox(kx, ky, 1.5, kh, edge)
+	p[#p + 1] = rxBox(kx + kw - 1.5, ky, 1.5, kh, edge)
+	p[#p + 1] = rxLabel(rxFont.heavy, kx + kw / 2, y, 14, 0.5, "SHIFT", color("#b8b8b8"))
+	p[#p + 1] = rxClick(L - 20, y - 24, HW + 40, 48, function(event)
+		if event == "DeviceButton_left mouse button" then
+			MESSAGEMAN:Broadcast("RXOptionsToggle")
+		end
+	end, noTab)
 end
 
--- the tab windows go over the panels
-t[#t + 1] = tabWindows
+-- the options themselves, over the panels
+t[#t + 1] = LoadActor("shiftoptions.lua", {
+	data = function()
+		return data
+	end,
+	dp = twoSides,
+	preview = function()
+		return previewUp
+	end,
+})
 
 -- Enter in the lane picker: start the song with the picked lanes once the
 -- picker has closed

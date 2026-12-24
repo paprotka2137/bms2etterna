@@ -1167,6 +1167,8 @@ local function noteskinScratchWidth()
 	end
 	return 64
 end
+-- the chart preview (BGAnimations/_chartpreview.lua) moves its columns too
+NotefieldScratchWidth = noteskinScratchWidth
 
 -- {cols, gap, shift[i], x[i], width[i], left, right, center, total, halves}
 -- in notefield pixels (before the notefield's own zoom), x relative to its

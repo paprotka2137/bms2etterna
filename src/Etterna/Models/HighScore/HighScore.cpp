@@ -17,6 +17,9 @@
 #include "Etterna/Models/Misc/PlayerStageStats.h"
 #include "Etterna/Singletons/ReplayManager.h"
 #include "Etterna/Models/Misc/PlayerOptions.h"
+#include "Etterna/Actor/Gameplay/LifeMeterBar.h"
+#include "Etterna/Singletons/SongManager.h"
+#include "Etterna/Singletons/GameManager.h"
 
 #include <algorithm>
 #include <cmath>
@@ -26,6 +29,17 @@
 #include <utility>
 
 #include "Etterna/Singletons/ScoreManager.h"
+
+// how many lanes the chart of a score has (7K when the chart isn't loaded)
+static auto
+ColumnsOfChart(const std::string& chartKey) -> int
+{
+	const auto* steps =
+	  SONGMAN != nullptr ? SONGMAN->GetStepsByChartkey(chartKey) : nullptr;
+	return steps != nullptr
+			 ? GAMEMAN->GetStepsTypeInfo(steps->m_StepsType).iNumTracks
+			 : 7;
+}
 
 struct HighScoreImpl
 {
@@ -189,8 +203,8 @@ HighScoreImpl::CreateEttNode() const -> XNode*
 	}
 	{
 		// the lane order of a RANDOM play, for the upload script and the site
-		const auto lanes =
-		  NoteDataUtil::BMSLaneOrderFromMods(sModifiers, stage_seed);
+		const auto lanes = NoteDataUtil::BMSLaneOrderFromMods(
+		  sModifiers, stage_seed, ColumnsOfChart(ChartKey));
 		if (!lanes.empty()) {
 			pNode->AppendChild("BMSLanes", lanes);
 		}
@@ -597,8 +611,8 @@ HighScore::GetEmptyPoors() const -> int
 auto
 HighScore::GetBMSLaneOrder() const -> std::string
 {
-	return NoteDataUtil::BMSLaneOrderFromMods(m_Impl->sModifiers,
-											  m_Impl->stage_seed);
+	return NoteDataUtil::BMSLaneOrderFromMods(
+	  m_Impl->sModifiers, m_Impl->stage_seed, ColumnsOfChart(m_Impl->ChartKey));
 }
 
 // Each hit of the replay judged on the rank played and on the new one: the
@@ -1844,6 +1858,52 @@ class LunaHighScore : public Luna<HighScore>
 	DEFINE_METHOD(GetChartKey, GetChartKey())
 	DEFINE_METHOD(GetEmptyPoorCount, GetEmptyPoors())
 	DEFINE_METHOD(GetBMSLaneOrder, GetBMSLaneOrder())
+	// 7k: GetBMSGaugeGraph(gauge 0 EASY .. 4 DEATH, rank 1 EASY .. 4 VERY
+	// HARD, last_second, samples) gives that gauge of the play replayed from
+	// its replay with the notes judged on that rank (nil rank: the chart's
+	// own, which the gauge plays on), as samples 0-1 up to last_second like
+	// PlayerStageStats:GetBMSGaugeRecord; nil when it can't (no replay,
+	// O2Jam, dan course)
+	static auto GetBMSGaugeGraph(T* p, lua_State* L) -> int
+	{
+		const auto gauge = IArg(1);
+		int rank;
+		if (lua_isnoneornil(L, 2)) {
+			auto* steps = SONGMAN->GetStepsByChartkey(p->GetChartKey());
+			std::string source;
+			auto r = steps != nullptr
+					   ? BMSJudgeRankFromChartRank(LifeMeterBar::GetBMSRank(
+						   steps->m_pSong, steps, source))
+					   : BMSJudgeRank_Invalid;
+			if (r == BMSJudgeRank_Invalid)
+				r = BMSJudgeRankFromModifiers(p->GetModifiers());
+			rank = r;
+		} else
+			rank = IArg(2) - 1;
+		const auto last_second = FArg(3);
+		auto samples = 100;
+		if (lua_gettop(L) >= 4 && !lua_isnil(L, 4))
+			samples = std::max(IArg(4), 1);
+		std::map<float, float> rec;
+		if (!LifeMeterBar::ReplayBMSGauge(*p, gauge, rank, rec) ||
+			rec.empty()) {
+			lua_pushnil(L);
+			return 1;
+		}
+		lua_createtable(L, samples, 0);
+		for (auto i = 0; i < samples; ++i) {
+			const auto t = samples > 1
+							 ? SCALE(i, 0, static_cast<float>(samples) - 1.0f,
+									 0.0f, last_second)
+							 : last_second;
+			const auto later = rec.upper_bound(t);
+			const auto v = later == rec.begin() ? later->second
+												: std::prev(later)->second;
+			lua_pushnumber(L, v);
+			lua_rawseti(L, -2, i + 1);
+		}
+		return 1;
+	}
 	// 7k: GetBMSRejudge(rank 1 EASY .. 4 VERY HARD) gives the score judged
 	// on that judge rank, {TapNoteScore_W1 = n, ..., MaxCombo = n}, nil when
 	// its replay can't be read
@@ -1905,6 +1965,7 @@ class LunaHighScore : public Luna<HighScore>
 		ADD_METHOD(GetEmptyPoorCount);
 		ADD_METHOD(GetBMSLaneOrder);
 		ADD_METHOD(GetBMSRejudge);
+		ADD_METHOD(GetBMSGaugeGraph);
 		ADD_METHOD(GetReplayType);
 		ADD_METHOD(GetReplay);
 		ADD_METHOD(GetJudgmentString);

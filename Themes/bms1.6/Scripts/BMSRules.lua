@@ -7,7 +7,9 @@ function isBMSStyle(style)
 	if style.IsBMS then
 		return style:IsBMS()
 	end
-	return isBMSStyle(style)
+	-- an engine without Style:IsBMS: 7 columns is 7k (calling isBMSStyle
+	-- here again never returned)
+	return style:ColumnsPerPlayer() == 7
 end
 
 -- charts played by BMS rules: 7k and DP (14K, 10K)
@@ -15,6 +17,8 @@ local bmsStepsTypes = {
 	StepsType_Kb7_Single = true,
 	StepsType_Kb7_Double14 = true,
 	StepsType_Kb7_Double10 = true,
+	-- 9K (like Res Extensa)
+	StepsType_Kb7_Nine = true,
 }
 function isBMSStepsType(stt)
 	return bmsStepsTypes[stt] == true
@@ -711,9 +715,15 @@ end
 function bmsScoreInViewForKey(score, chartKey)
 	return bmsScoreInView(score, SONGMAN:GetStepsByChartKey(chartKey))
 end
--- changes when the play mode or the rate does: caches of lamps start over
+-- changes when the play mode, the rate or the key mode does: caches of lamps
+-- start over
 function getBMSViewKey()
-	return getBMSPlayMode() .. ":" .. string.format("%.3f", getBMSViewRate())
+	return getBMSPlayMode() .. ":" .. string.format("%.3f", getBMSViewRate()) .. ":" .. (getPickedKeyMode() or "")
+end
+
+-- the key mode picked in the song select ("StepsType_Kb7_Nine"...), nil for ALL
+function getPickedKeyMode()
+	return FILTERMAN and FILTERMAN.GetKeyModeFilter and FILTERMAN:GetKeyModeFilter() or nil
 end
 
 -- O2Jam judgments of a score: COOL GOOD BAD MISS
@@ -991,23 +1001,59 @@ function getBestBMSLampFrame(chartKey)
 	return best
 end
 
--- the hardest 7k chart of a song. Enum.Reverse builds a new table on every
+-- the hardest chart of a list. Enum.Reverse builds a new table on every
 -- call, so the order is read once (the wheel asks this for every bar it moves)
 local difficultyOrder
-function getBMSSongSteps(song)
+local function hardest(charts)
 	if not difficultyOrder then
 		difficultyOrder = Enum.Reverse(Difficulty)
 	end
 	local best, bestOrder
-	for _, st in ipairs(song:GetAllSteps()) do
-		if st:GetStepsType() == "StepsType_Kb7_Single" then
-			local o = difficultyOrder[st:GetDifficulty()]
-			if best == nil or o > bestOrder then
-				best, bestOrder = st, o
-			end
+	for _, st in ipairs(charts) do
+		local o = difficultyOrder[st:GetDifficulty()]
+		if best == nil or o > bestOrder then
+			best, bestOrder = st, o
 		end
 	end
 	return best
+end
+
+-- the hardest 7k chart of a song, nil without one (the dan courses, the
+-- difficulty tables)
+function getBMSSongSteps(song)
+	local charts = {}
+	for _, st in ipairs(song:GetAllSteps()) do
+		if st:GetStepsType() == "StepsType_Kb7_Single" then
+			charts[#charts + 1] = st
+		end
+	end
+	return hardest(charts)
+end
+
+-- the charts a song's wheel row stands for: the ones of the key mode picked
+-- in the song select, else its 7k charts, else all it has (a song with only
+-- 9K, 10K or DP charts)
+function getBMSRowCharts(song)
+	local mode = getPickedKeyMode()
+	local picked, sp, all = {}, {}, {}
+	for _, st in ipairs(song:GetAllSteps()) do
+		local stt = st:GetStepsType()
+		if isBMSStepsType(stt) then
+			all[#all + 1] = st
+			if stt == mode then
+				picked[#picked + 1] = st
+			end
+			if stt == "StepsType_Kb7_Single" then
+				sp[#sp + 1] = st
+			end
+		end
+	end
+	return #picked > 0 and picked or #sp > 0 and sp or all
+end
+
+-- the hardest of them, what the row shows the level, tables and LN tag of
+function getBMSRowSteps(song)
+	return hardest(getBMSRowCharts(song))
 end
 
 -- level shown for a 7k chart and the ECFN level color (0 OTHER 1 BEGINNER

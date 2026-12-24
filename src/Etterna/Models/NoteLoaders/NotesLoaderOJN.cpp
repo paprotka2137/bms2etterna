@@ -15,6 +15,9 @@
 #include "Core/Services/Locator.hpp"
 #include "RageUtil/File/RageFile.h"
 #include "RageUtil/File/RageFileManager.h"
+#include "RageUtil/File/RageFileDriver.h"
+#include "RageUtil/File/RageFileDriverMemory.h"
+#include "RageUtil/Utils/RageUtil_FileDB.h"
 #include "RageUtil/Utils/RageUtil.h"
 
 #include <algorithm>
@@ -27,7 +30,10 @@
 #include <cstdint>
 #include <cstring>
 #include <cctype>
+#include <list>
 #include <map>
+#include <memory>
+#include <mutex>
 #include <set>
 
 /* O2Jam charts.
@@ -295,6 +301,10 @@ ParseOJM(const std::string& d, std::vector<OJMSample>& out)
 		for (int i = 0; i < count && off + 52 <= d.size(); i++) {
 			const auto size = static_cast<size_t>(Get<int32_t>(d, off + 32));
 			const auto codec = Get<int16_t>(d, off + 36);
+			// the top bit marks a background sample too, also with codec 5
+			// (Croatian Rhapsody Remix, o2ma176: its song shared id 0)
+			const auto background =
+			  codec == 0 || (Get<uint32_t>(d, off + 40) & 0x80000000u) != 0;
 			const auto ref = Get<int16_t>(d, off + 44);
 			off += 52;
 			if (off + size > d.size())
@@ -308,7 +318,7 @@ ParseOJM(const std::string& d, std::vector<OJMSample>& out)
 				for (size_t j = 0; j + 3 < data.size(); j += 4)
 					for (int k = 0; k < 4; k++)
 						data[j + k] ^= mask[k];
-			out.push_back({ codec == 0 ? 1000 + ref : ref, "ogg", data });
+			out.push_back({ background ? 1000 + ref : ref, "ogg", data });
 		}
 		return true;
 	}
@@ -564,16 +574,16 @@ ReadChart(const std::string& block, float headerBpm, Steps& out)
 			  { row, p.channel, value, Get<uint8_t>(block, at + 3) });
 		}
 	}
-	std::stable_sort(events.begin(), events.end(), [](auto& a, auto& b) {
-		return a.row < b.row;
-	});
-
 	/* Charters skip a stretch of a chart (often the first beat) with an
 	 * absurd bpm such as 2^32, which makes it take no time. Taken as a bpm,
 	 * the lead-in before beat 0 runs at it and the song position goes to
 	 * hundreds of millions of beats below zero, which the engine treats as
 	 * fatal. Such a stretch is a warp: it lasts until the next sane bpm,
-	 * and the bpm before it carries on. */
+	 * and the bpm before it carries on. O2Jam hits a note in the stretch
+	 * at the instant it takes, but the engine can't judge a note in a warp
+	 * (Angelus): such notes move to the warp's end, which is the same time.
+	 */
+	std::vector<std::pair<int, int>> warps; // [start, end) rows
 	{
 		std::stable_sort(bpms.begin(), bpms.end(), [](auto& a, auto& b) {
 			return a.first < b.first;
@@ -586,8 +596,7 @@ ReadChart(const std::string& block, float headerBpm, Steps& out)
 				continue;
 			}
 			if (warpStart != -1 && row > warpStart)
-				td.AddSegment(
-				  WarpSegment(warpStart, NoteRowToBeat(row - warpStart)));
+				warps.emplace_back(warpStart, row);
 			warpStart = -1;
 			td.SetBPMAtRow(row, bpm);
 		}
@@ -595,10 +604,19 @@ ReadChart(const std::string& block, float headerBpm, Steps& out)
 			const auto end = BeatToNoteRow(
 			  static_cast<float>(measureBeat[lastMeasure + 1]));
 			if (end > warpStart)
-				td.AddSegment(
-				  WarpSegment(warpStart, NoteRowToBeat(end - warpStart)));
+				warps.emplace_back(warpStart, end);
 		}
+		for (const auto& [start, end] : warps)
+			td.AddSegment(WarpSegment(start, NoteRowToBeat(end - start)));
 	}
+	for (auto& e : events)
+		for (const auto& [start, end] : warps)
+			if (start <= e.row && e.row < end)
+				e.row = end;
+
+	std::stable_sort(events.begin(), events.end(), [](auto& a, auto& b) {
+		return a.row < b.row;
+	});
 
 	for (const auto& e : events) {
 		const auto index = keysound(e.value, e.type);
@@ -719,6 +737,308 @@ ReadChart(const std::string& block, float headerBpm, Steps& out)
 	return true;
 }
 
+/* O2Jam keeps every .ojn/.ojm loose in one folder (its Music folder). Such
+ * charts are read where they lie, and nothing is written next to them: each
+ * one is a song folder that exists only in memory, /@o2jam/<pack>/<chart>/,
+ * served by the driver below. It holds the .ojn (read from the pack folder),
+ * and _o2jam/ with the samples and cover, which are taken out of the .ojm and
+ * .ojn when something first asks for them and kept for a few songs. */
+const std::string VIRTUAL_ROOT = "/@o2jam/";
+// older builds gave loose charts real folders under <pack>/_o2jam/
+const std::string LOOSE_HOLDER = "_o2jam";
+const std::string LOOSE_NOTE = "o2jam-chart.txt";
+const size_t BANKS_KEPT = 4;
+
+std::string
+WithSlash(std::string d)
+{
+	if (!d.empty() && d.back() != '/')
+		d += '/';
+	return d;
+}
+
+// "a/b/c/" -> "a/b/", "c"
+void
+SplitLast(const std::string& dir, std::string& parent, std::string& last)
+{
+	auto d = dir;
+	while (!d.empty() && d.back() == '/')
+		d.pop_back();
+	const auto at = d.rfind('/');
+	parent = at == std::string::npos ? "" : d.substr(0, at + 1);
+	last = at == std::string::npos ? d : d.substr(at + 1);
+}
+
+// removes a chart folder an older build made under <pack>/_o2jam/
+void
+RemoveLooseHolder(const std::string& dir)
+{
+	std::vector<std::string> files;
+	FILEMAN->GetDirListing(dir + SAMPLE_DIR + "*", files, ONLY_FILE, true);
+	for (const auto& f : files)
+		FILEMAN->Remove(f);
+	FILEMAN->Remove(dir + LOOSE_HOLDER); // its samples folder
+	files.clear();
+	FILEMAN->GetDirListing(dir + "*", files, ONLY_FILE, true);
+	for (const auto& f : files)
+		FILEMAN->Remove(f);
+	auto self = dir;
+	while (!self.empty() && self.back() == '/')
+		self.pop_back();
+	FILEMAN->Remove(self);
+}
+
+struct LooseChart
+{
+	std::string vdir;  // "/<pack>/<stem>/", inside the driver
+	std::string pack;  // the real pack folder, with a slash
+	std::string chart; // .ojn file name
+	std::string bank;  // .ojm file name, or empty
+	bool populated = false;
+};
+
+struct LooseFiles
+{
+	std::vector<std::string> samples;		   // "_o2jam/0001.ogg", by id
+	std::map<std::string, std::string> data; // lower-case name -> bytes
+};
+
+class LooseChartDriver : public RageFileDriver
+{
+  public:
+	LooseChartDriver()
+	  : RageFileDriver(new NullFilenameDB)
+	{
+	}
+
+	void Register(const LooseChart& c, int ojnSize, int hash)
+	{
+		std::lock_guard<std::mutex> lk(m_Mutex);
+		const auto key = make_lower(c.vdir);
+		auto it = m_Charts.find(key);
+		if (it != m_Charts.end() && it->second.chart != c.chart)
+			FDB->DelFile(it->second.vdir + it->second.chart);
+		auto& slot = m_Charts[key];
+		const auto keepFiles = it != m_Charts.end() &&
+							   slot.chart == c.chart && slot.bank == c.bank &&
+							   m_Hashes[key] == hash;
+		const auto populated = keepFiles && slot.populated;
+		slot = c;
+		slot.populated = populated;
+		m_Hashes[key] = hash;
+		if (!keepFiles)
+			Drop(key);
+		FDB->AddFile(c.vdir + c.chart, ojnSize, hash);
+		FDB->AddFile(c.vdir + SAMPLE_DIR, 0, 0);
+	}
+
+	// forgets the pack's charts that aren't in live (keys of Register)
+	void Forget(const std::string& packName, const std::set<std::string>& live)
+	{
+		std::lock_guard<std::mutex> lk(m_Mutex);
+		const auto prefix = make_lower("/" + packName + "/");
+		for (auto it = m_Charts.begin(); it != m_Charts.end();) {
+			if (it->first.compare(0, prefix.size(), prefix) == 0 &&
+				live.count(it->first) == 0u) {
+				FDB->DelFile(it->second.vdir + it->second.chart);
+				Drop(it->first);
+				m_Hashes.erase(it->first);
+				it = m_Charts.erase(it);
+			} else
+				++it;
+		}
+	}
+
+	// the samples of the chart in song folder sDir (/@o2jam/...), by id
+	std::vector<std::string> Samples(const std::string& sDir)
+	{
+		std::lock_guard<std::mutex> lk(m_Mutex);
+		auto files = Load(make_lower(WithSlash(sDir.substr(VIRTUAL_ROOT.size() - 1))));
+		return files ? files->samples : std::vector<std::string>();
+	}
+
+	RageFileBasic* Open(const std::string& sPath, int iMode, int& iErr) override
+	{
+		if ((iMode & RageFile::WRITE) != 0) {
+			iErr = ERROR_WRITING_NOT_SUPPORTED;
+			return nullptr;
+		}
+		iErr = ENOENT;
+		std::string key, rest;
+		if (!KeyOf(sPath, key, rest))
+			return nullptr;
+		std::string bytes;
+		{
+			std::lock_guard<std::mutex> lk(m_Mutex);
+			auto it = m_Charts.find(key);
+			if (it == m_Charts.end())
+				return nullptr;
+			if (make_lower(rest) == make_lower(it->second.chart)) {
+				const auto real = it->second.pack + it->second.chart;
+				if (!ReadWholeFile(real, bytes))
+					return nullptr;
+			} else {
+				auto files = Load(key);
+				if (!files)
+					return nullptr;
+				auto f = files->data.find(make_lower(rest));
+				if (f == files->data.end())
+					return nullptr;
+				bytes = f->second;
+			}
+		}
+		auto* file = new RageFileObjMem();
+		file->PutString(bytes);
+		return file;
+	}
+
+	void GetDirListing(const std::string& sPath,
+					   std::vector<std::string>& asAddTo,
+					   DirListingReturnFilter returnFilter,
+					   bool bReturnPathToo) override
+	{
+		Ensure(sPath);
+		RageFileDriver::GetDirListing(
+		  sPath, asAddTo, returnFilter, bReturnPathToo);
+	}
+	RageFileManager::FileType GetFileType(const std::string& sPath) override
+	{
+		Ensure(sPath);
+		return RageFileDriver::GetFileType(sPath);
+	}
+	int GetFileSizeInBytes(const std::string& sPath) override
+	{
+		Ensure(sPath);
+		return RageFileDriver::GetFileSizeInBytes(sPath);
+	}
+	int GetFileHash(const std::string& sPath) override
+	{
+		Ensure(sPath);
+		return RageFileDriver::GetFileHash(sPath);
+	}
+	void FlushDirCache(const std::string& /* sPath */) override {}
+
+  private:
+	std::mutex m_Mutex;
+	std::map<std::string, LooseChart> m_Charts; // lower-case vdir ->
+	std::map<std::string, int> m_Hashes;
+	std::list<std::pair<std::string, std::shared_ptr<LooseFiles>>> m_Kept;
+
+	// "/pack/stem/rest" -> "/pack/stem/" (lower case), "rest"
+	static bool KeyOf(const std::string& path,
+					  std::string& key,
+					  std::string& rest)
+	{
+		size_t at = path.empty() || path[0] != '/' ? 0 : 1;
+		const auto a = path.find('/', at);
+		if (a == std::string::npos)
+			return false;
+		const auto b = path.find('/', a + 1);
+		if (b == std::string::npos)
+			return false;
+		key = make_lower("/" + path.substr(at, b + 1 - at));
+		rest = path.substr(b + 1);
+		return true;
+	}
+
+	void Drop(const std::string& key)
+	{
+		for (auto it = m_Kept.begin(); it != m_Kept.end(); ++it)
+			if (it->first == key) {
+				m_Kept.erase(it);
+				return;
+			}
+	}
+
+	// the samples and cover only exist once something looks inside _o2jam/
+	void Ensure(const std::string& sPath)
+	{
+		std::string key, rest;
+		if (!KeyOf(sPath, key, rest) ||
+			make_lower(rest).compare(0, SAMPLE_DIR.size(), SAMPLE_DIR) != 0)
+			return;
+		std::lock_guard<std::mutex> lk(m_Mutex);
+		auto it = m_Charts.find(key);
+		if (it != m_Charts.end() && !it->second.populated)
+			Load(key);
+	}
+
+	// called with m_Mutex held
+	std::shared_ptr<LooseFiles> Load(const std::string& key)
+	{
+		for (auto it = m_Kept.begin(); it != m_Kept.end(); ++it)
+			if (it->first == key) {
+				auto files = it->second;
+				m_Kept.splice(m_Kept.begin(), m_Kept, it);
+				return files;
+			}
+		auto c = m_Charts.find(key);
+		if (c == m_Charts.end())
+			return nullptr;
+		auto& chart = c->second;
+		auto files = std::make_shared<LooseFiles>();
+
+		std::vector<OJMSample> samples;
+		{
+			std::string bank;
+			if (chart.bank.empty() || !ReadWholeFile(chart.pack + chart.bank, bank) ||
+				!ParseOJM(bank, samples))
+				Locator::getLogger()->warn(
+				  "OJN: no sample bank I can read for {}{}", chart.pack, chart.chart);
+		}
+		std::sort(samples.begin(), samples.end(), [](auto& a, auto& b) {
+			return a.id < b.id;
+		});
+		for (auto& smp : samples) {
+			const auto name = SampleFileName(smp.id, smp.ext);
+			files->samples.push_back(name);
+			files->data[make_lower(name)] = std::move(smp.data);
+		}
+		// cover image, plus the small thumbnail after it
+		{
+			std::string d;
+			OJNHeader h;
+			if (ReadWholeFile(chart.pack + chart.chart, d) && ParseHeader(d, h) &&
+				h.coverSize > 0 &&
+				static_cast<size_t>(h.noteOffset[3]) + h.coverSize <= d.size())
+				files->data[make_lower(SAMPLE_DIR + "cover.jpg")] =
+				  d.substr(h.noteOffset[3], h.coverSize);
+		}
+		if (!chart.populated) {
+			for (const auto& [name, bytes] : files->data)
+				FDB->AddFile(chart.vdir + name,
+							 static_cast<int>(bytes.size()),
+							 static_cast<int>(bytes.size()));
+			chart.populated = true;
+		}
+		m_Kept.emplace_front(key, files);
+		while (m_Kept.size() > BANKS_KEPT)
+			m_Kept.pop_back();
+		return files;
+	}
+};
+
+LooseChartDriver* g_LooseDriver = nullptr;
+std::mutex g_LooseDriverMutex;
+
+LooseChartDriver*
+LooseDriver()
+{
+	std::lock_guard<std::mutex> lk(g_LooseDriverMutex);
+	if (g_LooseDriver == nullptr) {
+		g_LooseDriver = new LooseChartDriver;
+		FILEMAN->Mount(g_LooseDriver, VIRTUAL_ROOT);
+	}
+	return g_LooseDriver;
+}
+
+bool
+IsLooseSongDir(const std::string& sDir)
+{
+	return sDir.size() > VIRTUAL_ROOT.size() &&
+		   make_lower(sDir.substr(0, VIRTUAL_ROOT.size())) == VIRTUAL_ROOT;
+}
+
 } // namespace
 
 void
@@ -726,6 +1046,14 @@ OJNLoader::GetApplicableFiles(const std::string& sPath,
 							  std::vector<std::string>& out)
 {
 	FILEMAN->GetDirListing(sPath + std::string("*.ojn"), out, ONLY_FILE);
+}
+
+bool
+OJNLoader::IsLooseChartHolder(const std::string& dir)
+{
+	std::string parent, last;
+	SplitLast(dir, parent, last);
+	return last == LOOSE_HOLDER;
 }
 
 bool
@@ -748,6 +1076,8 @@ OJNLoader::LoadFromDir(const std::string& sDir, Song& out)
 		return false;
 	std::sort(files.begin(), files.end());
 	const auto path = sDir + files[0];
+	// a chart lying loose in its pack: its files are only in memory
+	const auto loose = IsLooseSongDir(sDir);
 
 	std::string d;
 	OJNHeader h;
@@ -756,14 +1086,18 @@ OJNLoader::LoadFromDir(const std::string& sDir, Song& out)
 		return false;
 	}
 
-	out.m_vsKeysoundFile = ExtractSamples(sDir, h.ojmFile);
+	out.m_vsKeysoundFile = loose ? LooseDriver()->Samples(sDir)
+								 : ExtractSamples(sDir, h.ojmFile);
 
 	// cover image, plus the small thumbnail after it
 	if (h.coverSize > 0 &&
 		static_cast<size_t>(h.noteOffset[3]) + h.coverSize <= d.size()) {
 		const auto cover = SAMPLE_DIR + "cover.jpg";
-		FILEMAN->CreateDir(sDir + SAMPLE_DIR);
-		WriteIfChanged(sDir + cover, d.substr(h.noteOffset[3], h.coverSize));
+		if (!loose) {
+			FILEMAN->CreateDir(sDir + SAMPLE_DIR);
+			WriteIfChanged(sDir + cover,
+						   d.substr(h.noteOffset[3], h.coverSize));
+		}
 		out.m_sBackgroundFile = cover;
 		out.m_sJacketFile = cover;
 		out.m_sBannerFile = cover;
@@ -831,18 +1165,40 @@ OJNLoader::LoadFromDir(const std::string& sDir, Song& out)
 	return true;
 }
 
-void
-OJNLoader::SortLooseCharts(const std::string& packDir)
+std::vector<std::string>
+OJNLoader::LooseChartSongs(const std::string& packDirIn)
 {
-	auto dir = packDir;
+	std::vector<std::string> songs;
+	const auto dir = WithSlash(packDirIn);
 	if (dir.empty())
-		return;
-	if (dir.back() != '/')
-		dir += "/";
+		return songs;
+	std::string parent, packName;
+	SplitLast(dir, parent, packName);
+
+	// folders an older build made for loose charts: nothing needs them now
+	const auto holderDir = dir + LOOSE_HOLDER + "/";
+	if (FILEMAN->IsADirectory(dir + LOOSE_HOLDER)) {
+		std::vector<std::string> holders;
+		FILEMAN->GetDirListing(holderDir + "*", holders, ONLY_DIR, false);
+		for (const auto& name : holders)
+			if (IsAFile(holderDir + name + "/" + LOOSE_NOTE))
+				RemoveLooseHolder(holderDir + name + "/");
+		FILEMAN->FlushDirCache(holderDir);
+		std::vector<std::string> left;
+		FILEMAN->GetDirListing(holderDir + "*", left, ANY_TYPE, false);
+		if (left.empty())
+			FILEMAN->Remove(dir + LOOSE_HOLDER);
+		FILEMAN->FlushDirCache(dir);
+	}
+
 	std::vector<std::string> charts;
 	FILEMAN->GetDirListing(dir + "*.ojn", charts, ONLY_FILE, false);
-	if (charts.empty())
-		return;
+	std::set<std::string> live;
+	if (charts.empty()) {
+		if (g_LooseDriver != nullptr)
+			g_LooseDriver->Forget(packName, live);
+		return songs;
+	}
 
 	std::vector<std::string> banks;
 	FILEMAN->GetDirListing(dir + "*.ojm", banks, ONLY_FILE, false);
@@ -853,54 +1209,41 @@ OJNLoader::SortLooseCharts(const std::string& packDir)
 		return "";
 	};
 
-	// which bank each chart uses, and how many charts share it
-	std::vector<std::string> bankOf(charts.size());
-	std::map<std::string, int> users;
-	for (size_t i = 0; i < charts.size(); i++) {
+	auto* driver = LooseDriver();
+	std::sort(charts.begin(), charts.end());
+	for (const auto& chart : charts) {
+		const auto stem = GetFileNameWithoutExtension(chart);
+		// a copy in a song folder of its own wins
+		if (IsAFile(dir + stem + "/" + chart))
+			continue;
 		RageFile f;
 		std::string head;
-		if (f.Open(dir + charts[i], RageFile::READ))
+		if (f.Open(dir + chart, RageFile::READ))
 			f.Read(head, HEADER_SIZE);
+		f.Close();
 		OJNHeader h;
 		auto bank = ParseHeader(head + std::string(HEADER_SIZE, '\0'), h)
 					  ? findBank(h.ojmFile)
 					  : "";
 		if (bank.empty())
-			bank = findBank(SetExtension(charts[i], "ojm"));
-		bankOf[i] = bank;
-		if (!bank.empty())
-			users[bank]++;
-	}
+			bank = findBank(SetExtension(chart, "ojm"));
 
-	auto moved = 0;
-	for (size_t i = 0; i < charts.size(); i++) {
-		const auto songDir = dir + GetFileNameWithoutExtension(charts[i]) + "/";
-		if (IsAFile(songDir + charts[i])) {
-			Locator::getLogger()->warn(
-			  "OJN: {} is already in {}, leaving the loose copy alone",
-			  charts[i],
-			  songDir);
-			continue;
-		}
-		FILEMAN->CreateDir(songDir);
-		if (!FILEMAN->Move(dir + charts[i], songDir + charts[i])) {
-			Locator::getLogger()->warn("OJN: couldn't move {} into {}",
-									   charts[i],
-									   songDir);
-			continue;
-		}
-		const auto& bank = bankOf[i];
-		if (!bank.empty() && !IsAFile(songDir + bank)) {
-			if (users[bank] == 1)
-				FILEMAN->Move(dir + bank, songDir + bank);
-			else
-				FileCopy(dir + bank, songDir + bank);
-		}
-		moved++;
+		LooseChart c;
+		c.vdir = "/" + packName + "/" + stem + "/";
+		c.pack = dir;
+		c.chart = chart;
+		c.bank = bank;
+		const auto hash = static_cast<int>(
+		  GetHashForFile(dir + chart) * 31u +
+		  (bank.empty() ? 0u : GetHashForFile(dir + bank)));
+		driver->Register(c, GetFileSizeInBytes(dir + chart), hash);
+		if (live.insert(make_lower(c.vdir)).second)
+			songs.push_back(VIRTUAL_ROOT + packName + "/" + stem);
 	}
-	FILEMAN->FlushDirCache(dir);
+	driver->Forget(packName, live);
 	Locator::getLogger()->info(
-	  "OJN: gave {} loose O2Jam charts in {} their own folders", moved, dir);
+	  "OJN: {} loose O2Jam charts in {}", songs.size(), dir);
+	return songs;
 }
 
 bool

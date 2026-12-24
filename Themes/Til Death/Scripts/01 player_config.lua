@@ -45,7 +45,12 @@ local defaultGameplayCoordinates = {
 	LaneOrderY = -1,
 	-- 7k ECFN score graph (pacemaker); -1 = right of the notefield
 	PacemakerX = -1,
-	PacemakerY = -1
+	PacemakerY = -1,
+	-- 7k BMS style progress (bmsprogress.lua); -1 = by the notefield
+	BMSSongInfoX = -1,
+	BMSSongInfoY = -1,
+	BMSProgressX = -1,
+	BMSProgressY = -1
 }
 
 local defaultGameplaySizes = {
@@ -65,6 +70,7 @@ local defaultGameplaySizes = {
 	NotefieldWidth = 1.0,
 	NotefieldHeight = 1.0,
 	NotefieldSpacing = 0.0,
+	NotefieldGap = 0.0, -- DP / 10K: gap between the 1P and 2P halves, pixels
 	LeaderboardWidth = 1.0,
 	LeaderboardHeight = 1.0,
 	LeaderboardSpacing = 0.0,
@@ -77,6 +83,9 @@ local defaultGameplaySizes = {
 	MusicRateZoom = 1.0,
 	LaneOrderZoom = 1.0, -- 7k lane order display
 	PacemakerZoom = 1.0, -- 7k ECFN score graph
+	BMSSongInfoZoom = 1.0, -- 7k BMS style song info
+	BMSProgressWidth = 8, -- 7k BMS style progress bar, pixels
+	BMSProgressHeight = 300,
 	BPMTextZoom = 1.0
 }
 
@@ -92,12 +101,14 @@ local defaultConfig = {
 	TargetTrackerMode = 0, -- 0: set percent, 1: pb, 2: pb (replay)
 	PacemakerGraph = true, -- 7k: ECFN score graph next to the notefield
 	PacemakerTarget = "GOAL", -- 7k: A- .. AAA+, MAX, NEXT, MYBEST, GOAL (TargetGoal %)
+	PacemakerRival = "", -- 7k: a rival's nick: pace against their best EX on the chart ("" = off)
 	JudgeCounter = true,
 	ErrorBar = 1,
 	leaderboardEnabled = false,
 	PlayerInfo = true,
 	FullProgressBar = true,
 	MiniProgressBar = true,
+	ProgressBarStyle = 0, -- 7k: 0 Etterna bars, 1 BMS song info + vertical bar
 	LaneCover = 0, -- soon to be changed to: 0=off, 1=sudden, 2=hidden
 	LaneCoverHeight = 10,
 	NPSDisplay = true,
@@ -106,13 +117,32 @@ local defaultConfig = {
 	OneShotMirror = false,
 	JudgmentText = true,
 	JudgmentSkin = "", -- 7k: folder in JudgmentSkins/, "" for the LR2 style text
+	ComboSkin = "", -- 7k: folder in ComboSkins/ (digits after the judgment), "" for text
 	ComboText = true,
+	-- DP / 10K: judgment and combo under the side the note was on
+	SplitJudgment = false,
+	-- 7k: 0 the Etterna combo (number + COMBO), 1 BMS style (the number right
+	-- after the judgment, flashing with it, like LR2)
+	ComboStyle = 0,
 	ReceptorSize = 100,
+	-- res extensa: ReceptorSize, LaneCover and LaneCoverHeight per key mode (getCurrentKeyMode);
+	-- the fields above hold the current key mode's, syncKeyModeSettings swaps them. set: the
+	-- key mode has its own values yet (one never played starts with the current ones)
+	KeyModeSettingsKM = "7K",
+	KeyModeSettings = {
+		["7K"] = {set = false, ReceptorSize = 100, LaneCover = 0, LaneCoverHeight = 10},
+		["9K"] = {set = false, ReceptorSize = 100, LaneCover = 0, LaneCoverHeight = 10},
+		["10K"] = {set = false, ReceptorSize = 100, LaneCover = 0, LaneCoverHeight = 10},
+		["16K"] = {set = false, ReceptorSize = 100, LaneCover = 0, LaneCoverHeight = 10},
+	},
 	ErrorBarCount = 30,
 	BackgroundType = 1,
 	UserName = "",
 	PasswordToken = "",
 	CustomizeGameplay = false,
+	-- res extensa: the DP gap default (DP_DEFAULT_GAP) was put into configs
+	-- saved before it existed, once
+	DPGapDefaulted = false,
 	CustomEvaluationWindowTimings = false,
 	PracticeMode = false,
 	GameplayXYCoordinates = {
@@ -125,6 +155,7 @@ local defaultConfig = {
 		["9K"] = DeepCopy(defaultGameplayCoordinates),
 		["10K"] = DeepCopy(defaultGameplayCoordinates),
 		["12K"] = DeepCopy(defaultGameplayCoordinates),
+		["14K"] = DeepCopy(defaultGameplayCoordinates),
 		["16K"] = DeepCopy(defaultGameplayCoordinates)
 	},
 	GameplaySizes = {
@@ -137,9 +168,19 @@ local defaultConfig = {
 		["9K"] = DeepCopy(defaultGameplaySizes),
 		["10K"] = DeepCopy(defaultGameplaySizes),
 		["12K"] = DeepCopy(defaultGameplaySizes),
+		["14K"] = DeepCopy(defaultGameplaySizes),
 		["16K"] = DeepCopy(defaultGameplaySizes)
 	}
 }
+
+-- DP 14K is 16 lanes of 64px (scratch on each side), wider than the screen
+-- at full size
+defaultConfig.GameplaySizes["16K"].NotefieldWidth = 0.75
+-- DP 14K starts with a gap between the 1P and the 2P side (pixels, Customize
+-- Gameplay > Notefield > Gap); 0.75 x (16 x 64 + 2 x 32 wide scratch) + 32
+-- still fits a 16:9 screen
+DP_DEFAULT_GAP = 32
+defaultConfig.GameplaySizes["16K"].NotefieldGap = DP_DEFAULT_GAP
 
 function getDefaultGameplaySize(obj)
 	return defaultGameplaySizes[obj]
@@ -179,6 +220,7 @@ playerConfig.load = function(self, slot)
 		defaultConfig.GameplaySizes["9K"] = sizes
 		defaultConfig.GameplaySizes["10K"] = sizes
 		defaultConfig.GameplaySizes["12K"] = sizes
+		defaultConfig.GameplaySizes["14K"] = sizes
 		defaultConfig.GameplaySizes["16K"] = sizes
 
 	end
@@ -192,10 +234,27 @@ playerConfig.load = function(self, slot)
 		defaultConfig.GameplayXYCoordinates["9K"] = coords
 		defaultConfig.GameplayXYCoordinates["10K"] = coords
 		defaultConfig.GameplayXYCoordinates["12K"] = coords
+		defaultConfig.GameplayXYCoordinates["14K"] = coords
 		defaultConfig.GameplayXYCoordinates["16K"] = coords
 	end
 	force_table_elements_to_match_type = tmp
-	return tmp2(self, slot)
+	local data = tmp2(self, slot)
+	-- configs saved before the DP gap default had 0 there: give them the
+	-- default once (a gap set in Customize Gameplay later is kept, 0 too)
+	if type(data) == "table" and not data.DPGapDefaulted then
+		local dp = data.GameplaySizes and data.GameplaySizes["16K"]
+		if dp and (dp.NotefieldGap or 0) == 0 then
+			dp.NotefieldGap = DP_DEFAULT_GAP
+		end
+		-- the same for the width: DP saved at full size (wider than the
+		-- screen) gets the default once
+		if dp and (dp.NotefieldWidth or 1) == 1 then
+			dp.NotefieldWidth = 0.75
+		end
+		data.DPGapDefaulted = true
+		self:set_dirty(slot)
+	end
+	return data
 end
 playerConfig:load()
 

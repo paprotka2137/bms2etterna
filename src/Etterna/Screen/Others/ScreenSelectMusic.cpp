@@ -2033,9 +2033,6 @@ PrepareEvalScreenForScore(HighScore* hs) -> bool
 
 	SCOREMAN->PutScoreAtTheTop(hs->GetScoreKey());
 
-	// set to replay mode to disable score saving
-	GamePreferences::m_AutoPlay.Set(PC_REPLAY);
-
 	// construct the current stage stats and stuff to the best of our
 	// ability
 	StageStats ss;
@@ -2051,6 +2048,11 @@ PrepareEvalScreenForScore(HighScore* hs) -> bool
 		  "Failed to load Replay Data for some reason.");
 		return false;
 	}
+
+	// set to replay mode to disable score saving. Only now that the result
+	// screen will open and set it back: left on after a failure, the next
+	// play would not be saved
+	GamePreferences::m_AutoPlay.Set(PC_REPLAY);
 
 	auto* td = steps->GetTimingData();
 	REPLAYS->InitReplayPlaybackForScore(score);

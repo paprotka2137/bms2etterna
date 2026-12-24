@@ -29,22 +29,29 @@ local function askO2()
 		return
 	end
 	M.o2pending = true
-	DLMAN:BMSRequest("GET", "/o2calc.json", {}, function(status, body)
-		M.o2pending = false
-		local out = {}
+	local out = {}
+	local function read(status, body)
 		if status == 200 then
-			for k, v in (body or ""):gmatch('"(X%x+)":(%-?[%d%.]+)') do
-				out[k] = tonumber(v)
+			for k, v in (body or ""):gmatch('"([XO]%x+)":(%-?[%d%.]+)') do
+				out[k] = out[k] or tonumber(v)
 			end
 		end
-		M.o2 = out
-		-- O2ratings worked out before the levels came are worked out again
-		for _, e in pairs(M.cache) do
-			if e.best then
-				e.o2 = M.o2Rating(e.best)
+	end
+	DLMAN:BMSRequest("GET", "/o2calc.json", {}, function(status, body)
+		read(status, body)
+		-- the charts the file doesn't have, rated by the site
+		DLMAN:BMSRequest("GET", "/api/o2-levels", {}, function(status2, body2)
+			read(status2, body2)
+			M.o2pending = false
+			M.o2 = out
+			-- O2ratings worked out before the levels came are worked out again
+			for _, e in pairs(M.cache) do
+				if e.best then
+					e.o2 = M.o2Rating(e.best)
+				end
 			end
-		end
-		MESSAGEMAN:Broadcast("BMSMPInfoLoaded", {})
+			MESSAGEMAN:Broadcast("BMSMPInfoLoaded", {})
+		end)
 	end)
 end
 

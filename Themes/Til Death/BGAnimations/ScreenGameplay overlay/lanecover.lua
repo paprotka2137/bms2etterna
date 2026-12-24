@@ -15,10 +15,13 @@ local allowedCustomization = playerConfig:get_data(pn_to_profile_slot(PLAYER_1))
 local isCentered = ((cols >= 6) or PREFSMAN:GetPreference("Center1Player")) and GAMESTATE:GetNumPlayersEnabled() == 1
 -- load from prefs later
 local nfspace = MovableValues.NotefieldSpacing and MovableValues.NotefieldSpacing or 0
-local width = 64 * cols * MovableValues.NotefieldWidth + nfspace * (evencols)
+-- notefield width and middle with spacing, DP gap and wide scratch (Scripts/02 CustomizeGameplay.lua)
+local nfLayout = NotefieldLayout()
+local width = nfLayout.total
 local padding = 8
 local styleType = ToEnumShortString(GAMESTATE:GetCurrentStyle():GetStyleType())
 
+if syncKeyModeSettings then syncKeyModeSettings(PLAYER_1) end
 local prefsP1 = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).LaneCover
 local enabledP1 = prefsP1 ~= 0 and GAMESTATE:IsPlayerEnabled()
 local isReverseP1 = GAMESTATE:GetPlayerState():GetCurrentPlayerOptions():UsingReverse()
@@ -28,12 +31,11 @@ end
 
 local heightP1 = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).LaneCoverHeight
 
-local P1X =
-	SCREEN_CENTER_X + MovableValues.NotefieldX + (cols % 2 == 0 and -nfspace / 2 or 0)
-
+local baseX = SCREEN_CENTER_X
 if not isCentered then
-	P1X = THEME:GetMetric("ScreenGameplay", string.format("PlayerP1%sX", styleType)) + MovableValues.NotefieldX + (cols % 2 == 0 and -nfspace / 2 or 0)
+	baseX = THEME:GetMetric("ScreenGameplay", string.format("PlayerP1%sX", styleType))
 end
+local P1X = baseX + MovableValues.NotefieldX + nfLayout.center * getNoteFieldScale(PLAYER_1)
 
 local function getPlayerBPM(pn)
 	local pn = GAMESTATE:GetMasterPlayerNumber()
@@ -105,41 +107,6 @@ end
 local selectPressed = false
 local skibby = nil
 local function input(event)
-	if getAutoplay() ~= 0 and playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).LaneCover ~= 0 then
-		if Movable.current == "DeviceButton_r" and event.type ~= "InputEventType_Release" then
-			if event.DeviceInput.button == "DeviceButton_left" then
-				cover:addx(-3)
-			end
-			if event.DeviceInput.button == "DeviceButton_right" then
-				cover:addx(3)
-			end
-		end
-		if Movable.current == "DeviceButton_t" and event.type ~= "InputEventType_Release" then
-			if event.DeviceInput.button == "DeviceButton_left" then
-				width = 64 * cols * MovableValues.NotefieldWidth - 0.01 + MovableValues.NotefieldSpacing * (cols-1)
-				local dir = event.DeviceInput.button
-				local inc = Movable.DeviceButton_t[dir].inc
-				P1X = P1X + inc
-				cover:playcommand("Update")
-			end
-			if event.DeviceInput.button == "DeviceButton_right" then
-				width = 64 * cols * MovableValues.NotefieldWidth + 0.01 + MovableValues.NotefieldSpacing * (cols-1)
-				local dir = event.DeviceInput.button
-				local inc = Movable.DeviceButton_t[dir].inc
-				P1X = P1X + inc
-				cover:playcommand("Update")
-			end
-		end
-		if Movable.current == "DeviceButton_n" and event.type ~= "InputEventType_Release" then
-			if event.DeviceInput.button == "DeviceButton_up" or event.DeviceInput.button == "DeviceButton_down" then
-				local dir = event.DeviceInput.button
-				local inc = Movable.DeviceButton_n[dir].inc
-				width = width + inc * evencols
-				P1X = P1X - inc / evencols
-				cover:playcommand("Update")
-			end
-		end
-	end
 	if event.type == "InputEventType_Release" then
 		moveDownP1 = false
 		moveUpP1 = false
@@ -177,6 +144,17 @@ local t =
 		if (allowedCustomization) then
 			SCREENMAN:GetTopScreen():AddInputCallback(input)
 		end
+	end,
+	-- customize: the cover follows the notefield (sent by
+	-- Scripts/02 CustomizeGameplay.lua after each change)
+	MovableChangedMessageCommand = function(self, params)
+		if not allowedCustomization or cover == nil or params == nil or params.name ~= "Notefield" then
+			return
+		end
+		nfLayout = NotefieldLayout()
+		width = nfLayout.total
+		P1X = baseX + MovableValues.NotefieldX + nfLayout.center * getNoteFieldScale(PLAYER_1)
+		cover:playcommand("Update")
 	end
 }
 

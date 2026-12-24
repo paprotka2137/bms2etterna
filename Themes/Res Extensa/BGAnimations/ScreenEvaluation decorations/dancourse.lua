@@ -41,7 +41,12 @@ end
 
 return Def.ActorFrame {
 	OnCommand = function(self)
-		self:diffusealpha(0):sleep(0.3):linear(0.25):diffusealpha(1)
+		-- after the result came in from the band of the song's end (poster.lua)
+		local fin = RXFlow and RXFlow.finish
+		self:diffusealpha(0):sleep(fin and fin.result and 2 / RXFlow.SPEED or 0.3):linear(0.25):diffusealpha(1)
+	end,
+	RXResultSkipMessageCommand = function(self)
+		self:finishtweening()
 	end,
 	Def.Quad {
 		InitCommand = function(self)

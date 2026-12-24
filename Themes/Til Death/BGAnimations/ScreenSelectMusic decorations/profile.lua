@@ -180,7 +180,7 @@ buildBestList = function()
 		if not seen[ck] then
 			seen[ck] = true
 			local steps = SONGMAN:GetStepsByChartKey(ck)
-			if steps and steps:GetStepsType() == "StepsType_Kb7_Single" then
+			if steps and isBMSStepsType(steps:GetStepsType()) then
 				local lamp, best = getBestBMSLamp(ck)
 				if lamp then
 					local song = SONGMAN:GetSongByChartKey(ck)

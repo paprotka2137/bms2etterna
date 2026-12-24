@@ -149,6 +149,10 @@ class Player : public ActorFrame
 					  float padStickSeconds = 0.0F);
 
 	void FadeToFail();
+	// a real fail ends the stage: from then on key presses judge nothing and
+	// passing notes are not missed (no score, combo or life changes)
+	void StopJudging() { m_bStopJudging = true; }
+	auto IsJudgingStopped() const -> bool { return m_bStopJudging; }
 	void CacheAllUsedNoteSkins() const;
 	auto GetLastTapNoteScore() const -> TapNoteScore
 	{
@@ -311,6 +315,10 @@ class Player : public ActorFrame
 		TapNote* tn = nullptr;
 	};
 	std::vector<O2JamHold> m_O2JamHolds;
+	// song seconds each lane was last let go of (LR2 long notes judge the
+	// release at that time, not at the next frame, so a replay gives the
+	// same long notes as the play)
+	std::vector<float> m_vfLastReleaseSeconds;
 	// O2Jam pills: 15 COOLs in a row give one (5 at most), a BAD uses one
 	// up and becomes a COOL
 	int m_iO2JamCoolStreak = 0;
@@ -318,6 +326,7 @@ class Player : public ActorFrame
 	auto O2JamPill(TapNoteScore tns) -> TapNoteScore;
 
 	bool m_bPaused;
+	bool m_bStopJudging{ false };
 	bool m_bDelay;
 
 	NoteData& m_NoteData;

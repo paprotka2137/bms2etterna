@@ -79,7 +79,11 @@ local o = Def.ActorFrame {
 			self:maxwidth((SCREEN_WIDTH - margin * 2 - 190 - buttonw * 2 - 10) / 0.4)
 		end,
 		BeginCommand = function(self)
-			self:SetUpdateFunction(function(self)
+			-- a text actor has no SetUpdateFunction (only an ActorFrame does):
+			-- the frame this text sits in runs the update for it
+			local text = self
+			self:GetParent():SetUpdateFunction(function()
+				local self = text
 				local dls = DLMAN:GetDownloadingPacks()
 				local queued = #DLMAN:GetQueuedPacks()
 				if #dls == 0 and queued == 0 then
@@ -105,7 +109,7 @@ local o = Def.ActorFrame {
 					self:settextf("%d queued", queued)
 				end
 			end)
-			self:SetUpdateFunctionInterval(0.25)
+			self:GetParent():SetUpdateFunctionInterval(0.25)
 		end
 	},
 }

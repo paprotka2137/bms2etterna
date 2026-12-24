@@ -98,6 +98,7 @@ ScreenGameplayReplay::ScreenGameplayReplay()
 			playerOptions.m_BMSArrange2P = po.m_BMSArrange2P;
 			playerOptions.m_sBMSLanes2P = po.m_sBMSLanes2P;
 			playerOptions.m_bBMSFlip = po.m_bBMSFlip;
+			playerOptions.m_bBMSSharedSeed = po.m_bBMSSharedSeed;
 			if (settings.replayRngSeed == 0)
 				playerOptions.DropSeededBMSArrange();
 		};
@@ -200,6 +201,8 @@ ScreenGameplayReplay::~ScreenGameplayReplay()
 				std::copy(std::begin(po.m_bTurns),
 						  std::end(po.m_bTurns),
 						  std::begin(playerOptions.m_bTurns));
+				// an old score's S-RANDOM lanes are not for new plays
+				playerOptions.m_bBMSSharedSeed = false;
 			};
 			f(GAMESTATE->m_pPlayerState->m_PlayerOptions.GetPreferred());
 			f(GAMESTATE->m_pPlayerState->m_PlayerOptions.GetCurrent());
@@ -378,8 +381,25 @@ ScreenGameplayReplay::StageFinished(bool bBackedOut)
 	}
 
 	auto* const pss = GetPlayerInfo()->GetPlayerStageStats();
+	// 7k: a replay judged from its recorded keys by the play's rules
+	// (PlayerReplay::SetUpLiveInputs) made the play's own combo list and life
+	// record. The rescore below rebuilds both from the offsets by Etterna's
+	// rules, which know no O2Jam long note tails or pills (an O2Jam replay
+	// got another max combo than its play), so those two are kept.
+	auto* const replay = REPLAYS->GetActiveReplay();
+	const auto* const style = GAMESTATE->GetCurrentStyle(PLAYER_1);
+	const auto bJudgedLive = style != nullptr && style->IsBMS() &&
+							 replay != nullptr &&
+							 !replay->HasGeneratedInputData() &&
+							 !replay->GetInputDataVector().empty();
+	const auto liveCombos = pss->m_ComboList;
+	const auto liveLife = pss->m_fLifeRecord;
 	// Makes sure all PlayerStageStats discrepancies are corrected forcibly.
-	REPLAYS->RescoreReplay(*REPLAYS->GetActiveReplay(), pss);
+	REPLAYS->RescoreReplay(*replay, pss);
+	if (bJudgedLive && !liveCombos.empty()) {
+		pss->m_ComboList = liveCombos;
+		pss->m_fLifeRecord = liveLife;
+	}
 
 	STATSMAN->m_CurStageStats.FinalizeScores();
 

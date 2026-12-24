@@ -13,6 +13,9 @@
 #include "RageUtil/Misc/RageMath.h"
 #include "RageUtil/Graphics/RageTexture.h"
 #include "Etterna/Actor/Base/Sprite.h"
+#include "Etterna/Actor/Base/ActorFrame.h"
+#include "Etterna/Models/NoteLoaders/NotesLoaderOJN.h"
+#include "Etterna/Singletons/PrefsManager.h"
 #include "Etterna/Models/StepsAndStyles/Style.h"
 #include "RageUtil/Graphics/RageTextureManager.h"
 #include "Etterna/Singletons/ReplayManager.h"
@@ -624,11 +627,31 @@ NoteDisplay::DrawHoldsInRange(
   const std::vector<NoteData::TrackMap::const_iterator>& tap_set)
 {
 	auto any_upcoming = false;
+	// O2Jam rules (a 7k chart played in O2Jam mode, or an O2Jam chart on
+	// Auto): a missed long note (head missed or BAD, let go early, or held
+	// past its end) vanishes like in O2Jam instead of staying on screen grey.
+	const auto* style = GAMESTATE->GetCurrentStyle(PLAYER_1);
+	// Advanced Options "O2Jam Missed LNs" (O2JamHideMissedLNs): 0 = Grey,
+	// 1 = Disappear, 2 = Normal (stays on screen in normal colours).
+	const auto hide_missed_holds = PREFSMAN->O2JamHideMissedLNs == 1 &&
+								   style != nullptr && style->IsBMS() &&
+								   OJNLoader::IsO2JamPlay();
 	for (const auto& tapit : tap_set) {
 		const auto& tn = tapit->second;
 		const auto& result = tn.HoldResult;
 		const auto start_row = tapit->first;
 		const auto end_row = start_row + tn.iDuration;
+		if (hide_missed_holds && result.hns == HNS_LetGo)
+			continue;
+		// Advanced Options "Hide Notes Past Receptors": a long note is no
+		// longer drawn once its tail has scrolled past the receptors. Only the
+		// drawing changes, never judgment or score.
+		if (PREFSMAN->HideNotesPastReceptors &&
+			ArrowEffects::GetYOffset(
+			  m_pPlayerState,
+			  column_args.column,
+			  NoteRowToVisibleBeat(m_pPlayerState, end_row)) < 0.F)
+			continue;
 
 		// TRICKY: If boomerang is on, then all notes in the range
 		// [first_row,last_row] aren't necessarily visible.
@@ -715,6 +738,16 @@ NoteDisplay::DrawTapsInRange(
 
 		if (tap_row < field_args.first_row || tap_row > field_args.last_row) {
 			continue; // skip
+		}
+
+		// Advanced Options "Hide Notes Past Receptors": a note that has
+		// scrolled past the receptors is no longer drawn (only the drawing).
+		if (PREFSMAN->HideNotesPastReceptors &&
+			ArrowEffects::GetYOffset(
+			  m_pPlayerState,
+			  column_args.column,
+			  NoteRowToVisibleBeat(m_pPlayerState, tap_row)) < 0.F) {
+			continue;
 		}
 
 		// Hm, this assert used to pass the first and last rows to draw, when it
@@ -947,6 +980,27 @@ NoteDisplay::GetHoldActor(NoteColorActor nca[NUM_HoldType][NUM_ActiveType],
 	  nca[bIsRoll ? roll : hold][bIsBeingHeld ? active : inactive],
 	  part,
 	  fNoteBeat);
+}
+
+// O2Jam-style LN ends: how tall a note actor looks, in its parent's units.
+// Noteskins often wrap the note sprite in an ActorFrame (to shift it, e.g.
+// skins timed on the note's front edge), and a frame has no size of its own,
+// so the tallest child is used.
+static float
+VisibleNoteHeight(const Actor* pActor, int depth = 0)
+{
+	if (pActor == nullptr || depth > 4)
+		return 0.f;
+	// (an ActorFrame keeps the default 1x1 size of an Actor, so it has to be
+	// measured by its children every time, not only when its own size is 0)
+	auto h = 0.f;
+	if (const auto* pFrame = dynamic_cast<const ActorFrame*>(pActor)) {
+		for (const auto* pChild : pFrame->GetChildren())
+			h = std::max(h, VisibleNoteHeight(pChild, depth + 1));
+	} else {
+		h = pActor->GetUnzoomedHeight();
+	}
+	return h * std::fabs(pActor->GetZoomY());
 }
 
 Sprite*
@@ -1489,6 +1543,21 @@ NoteDisplay::DrawHoldBody(const TapNote& tn,
 	}
 
 	const auto ae_zoom = ArrowEffects::GetZoom(m_pPlayerState);
+
+	// O2Jam-style LN end, for every noteskin: the body runs on past the LN's
+	// real end by half a note's height, so its end sits in the middle of a
+	// note drawn at the end instead of stopping at that note's edge. The tail
+	// graphic (if the skin has one) stays where it was. y_head is always the
+	// end higher on screen, so in reverse the LN end is y_head.
+	{
+		auto* const pNote =
+		  m_TapNote.Get(NoteTypeToString(BeatToNoteType(beat)));
+		const auto half_note = VisibleNoteHeight(pNote) * ae_zoom * 0.5f;
+		if (reverse)
+			y_head -= half_note;
+		else
+			y_tail += half_note;
+	}
 	const auto frame_height_top = pSpriteTop->GetUnzoomedHeight() * ae_zoom;
 	const auto frame_height_bottom =
 	  pSpriteBottom->GetUnzoomedHeight() * ae_zoom;
@@ -1630,8 +1699,20 @@ NoteDisplay::DrawHold(const TapNote& tn,
 	const auto fYTail = ArrowEffects::GetYPos(
 	  column_args.column, fEndYOffset, m_fYReverseOffsetPixels);
 
-	const auto fColorScale = SCALE(
-	  tn.HoldResult.fLife, 0.0f, 1.0f, cache->m_fHoldLetGoGrayPercent, 1.0f);
+	// Advanced Options "O2Jam Missed LNs" = Normal: in O2Jam mode a missed
+	// long note keeps its normal colours instead of turning grey.
+	const auto* hold_style = GAMESTATE->GetCurrentStyle(PLAYER_1);
+	const auto keep_missed_hold_colour =
+	  PREFSMAN->O2JamHideMissedLNs == 2 && hold_style != nullptr &&
+	  hold_style->IsBMS() && OJNLoader::IsO2JamPlay();
+	const auto fColorScale =
+	  keep_missed_hold_colour
+		? 1.0f
+		: SCALE(tn.HoldResult.fLife,
+				0.0f,
+				1.0f,
+				cache->m_fHoldLetGoGrayPercent,
+				1.0f);
 
 	const auto bFlipHeadAndTail =
 	  bReverse && cache->m_bFlipHeadAndTailWhenReverse;

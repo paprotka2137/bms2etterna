@@ -180,8 +180,9 @@ local function getBMSLampItem(lamp, ret)
 	return lamp
 end
 
--- the gauge a score was played on is kept in its modifiers
-local function getBMSGaugeLamp(score)
+-- the gauge a score was played on is kept in its modifiers. Global: the
+-- result screens ask it for a full combo that has breaks on another judge rank
+function getBMSGaugeLamp(score)
 	local mods = string.lower(score:GetModifiers() or "")
 	-- O2Jam charts play on the O2Jam hard gauge
 	if mods:find("o2jamhard", 1, true) then
@@ -226,21 +227,28 @@ local function bmsClearType(score, ret)
 	return getBMSLampItem(getBMSLampFromScore(score), ret)
 end
 
--- slowed down plays do not count for lamps, there are no rates in LR2
-local function countsForLamp(score)
+-- slowed down plays do not count for lamps, there are no rates in LR2.
+-- inView (song select's wheel and panels): only the plays of the play mode
+-- (BMS / O2Jam) and rate picked now (bmsScoreInView in BMSRules.lua);
+-- profile, recommend and the site rating keep every 1.0x+ play.
+local function countsForLamp(score, steps, inView)
+	if inView and bmsScoreInView then
+		return bmsScoreInView(score, steps)
+	end
 	return score:GetMusicRate() > 0.999
 end
 
 -- best lamp and the score that got it for a chart, nil if never cleared
-function getBestBMSLamp(chartKey)
+function getBestBMSLamp(chartKey, inView)
 	local best, bestScore
 	local rates = SCOREMAN:GetScoresByKey(chartKey)
 	if not rates then
 		return nil
 	end
+	local steps = SONGMAN:GetStepsByChartKey(chartKey)
 	for _, hsl in pairs(rates) do
 		for _, s in ipairs(hsl:GetScores()) do
-			if countsForLamp(s) then
+			if countsForLamp(s, steps, inView) then
 				local lamp = getBMSLampFromScore(s)
 				if lamp < 6 and (best == nil or lamp < best or
 						(lamp == best and getBMSScoreRate(s) > getBMSScoreRate(bestScore))) then
@@ -255,15 +263,16 @@ end
 
 -- the play with the best EX score of a chart (failed plays too, like BMS:
 -- a failed play with a better EX is the new best EX), nil if never played
-function getBestBMSExScore(chartKey)
+function getBestBMSExScore(chartKey, inView)
 	local best, bestEx
 	local rates = SCOREMAN:GetScoresByKey(chartKey)
 	if not rates then
 		return nil
 	end
+	local steps = SONGMAN:GetStepsByChartKey(chartKey)
 	for _, hsl in pairs(rates) do
 		for _, s in ipairs(hsl:GetScores()) do
-			if countsForLamp(s) then
+			if countsForLamp(s, steps, inView) then
 				local ex = getBMSExScore(s)
 				if bestEx == nil or ex > bestEx then
 					best, bestEx = s, ex
@@ -274,12 +283,24 @@ function getBestBMSExScore(chartKey)
 	return best, bestEx
 end
 
--- best lamp over all 7k charts of a song
+-- best lamp over all 7k charts of a song (over its DP charts, 14K and 10K,
+-- while a DP chart is picked)
+local dpStepsTypes = {StepsType_Kb7_Double14 = true, StepsType_Kb7_Double10 = true}
 function getBestBMSLampForSong(song)
 	local best
+	local dp = isBMSDoubleStyle(GAMESTATE:GetCurrentStyle())
+	-- r10: the key mode picked in the song select decides (9K too)
+	local mode = FILTERMAN and FILTERMAN.GetKeyModeFilter and FILTERMAN:GetKeyModeFilter() or nil
 	for _, st in ipairs(song:GetAllSteps()) do
-		if st:GetStepsType() == "StepsType_Kb7_Single" then
-			local lamp = getBestBMSLamp(st:GetChartKey())
+		local stt = st:GetStepsType()
+		local match
+		if mode then
+			match = stt == mode
+		else
+			match = (dp and dpStepsTypes[stt]) or (not dp and stt == "StepsType_Kb7_Single")
+		end
+		if match then
+			local lamp = getBestBMSLamp(st:GetChartKey(), true)
 			if lamp and (best == nil or lamp < best) then
 				best = lamp
 			end
@@ -292,6 +313,42 @@ end
 -- "SP?" and unknown packs sort below every level
 function getBMSLevel(song, steps)
 	local group = song and song:GetGroupName() or ""
+	-- DP charts (14K, 10K): a "DP12" pack name, else the chart's own level
+	if steps and dpStepsTypes[steps:GetStepsType()] then
+		-- the DP tables: δ (DP delta, "BMS2SM - DPDelta05") and ★ (DP insane,
+		-- "DPInsane01")
+		local dd = group:match("[Dd][Pp][Dd]elta%s*(%d+)%s*$")
+		if dd then
+			return tonumber(dd), "\206\180" .. tonumber(dd)
+		end
+		local di = group:match("[Dd][Pp][Ii]nsane%s*(%d+)%s*$")
+		if di then
+			return tonumber(di), "\226\152\133" .. tonumber(di)
+		end
+		-- DP overjoy ★★ ("DPOverjoy05"), DP satellite sl ("DPsl03"), DP stella st ("DPst2")
+		local dj = group:match("[Dd][Pp][Oo]verjoy%s*(%d+)%s*$")
+		if dj then
+			return tonumber(dj), "\226\152\133\226\152\133" .. tonumber(dj)
+		end
+		local dsl = group:match("[Dd][Pp]sl%s*(%d+)%s*$")
+		if dsl then
+			return tonumber(dsl), "sl" .. tonumber(dsl)
+		end
+		local dst = group:match("[Dd][Pp]st%s*(%d+)%s*$")
+		if dst then
+			return tonumber(dst), "st" .. tonumber(dst)
+		end
+		local dlvl = group:match("[Dd][Pp]%s*(%d+)%s*$")
+		if dlvl then
+			return tonumber(dlvl), "DP" .. dlvl
+		end
+		local prefix = steps:GetStepsType() == "StepsType_Kb7_Double10" and "10K " or "DP"
+		return -2, prefix .. tostring(steps:GetMeter())
+	end
+	-- r10: 9K charts show their own level
+	if steps and steps:GetStepsType() == "StepsType_Kb7_Nine" then
+		return -2, "9K " .. tostring(steps:GetMeter())
+	end
 	local lvl = group:match("[Ss][Pp]%s*(%d+)%s*$")
 	if lvl then
 		return tonumber(lvl), "SP" .. lvl
@@ -307,7 +364,7 @@ end
 
 local function isBMSMode()
 	local style = GAMESTATE:GetCurrentStyle()
-	return style ~= nil and style:ColumnsPerPlayer() == 7
+	return isBMSStyle(style)
 end
 
 -- Returns the cleartype given the score

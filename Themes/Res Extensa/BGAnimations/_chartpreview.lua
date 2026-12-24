@@ -13,6 +13,41 @@ local yPosReverse = Var("yPosReverse")
 if not yPos then yPos = 55 end
 if not yPosReverse then yPosReverse = 60 end
 
+-- res extensa (7K, 9K, 10K, DP): the preview takes the song select's left
+-- side while it is up (mono.lua hides its panels). Laid out on the song
+-- select's 1920x1080 frame: the density graph across the side under the top
+-- bar, the notes in a panel on the left, what's playing on the right of it.
+-- The frame's origin is the left margin (wifeTwirl puts it at
+-- rxPreviewOriginX(), yPos); the field keeps the size and receptor line it
+-- has always had.
+local rx = hideMSD() and ecfnScale ~= nil
+local RX = {
+	L = 48, R = 1200,        -- the left side's text margins (mono.lua L, RR)
+	graphTop = 118, graphBottom = 184,
+	panelTop = 214,
+	fieldW = 48 * 7,         -- the panel's width in screen units, every key mode
+	panelBottom = 402,       -- screen units, under the receptors
+}
+function rxPreviewOriginX()
+	return ecfnX(RX.L)
+end
+local fieldCX = wodth / 2
+if rx then
+	RX.sc = ecfnScale()
+	-- above the tabs on 16:10 and 4:3 too
+	RX.panelBottom = math.min(RX.panelBottom, ecfnY(1000))
+	wodth = (RX.R - RX.L) * RX.sc
+	hidth = (RX.graphBottom - RX.graphTop) * RX.sc
+	fieldCX = RX.fieldW / 2
+end
+-- a 1920x1080 frame y as a y in this frame (whose origin is at yPos)
+local function rxY(fy)
+	return ecfnY(fy) - yPos
+end
+local function rxGraphMid()
+	return rxY((RX.graphTop + RX.graphBottom) / 2)
+end
+
 local translated_info = {
 	Paused = THEME:GetString("ChartPreview", "Paused"),
 	NPS = THEME:GetString("ChordDensityGraph", "NPS"),
@@ -31,6 +66,25 @@ local wideCols = {
 	-- the style may still be the last chart's when this is read
 	StepsType_Kb7_Single = 7,
 }
+-- res extensa: the notes reach the top of the panel (or its bottom, without
+-- reverse), whatever the screen's shape
+local function rxDrawBefore()
+	if not rx then
+		return baseDrawBefore
+	end
+	local po = GAMESTATE:GetPlayerState():GetCurrentPlayerOptions()
+	if po:Split() ~= 0 or po:Alternate() ~= 0 or po:Cross() ~= 0 or po:Centered() ~= 0 then
+		return baseDrawBefore
+	end
+	local rev = po:UsingReverse()
+	local ry = rev and THEME:GetMetric("Player", "ReceptorArrowsYReverse")
+		or THEME:GetMetric("Player", "ReceptorArrowsYStandard")
+	local recY = yPos + yPos * 2.85 + (rev and yPosReverse or 0) + ry * prevZoom
+	local span = rev and (recY - ecfnY(RX.panelTop)) or (RX.panelBottom - recY)
+	-- a note's half height and a little air
+	return math.max(150, math.floor(span / prevZoom - 40))
+end
+
 local function previewCols(steps)
 	if steps ~= nil then
 		local n = wideCols[steps:GetStepsType()]
@@ -39,11 +93,14 @@ local function previewCols(steps)
 	local style = GAMESTATE:GetCurrentStyle()
 	return style and style:ColumnsPerPlayer() or 7
 end
+-- the receptor size shrinks the field like in gameplay, so the notes scroll
+-- as fast as they look there (Scripts/KeyModeSettings.lua in _fallback)
 local function previewZoom(cols)
+	local rs = PreviewReceptorScale and PreviewReceptorScale() or 1
 	if cols > 7 then
-		return prevZoom * 7 / cols
+		return prevZoom * 7 / cols * rs
 	end
-	return prevZoom
+	return prevZoom * rs
 end
 
 -- DP: the columns move like in gameplay (Scripts/02 CustomizeGameplay.lua,
@@ -118,6 +175,9 @@ local function UpdatePreviewPos(self)
 	if allowedScreens[scrnm] == true then
 		local pos = SCREENMAN:GetTopScreen():GetSampleMusicPosition() / musicratio
 		self:GetChild("Pos"):zoomto(math.min(pos,wodth), hidth)
+		if rx then
+			self:GetChild("RXHead"):x(math.min(pos, wodth))
+		end
 		self:queuecommand("Highlight")
 
 		-- calcdisplay position indicator (not the best place to put this but it works)
@@ -167,7 +227,7 @@ local t = Def.ActorFrame {
 	NoteFieldVisibleMessageCommand = function(self)
 		self:visible(true)
 		self:SetUpdateFunction(UpdatePreviewPos)
-		cd:visible(true):y(20)				-- need to control this manually -mina
+		cd:visible(true):y(rx and rxY(RX.graphBottom) or 20)				-- need to control this manually -mina
 		cd:GetChild("cdbg"):diffusealpha(0)	-- we want to use our position background for draw order stuff -mina
 		cd:queuecommand("GraphUpdate")		-- first graph will be empty if we dont force this on initial creation
 	end,
@@ -188,18 +248,22 @@ local t = Def.ActorFrame {
 			nf:y(yPos * 2.85 + yPosReverse)
 		end
 		nf:playcommand("RXFitY")
+		-- the receptor size may have changed: size the field again
+		if self:GetVisible() and nf.rxSteps then
+			nf:playcommand("LoadNoteData", {steps = GAMESTATE:GetCurrentSteps()})
+		end
 	end,
 
 	Def.NoteFieldPreview {
 		Name = "NoteField",
 		-- 7k: notes stop under the density graph instead of running into the top bar
-		DrawDistanceBeforeTargetsPixels = baseDrawBefore,
+		DrawDistanceBeforeTargetsPixels = rx and 440 or baseDrawBefore,
 		DrawDistanceAfterTargetsPixels = 0,
 		--YReverseOffsetPixels = 100,
 
 		BeginCommand = function(self)
 			self:zoom(prevZoom):draworder(90)
-			self:x(wodth/2)
+			self:x(fieldCX)
 			self:GetParent():SortByDrawOrder()
 		end,
 		-- only load new notedata if the preview is visible. A new difficulty of
@@ -239,7 +303,12 @@ local t = Def.ActorFrame {
 			local shift, extra = previewShifts(steps, cols)
 			local z = previewZoom(cols + extra / 64)
 			self.rxZoom = z
-			self:UpdateDrawDistance(0, math.floor(baseDrawBefore * prevZoom / z + 0.5))
+			local drawBefore = rxDrawBefore()
+			if PreviewDrawDistance then
+				self:UpdateDrawDistance(0, PreviewDrawDistance(drawBefore, prevZoom, z))
+			else
+				self:UpdateDrawDistance(0, math.floor(drawBefore * prevZoom / z + 0.5))
+			end
 			if steps ~= nil then
 				self:LoadNoteData(steps)
 			else
@@ -269,7 +338,7 @@ local t = Def.ActorFrame {
 	Def.Quad {
 		Name = "BG",
 		InitCommand = function(self)
-			self:xy(wodth/2, SCREEN_HEIGHT/2)
+			self:xy(fieldCX, SCREEN_HEIGHT/2)
 			self:diffuse(color("0.05,0.05,0.05,1"))
 			self:playcommand("Size")
 		end,
@@ -277,6 +346,13 @@ local t = Def.ActorFrame {
 			self:playcommand("Size")
 		end,
 		SizeCommand = function(self)
+			if rx then
+				-- every key mode is shrunk to a 7K field's width (see previewZoom)
+				local top, bottom = ecfnY(RX.panelTop), RX.panelBottom
+				self:zoomto(RX.fieldW, bottom - top):y((top + bottom) / 2 - yPos)
+				self:diffuse(rxColor("bg", 0.86))
+				return
+			end
 			local style = GAMESTATE:GetCurrentStyle()
 			if not style then
 				return
@@ -297,9 +373,14 @@ local t = Def.ActorFrame {
 	LoadFont("Common Large") .. {
 		Name = "pausetext",
 		InitCommand = function(self)
-			self:xy(wodth/2, SCREEN_HEIGHT/2):draworder(900):zoom(0.5)
+			self:xy(fieldCX, SCREEN_HEIGHT/2):draworder(900):zoom(0.5)
 			self:settext(""):diffuse(color("0.8,0,0"))
 			self:shadowlength(1):shadowcolor(0,0,0,1)
+			if rx then
+				-- the theme's look: big white letters, the accent under them
+				self:zoom(rxZoom("Common Large", 40 * RX.sc)):diffuse(rxColor("white"))
+				self:shadowlength(0)
+			end
 		end,
 		NoteFieldVisibleMessageCommand = function(self)
 			self:settext("")
@@ -309,7 +390,7 @@ local t = Def.ActorFrame {
 		end,
 		SetCommand = function(self)
 			if SCREENMAN:GetTopScreen():IsSampleMusicPaused() then
-				self:settext(translated_info["Paused"])
+				self:settext(rx and translated_info["Paused"]:upper() or translated_info["Paused"])
 			else
 				self:settext("")
 			end
@@ -323,6 +404,10 @@ local t = Def.ActorFrame {
 		InitCommand = function(self)
 			--self:zoomto(wodth, hidth):halign(0):diffuse(color(".1,.1,.1,1")):draworder(900) -- alt bg for calc info
 			self:zoomto(wodth, hidth):halign(0):diffuse(color("1,1,1,1")):draworder(900) -- cdgraph bg
+			if rx then
+				-- no background, it only finds the mouse over the graph
+				self:y(rxGraphMid()):diffuse(color("0,0,0,0.01"))
+			end
 		end,
 		HighlightCommand = function(self)	-- use the bg for detection but move the seek pointer -mina
 			if isOver(self) and GAMESTATE:GetCurrentSteps() ~= nil then
@@ -360,11 +445,28 @@ local t = Def.ActorFrame {
 		Name = "Pos",
 		InitCommand = function(self)
 			self:zoomto(0, hidth):diffuse(color("0,1,0,.5")):halign(0):draworder(900)
+			if rx then
+				-- what has played: a lime wash up to a lime line
+				self:y(rxGraphMid()):diffuse(rxColor("lime", 0.14)):draworder(1001)
+			end
 		end
 	}
 }
+if rx then
+	t[#t + 1] = Def.Quad {
+		Name = "RXHead",
+		InitCommand = function(self)
+			self:halign(0.5):zoomto(math.max(1, 2 * RX.sc), hidth):y(rxGraphMid())
+			self:diffuse(rxColor("lime")):draworder(1002)
+		end,
+	}
+end
 
-t[#t + 1] = LoadActor("_chorddensitygraph.lua")
+if rx then
+	t[#t + 1] = LoadActorWithParams("_chorddensitygraph.lua", {width = wodth, height = hidth, rx = true})
+else
+	t[#t + 1] = LoadActor("_chorddensitygraph.lua")
+end
 t[#t + 1] = LoadActor("_calcdisplay.lua")
 
 -- more draw order shenanigans
@@ -372,6 +474,9 @@ t[#t + 1] = LoadFont("Common Normal") .. {
 	Name = "Seektext",
 	InitCommand = function(self)
 		self:y(8):valign(0):halign(1):draworder(1100):diffuse(color("0.8,0,0")):zoom(0.4)
+		if rx then
+			self:diffuse(rxColor("white")):shadowlength(1):shadowcolor(0, 0, 0, 1)
+		end
 	end
 }
 
@@ -379,6 +484,9 @@ t[#t + 1] = UIElements.QuadButton(1, 1) .. {
 	Name = "Seek",
 	InitCommand = function(self)
 		self:zoomto(2, hidth):diffuse(color("1,.2,.5,1")):halign(0.5):draworder(1100)
+		if rx then
+			self:y(rxGraphMid()):zoomto(math.max(1, 2 * RX.sc), hidth):diffuse(rxColor("white", 0.9))
+		end
 	end,
 	MouseDownCommand = function(self, params)
 		if params.event == "DeviceButton_left mouse button" then
@@ -386,6 +494,190 @@ t[#t + 1] = UIElements.QuadButton(1, 1) .. {
 		end
 	end
 }
+
+-- res extensa: the words around the preview, on the 1920x1080 frame
+if rx then
+	local sc = RX.sc
+	local panelR = RX.L + RX.fieldW / sc
+	local IX = panelR + 48
+	local IW = RX.R - IX
+	local keyModeName = {
+		StepsType_Kb7_Single = "7K",
+		StepsType_Kb7_Nine = "9K",
+		StepsType_Kb7_Double10 = "10K",
+		StepsType_Kb7_Double14 = "DP",
+	}
+	local function cdg(self)
+		return self:GetParent():GetChild("ChordDensityGraph")
+	end
+	local function clock(sec)
+		sec = math.max(0, math.floor(sec + 0.5))
+		return string.format("%d:%02d", math.floor(sec / 60), sec % 60)
+	end
+	-- the live values, worked out a few times a second
+	local live = {}
+	local function readLive(self)
+		live = {}
+		local scr = SCREENMAN:GetTopScreen()
+		local steps = GAMESTATE:GetCurrentSteps()
+		if not scr or not scr.GetSampleMusicPosition or not steps then
+			return
+		end
+		local rate = getCurRateValue()
+		local musicPos = scr:GetSampleMusicPosition()
+		live.time = musicPos / rate
+		live.total = musicratio * wodth / rate
+		local g = cdg(self)
+		if g and g.npsVector and #g.npsVector > 0 and g.finalNPSVectorIndex then
+			local f = math.max(0, math.min(1, musicPos / musicratio / wodth))
+			local n = g.finalNPSVectorIndex
+			live.nps = g.npsVector[math.max(1, math.min(n, math.ceil(n * f)))] or 0
+			live.peak = g.rxPeak
+		end
+		local td = steps:GetTimingData()
+		if td then
+			live.bpm = td:GetBPMAtBeat(td:GetBeatFromElapsedTime(musicPos)) * rate
+		end
+	end
+
+	local c = Def.ActorFrame {
+		Name = "RXChrome",
+		InitCommand = function(self)
+			-- the frame's own origin is at (rxPreviewOriginX(), yPos)
+			self:xy(ecfnOX() - rxPreviewOriginX(), ecfnOY() - yPos):zoom(sc):draworder(1200)
+			self:SetUpdateFunction(function(af)
+				if not af:GetParent():GetVisible() then
+					return
+				end
+				readLive(af)
+				af:playcommand("Live")
+			end)
+			self:SetUpdateFunctionInterval(0.1)
+		end,
+		NoteFieldVisibleMessageCommand = function(self)
+			self:playcommand("Chart")
+		end,
+		ChartPreviewOnMessageCommand = function(self)
+			self:playcommand("Chart")
+		end,
+		CurrentStepsChangedMessageCommand = function(self)
+			self:playcommand("Chart")
+		end,
+		CurrentRateChangedMessageCommand = function(self)
+			self:playcommand("Chart")
+		end,
+	}
+	local function text(font, x, y, px, align, maxw, col, cmd, fn)
+		local z = rxZoom(font, px)
+		local a = LoadFont(font) .. {
+			InitCommand = function(self)
+				self:xy(x, y):halign(align):valign(0.5):zoom(z):diffuse(col)
+				if maxw then
+					self:maxwidth(maxw / z)
+				end
+				self:settext("")
+			end,
+		}
+		a[cmd .. "Command"] = fn
+		return a
+	end
+
+	-- over the graph: its peak on the left, how far the song is on the right
+	c[#c + 1] = text(rxFont.heavy, RX.L, RX.graphTop - 16, 13, 0, nil, rxColor("muted"), "Live", function(self)
+		self:settext(live.peak and string.format("DENSITY   PEAK %d NPS", math.floor(live.peak + 0.5)) or "DENSITY")
+	end)
+	c[#c + 1] = text(rxFont.heavy, RX.R, RX.graphTop - 16, 13, 1, nil, rxColor("muted"), "Live", function(self)
+		self:settext(live.total and "CLICK TO SEEK" or "")
+	end)
+
+	-- the panel: 1px sides and a white rule on top, like the poster's
+	c[#c + 1] = rxBox(RX.L, RX.panelTop - 2, panelR - RX.L, 2, rxColor("white", 0.9))
+	c[#c + 1] = rxVLine(RX.L, RX.panelTop, (RX.panelBottom - ecfnY(RX.panelTop)) / sc, rxColor("white", 0.12))
+	c[#c + 1] = rxVLine(panelR - 1, RX.panelTop, (RX.panelBottom - ecfnY(RX.panelTop)) / sc, rxColor("white", 0.12))
+
+	-- right of the panel: the chart, then what is playing now. Only when the
+	-- screen is wide enough to leave room for it (not on 4:3).
+	if IW >= 220 then
+		local info = Def.ActorFrame {}
+		c[#c + 1] = info
+		-- key mode chip, lime like the ALL chip of the wheel
+		info[#info + 1] = Def.Quad {
+			InitCommand = function(self)
+				self:halign(0):valign(0):xy(IX, RX.panelTop):zoomto(64, 30):diffuse(rxColor("lime"))
+			end,
+			ChartCommand = function(self)
+				local steps = GAMESTATE:GetCurrentSteps()
+				local name = steps and keyModeName[steps:GetStepsType()] or "7K"
+				self:zoomto(name == "10K" and 76 or 64, 30)
+			end,
+		}
+		info[#info + 1] = text(rxFont.heavy, IX + 32, RX.panelTop + 15, 18, 0.5, nil, color("0,0,0,1"), "Chart", function(self)
+			local steps = GAMESTATE:GetCurrentSteps()
+			local name = steps and keyModeName[steps:GetStepsType()] or "7K"
+			self:settext(name):x(IX + (name == "10K" and 38 or 32))
+		end)
+		info[#info + 1] = text(rxFont.heavy, IX + 92, RX.panelTop + 15, 18, 0, IW - 92, rxColor("muted"), "Chart", function(self)
+			local rate = getCurRateValue()
+			self:settext(math.abs(rate - 1) > 0.001 and string.format("%.2fx", rate) or "PREVIEW")
+		end)
+		info[#info + 1] = text(rxFont.heavy, IX, RX.panelTop + 76, 34, 0, IW, rxColor("white"), "Chart", function(self)
+			local song = GAMESTATE:GetCurrentSong()
+			self:settext(song and song:GetDisplayMainTitle() or "")
+		end)
+		info[#info + 1] = text(rxFont.semibold, IX, RX.panelTop + 112, 18, 0, IW, rxColor("text"), "Chart", function(self)
+			local song = GAMESTATE:GetCurrentSong()
+			self:settext(song and song:GetDisplayArtist() or "")
+		end)
+		info[#info + 1] = rxHLine(IX, RX.panelTop + 138, IW, rxColor("white", 0.25))
+
+		-- big number, small label under it (the poster's stat cells)
+		local function stat(y, value, label)
+			info[#info + 1] = text(rxFont.heavy, IX, y, 44, 0, IW, rxColor("white"), "Live", function(self)
+				self:settext(value() or "-")
+			end)
+			info[#info + 1] = text(rxFont.heavy, IX, y + 34, 13, 0, IW, rxColor("muted"), "Live", function(self)
+				self:settext(label())
+			end)
+		end
+		local y0 = RX.panelTop + 196
+		stat(y0, function()
+			return live.time and clock(math.min(live.time, live.total or live.time)) or nil
+		end, function()
+			return live.total and ("TIME  OF " .. clock(live.total)) or "TIME"
+		end)
+		stat(y0 + 104, function()
+			return live.nps and tostring(math.floor(live.nps + 0.5)) or nil
+		end, function()
+			return "NPS NOW"
+		end)
+		stat(y0 + 208, function()
+			return live.bpm and tostring(math.floor(live.bpm + 0.5)) or nil
+		end, function()
+			return "BPM"
+		end)
+
+		-- the keys, at the bottom of the panel
+		local keys = {{"SPACE", "close the preview"}, {"CLICK", "the graph to jump there"}}
+		if getBMSClearDebug then
+			keys[#keys + 1] = {"F7", "notes in pattern colours"}
+			keys[#keys + 1] = {"F8", "pattern lanes"}
+		end
+		local bottom = (RX.panelBottom - ecfnOY()) / sc
+		local chipW = 0
+		for _, k in ipairs(keys) do
+			chipW = math.max(chipW, 18 + #k[1] * 11)
+		end
+		for i, k in ipairs(keys) do
+			local y = bottom - 18 - (#keys - i) * 40
+			local w = chipW
+			info[#info + 1] = rxBox(IX, y - 14, w, 28, rxColor("white", 0.5))
+			info[#info + 1] = rxBox(IX + 1, y - 13, w - 2, 26, rxColor("bg", 1))
+			info[#info + 1] = rxLabel(rxFont.heavy, IX + w / 2, y, 13, 0.5, k[1], rxColor("white"))
+			info[#info + 1] = rxLabel(rxFont.semibold, IX + w + 14, y, 16, 0, k[2], rxColor("muted"), IW - w - 14)
+		end
+	end
+	t[#t + 1] = c
+end
 
 
 -- 7k: the patterns the clear calc finds (Scripts/BMSClearCalc.lua) on the
@@ -405,6 +697,9 @@ if hideMSD() and getBMSClearDebug then
 	local state = {key = nil}
 	-- the 7k preview background spans skin y 44..402 (see "BG" above)
 	local clipTop, clipBottom = 44 - yPos, 402 - yPos
+	if rx then
+		clipTop, clipBottom = rxY(RX.panelTop), RX.panelBottom - yPos
+	end
 	-- note colouring: 0 off, -1 every pattern, k only pattern k
 	BMSPreviewNoteMode = BMSPreviewNoteMode or 0
 
@@ -632,7 +927,7 @@ if hideMSD() and getBMSClearDebug then
 		LoadFont("Common Normal") .. {
 			InitCommand = function(self)
 				modeText = self
-				self:halign(0):valign(0):xy(wodth / 2 - 24 * 7 + 4, clipTop + 4):zoom(0.4):visible(false)
+				self:halign(0):valign(0):xy(fieldCX - 24 * 7 + 4, clipTop + 4):zoom(0.4):visible(false)
 				self:shadowlength(1):shadowcolor(0, 0, 0, 1)
 			end,
 		},

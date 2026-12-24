@@ -89,26 +89,74 @@ local bms = hideMSD()
 -- nil keeps the LR2 style text
 local skinFiles = bms and getJudgmentSkinFiles(getPlayerJudgmentSkin(PLAYER_1)) or nil
 
+-- performance: judge names (O2Jam or LR2) are looked up once per chart
+-- instead of checking the play mode on every judgment, the W1 shimmer colors
+-- are made once, and only the picture shown last is hidden again
+local judgeNames = {}
+local function cacheJudgeNames()
+	for tns in pairs(TNSFrames) do
+		judgeNames[tns] = getBMSJudgeName(tns)
+	end
+end
+local w1Color1, w1Color2 = color("#80e8ff"), color("#ffffa0")
+-- per judgment frame (two with the DP split): its children, found once, the
+-- child shown by the last judgment and the text the Text child has now
+local frameState = {}
+-- Combo Style BMS (7k): the combo number right after the judgment, like
+-- LR2; the frame shown last gets it (Player combo sends BMSCombo)
+-- a combo skin (ComboSkins/, Scripts/BMSComboSkins.lua) draws its digits
+-- there too, whatever Combo Style says
+local comboSkin = bms and getComboSkinFiles and getComboSkinFiles(getPlayerComboSkin(PLAYER_1)) or nil
+local bmsComboStyle = bms and (playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).ComboStyle == 1 or comboSkin ~= nil)
+local MAX_DIGITS = 5
+local lastFrame
+local COMBO_GAP = 18
+
 -- LR2 style judgment: quick pop, then hold and fade. Shows the skin's picture
 -- for the judgment, or the text when the skin has none for it.
 local function showBMSJudgment(frame, tns, emptyPoor)
 	local jz = MovableValues.JudgeZoom or 1
-	local name = getBMSJudgeName(tns)
+	local name = judgeNames[tns]
 	local key = getJudgmentSkinKey(skinFiles, emptyPoor and "EMPTYPOOR" or name)
-	local kids = frame:GetChildren()
 	frame:finishtweening():visible(true):diffusealpha(1)
-	for k, a in pairs(kids) do
-		a:stopeffect():visible(false)
+	local st = frameState[frame]
+	if st == nil then
+		st = {kids = frame:GetChildren()}
+		frameState[frame] = st
+		for k, a in pairs(st.kids) do
+			a:stopeffect():visible(false)
+		end
+	elseif st.shown then
+		st.shown:stopeffect():visible(false)
 	end
-	if key and kids["Skin" .. key] then
-		kids["Skin" .. key]:visible(true):setstate(0)
-	else
-		local text = kids.Text
-		text:visible(true):settext(name):diffuse(getBMSJudgeColor(tns)):diffusealpha(1)
-		if tns == "TapNoteScore_W1" then
-			text:diffuseshift():effectperiod(0.08):effectcolor1(color("#80e8ff")):effectcolor2(color("#ffffa0"))
+	local bmsKids = st.kids
+	lastFrame = frame
+	if bmsKids.Combo then
+		bmsKids.Combo:stopeffect():visible(false)
+	end
+	for _, key in ipairs(comboSkin and getComboSkinKeys() or {}) do
+		if bmsKids["ComboSkin" .. key] then
+			bmsKids["ComboSkin" .. key]:visible(false)
 		end
 	end
+	local skin = key and bmsKids["Skin" .. key]
+	if skin then
+		skin:visible(true):setstate(0):x(0)
+		st.shown = skin
+	else
+		local text = bmsKids.Text
+		text:visible(true):x(0)
+		if st.text ~= name then
+			text:settext(name)
+			st.text = name
+		end
+		text:diffuse(getBMSJudgeColor(tns)):diffusealpha(1)
+		if tns == "TapNoteScore_W1" then
+			text:diffuseshift():effectperiod(0.08):effectcolor1(w1Color1):effectcolor2(w1Color2)
+		end
+		st.shown = text
+	end
+	st.tns = tns
 	if JTEnabled then
 		frame:zoom(1.15 * jz):linear(0.05):zoom(1 * jz):sleep(0.5):linear(0.1):diffusealpha(0)
 	else
@@ -124,10 +172,33 @@ local function sizeBMSJudgment(frame)
 	frame:SetHeight(ref:GetHeight())
 end
 
-local judgmentActor
-if bms then
-	judgmentActor = Def.ActorFrame {
-		Name = "Judgment",
+-- DP / 10K with Split Judgment on: one judgment per side, each under the
+-- middle of its side, showing only the notes of that side
+local style = GAMESTATE:GetCurrentStyle()
+local split = bms and playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).SplitJudgment == true
+	and isBMSDoubleStyle ~= nil and isBMSDoubleStyle(style)
+local halfCols = style and math.floor(style:ColumnsPerPlayer() / 2) or 0
+-- x of each side's middle, from the notefield layout (gap, wide scratch)
+local function sideX(side)
+	local L = NotefieldLayout()
+	local h = L.halves and L.halves[side]
+	if not h then
+		return 0
+	end
+	local scale = getNoteFieldScale and getNoteFieldScale(PLAYER_1) or 1
+	return (h.left + h.right) / 2 * scale
+end
+-- 1 or 2 from a 0-based column
+local function sideOf(col)
+	if col == nil then
+		return 1
+	end
+	return col < halfCols and 1 or 2
+end
+
+local function makeBMSJudgment(name)
+	local a = Def.ActorFrame {
+		Name = name,
 		InitCommand = function(self)
 			self:visible(false):xy(MovableValues.JudgeX, MovableValues.JudgeY)
 		end,
@@ -141,11 +212,63 @@ if bms then
 			end
 		}
 	}
+	if bmsComboStyle then
+		a[#a + 1] = LoadFont("Common Large") .. {
+			Name = "Combo",
+			InitCommand = function(self)
+				self:halign(0):shadowlength(1):visible(false)
+			end
+		}
+	end
+	-- combo skin: per judgment a row of digit sprites (state = frame row *
+	-- columns + digit), the frame rows run as the animation
+	if comboSkin then
+		for _, key in ipairs(getComboSkinKeys()) do
+			local f = comboSkin[key]
+			if f then
+				local d = Def.ActorFrame {
+					Name = "ComboSkin" .. key,
+					InitCommand = function(self)
+						self:visible(false)
+						self.info = f
+						self:SetUpdateFunction(function(af)
+							if not af:GetVisible() or f.rows <= 1 or f.ms <= 0 then
+								return
+							end
+							local t = (GetTimeSinceStart() - (af.shownAt or 0)) * 1000
+							local row = math.floor(t / (f.ms / f.rows)) % f.rows
+							if row ~= af.row then
+								af.row = row
+								for i = 1, MAX_DIGITS do
+									local sp = af:GetChild("D" .. i)
+									if sp and sp.digit then
+										sp:setstate(row * f.cols + sp.digit)
+									end
+								end
+							end
+						end)
+					end,
+				}
+				for i = 1, MAX_DIGITS do
+					d[#d + 1] = Def.Sprite {
+						Name = "D" .. i,
+						InitCommand = function(self)
+							self:Load(f.path):animate(false):halign(0):visible(false)
+							if f.resW then
+								self:zoom(f.resW / f.cols / self:GetWidth())
+							end
+						end,
+					}
+				end
+				a[#a + 1] = d
+			end
+		end
+	end
 	if skinFiles then
 		for _, key in ipairs(getJudgmentSkinKeys()) do
 			local path = skinFiles[key]
 			if path then
-				judgmentActor[#judgmentActor + 1] = Def.Sprite {
+				a[#a + 1] = Def.Sprite {
 					Name = "Skin" .. key,
 					InitCommand = function(self)
 						self:Load(path):visible(false)
@@ -159,6 +282,12 @@ if bms then
 			end
 		end
 	end
+	return a
+end
+
+local judgmentActor
+if bms then
+	judgmentActor = makeBMSJudgment("Judgment")
 else
 	judgmentActor = Def.Sprite {
 		Texture = "../../../../" .. getAssetPath("judgment"),
@@ -172,12 +301,29 @@ else
 	}
 end
 
+-- the judgment frame a judgment of this column shows on
+local function judgmentFor(col)
+	if split then
+		return sideOf(col) == 1 and c.Judgment or c.Judgment2
+	end
+	return c.Judgment
+end
+
 local t = Def.ActorFrame {
 	judgmentActor,
 	OnCommand = function(self)
 		c = self:GetChildren()
 		if bms then
+			cacheJudgeNames()
 			sizeBMSJudgment(c.Judgment)
+		end
+		-- the two sides: the Customize Gameplay position moves both, as an
+		-- offset from each side's middle
+		if split then
+			sizeBMSJudgment(c.Judgment2)
+			c.Judgment:x(MovableValues.JudgeX + sideX(1))
+			c.Judgment2:x(MovableValues.JudgeX + sideX(2))
+			c.Judgment2:zoom(MovableValues.JudgeZoom or 1)
 		end
 		judgmentZoom(MovableValues.JudgeZoom)
 		if allowedCustomization then
@@ -195,8 +341,8 @@ local t = Def.ActorFrame {
 			return
 		end
 		if bms then
-			if getBMSJudgeName(param.TapNoteScore) then
-				showBMSJudgment(c.Judgment, param.TapNoteScore)
+			if judgeNames[param.TapNoteScore] then
+				showBMSJudgment(judgmentFor(param.FirstTrack), param.TapNoteScore)
 			end
 			return
 		end
@@ -219,20 +365,99 @@ local t = Def.ActorFrame {
 			JudgeCmds[param.TapNoteScore](c.Judgment)
 		end
 	end,
-	-- LR2 BAD that leaves the note in the lane
-	LR2BadMessageCommand = function(self)
+	-- a playlist or course can go on to a chart that plays by other rules
+	DoneLoadingNextSongMessageCommand = function(self)
 		if bms then
-			showBMSJudgment(c.Judgment, "TapNoteScore_W4")
+			cacheJudgeNames()
+		end
+	end,
+	-- LR2 BAD that leaves the note in the lane
+	LR2BadMessageCommand = function(self, param)
+		if bms then
+			showBMSJudgment(judgmentFor(param and param.Column), "TapNoteScore_W4")
+		end
+	end,
+	-- Combo Style BMS: the combo right after the judgment shown last, the
+	-- two centered together; none on a break (combo 0)
+	BMSComboMessageCommand = function(self, param)
+		if not bmsComboStyle or not lastFrame then
+			return
+		end
+		local st = frameState[lastFrame]
+		local combo = st and st.kids.Combo
+		if not combo or not st.shown then
+			return
+		end
+		local n = param and param.combo or 0
+		-- a combo skin's digits for this judgment (none for BAD / POOR)
+		local skinKey = comboSkin and getComboSkinKey(comboSkin, judgeNames[st.tns or ""])
+		for _, key in ipairs(comboSkin and getComboSkinKeys() or {}) do
+			local d = st.kids["ComboSkin" .. key]
+			if d then
+				d:visible(false)
+			end
+		end
+		if n <= 0 or (comboSkin and not skinKey) then
+			combo:visible(false)
+			st.shown:x(0)
+			return
+		end
+		local digits = skinKey and st.kids["ComboSkin" .. skinKey]
+		if digits then
+			combo:visible(false)
+			local f = digits.info
+			local str = tostring(n)
+			if #str > MAX_DIGITS then
+				str = str:sub(-MAX_DIGITS)
+			end
+			local x, dw = 0, 0
+			for i = 1, MAX_DIGITS do
+				local sp = digits:GetChild("D" .. i)
+				local ch = str:sub(i, i)
+				if ch ~= "" then
+					sp.digit = tonumber(ch)
+					sp:setstate(sp.digit):visible(true):x(x)
+					dw = sp:GetZoomedWidth()
+					x = x + dw
+				else
+					sp.digit = nil
+					sp:visible(false)
+				end
+			end
+			digits.shownAt = GetTimeSinceStart()
+			digits.row = 0
+			local judgeW = st.shown:GetZoomedWidth()
+			local gap = COMBO_GAP / 2
+			local total = judgeW + gap + x
+			st.shown:x(-total / 2 + judgeW / 2)
+			digits:x(-total / 2 + judgeW + gap):visible(true)
+			return
+		end
+		combo:settext(tostring(n)):visible(true):stopeffect()
+		local judgeW = st.shown:GetZoomedWidth()
+		local comboW = combo:GetZoomedWidth()
+		local total = judgeW + COMBO_GAP + comboW
+		-- the judgment is centered on its x, the number starts at its left
+		st.shown:x(-total / 2 + judgeW / 2)
+		combo:x(-total / 2 + judgeW + COMBO_GAP)
+		local tns = st.tns or "TapNoteScore_W1"
+		combo:diffuse(getBMSJudgeColor(tns)):diffusealpha(1)
+		if tns == "TapNoteScore_W1" then
+			combo:diffuseshift():effectperiod(0.08):effectcolor1(w1Color1):effectcolor2(w1Color2)
 		end
 	end,
 	-- LR2 empty POOR: a press with no note to hit, the combo stays
-	EmptyPoorMessageCommand = function(self)
+	EmptyPoorMessageCommand = function(self, param)
 		if bms then
-			showBMSJudgment(c.Judgment, "TapNoteScore_Miss", true)
+			showBMSJudgment(judgmentFor(param and param.Column), "TapNoteScore_Miss", true)
 		end
 	end,
 	MovableBorder(0, 0, 1, MovableValues.JudgeX, MovableValues.JudgeY)
 }
+
+if split then
+	table.insert(t, 2, makeBMSJudgment("Judgment2"))
+end
 
 if enabledJudgment then
 	return t

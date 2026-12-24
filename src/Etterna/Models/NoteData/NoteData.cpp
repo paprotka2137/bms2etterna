@@ -227,32 +227,19 @@ NoteData::SerializeNoteData2(TimingData* ts,
 	SerializedNoteData.reserve(NonEmptyRowVector.size());
 	const auto tracks = m_TapNotes.size();
 
-	std::unordered_map<int, int> lal;
+	std::unordered_map<int, unsigned int> lal;
 	// iterate over tracks so we can avoid the lookup in gettapnote
 	for (size_t t = 0; t < tracks; ++t) {
 		const auto& tm = m_TapNotes[t];
 		for (const auto& r : tm) {
 			if (ts->IsJudgableAtRow(r.first)) {
-				if (r.second.IsNote()) {
-					// initialize in map
-					const auto res = lal.emplace(r.first, 1 << t);
-					if (!res.second) {
-						// already added, but last column wasn't
-						// actually a tap, start here
-						if (lal.at(r.first) == 128) {
-							lal.at(r.first) = 1 << t;
-						} else {
-							// already added and is a tap, update info
-							lal.at(r.first) |= 1 << t;
-						}
-					}
-				} else {
-					// we need to keep track of more than just taps fo
-					// if we want to use this for key generation
-					// this won't alter tap values if there's something like
-					// 11MM
-					lal.emplace(r.first, 128);
-				}
+				// we need to keep track of more than just taps if we want
+				// to use this for key generation: a row without taps stays 0.
+				// (It used to be marked 128, which is the 8th column's own
+				// bit, so charts with 8 or more columns lost its notes.)
+				auto& notes = lal[r.first];
+				if (r.second.IsNote())
+					notes |= 1U << t;
 			}
 		}
 	}
@@ -267,13 +254,13 @@ NoteData::SerializeNoteData2(TimingData* ts,
 	size_t idx = 0;
 	for (auto r : NonEmptyRowVector) {
 		// only send tap data to calc
-		if (lal.at(r) != 128) {
+		if (lal.at(r) != 0) {
 			// zeroing out the first line makes debug output more annoying to
 			// deal with, since we have to add back the file offset to make the
 			// graphs line up with the cdgraphs, however, if we don't do this
 			// offset will affect msd which is extremely stupid practically and
 			// conceptually
-			NoteInfo rowOutput{ static_cast<unsigned int>(lal.at(r)),
+			NoteInfo rowOutput{ lal.at(r),
 								etaner[idx] - etaner[0] };
 			SerializedNoteData.emplace_back(rowOutput);
 		}

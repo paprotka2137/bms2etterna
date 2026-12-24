@@ -97,6 +97,9 @@ return Def.ActorFrame {
 					table.insert(text, "': "..transStr("PacemakerSize"))
 				end
 			end
+			if isBMSDoubleStyle(GAMESTATE:GetCurrentStyle()) then
+				table.insert(text, "-: "..transStr("NotefieldGap"))
+			end
 			if playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).LaneCover ~= 0 then
 				local selectStr = THEME:GetString("GameButton", "Select")
 				table.insert(text, selectStr..": "..transStr("LaneCoverHeight"))

@@ -31,18 +31,18 @@ local BAR_Y, BAR_H = 109, 611
 local total = 1
 local pbRate
 local targetRate, targetRow, targetText
-local cur = {ex = 0, judged = 0, rate = 0}
+-- O2Jam: ex counts COOLs, good GOODs
+local cur = {ex = 0, good = 0, judged = 0, rate = 0}
 local arrangeRow
 
 local function loadChart()
 	local steps = GAMESTATE:GetCurrentSteps()
 	local n = 0
-	if steps then
-		local rv = steps:GetRadarValues()
-		n = rv:GetValue("RadarCategory_Notes") or 0
-		if o2jam then
-			n = n + (rv:GetValue("RadarCategory_Holds") or 0)
-		end
+	if steps and o2jam then
+		-- with the long notes FLN / SLN add
+		n = getO2JamPlayNoteCount(steps)
+	elseif steps then
+		n = steps:GetRadarValues():GetValue("RadarCategory_Notes") or 0
 	end
 	total = math.max(n, 1)
 	pbRate = getBMSPBRateForCurrentChart()
@@ -286,6 +286,39 @@ local optionRow = {
 	BMSArrange_HRandom = 6,
 }
 
+-- O2Jam play: grades and score differences are written out (the ECFN sheets
+-- only have DJ levels and EX points)
+local function O2Text(x, y, h, align, get, col)
+	return LoadFont("Common Normal") .. {
+		InitCommand = function(self)
+			self:halign(align):valign(0.5):xy(x, y):settext("0")
+			self:zoom(h / math.max(self:GetHeight(), 1)):settext("")
+			local shown
+			setters[#setters + 1] = function()
+				local text = get()
+				if text ~= shown then
+					shown = text
+					self:settext(text)
+				end
+				self:diffuse(col())
+			end
+		end,
+	}
+end
+-- percent points ahead of / behind a pace: the score so far against the
+-- pace's score, as the goal tracker shows
+local function o2Diff(rate)
+	return math.floor((cur.rate - (rate or 0)) * 10000 + 0.5) / 100
+end
+local function O2Diff(y, get)
+	return O2Text(278, y, 20, 1, function()
+		local rate = get()
+		return rate and string.format("%+.2f%%", o2Diff(rate)) or ""
+	end, function()
+		return o2Diff(get()) < 0 and color("#ff6060") or color("#ffffff")
+	end)
+end
+
 local panel = Def.ActorFrame {
 	InitCommand = function(self)
 		self:zoom(zoom)
@@ -294,12 +327,33 @@ local panel = Def.ActorFrame {
 	Img("frame.png", 0, 0, PW, PH),
 }
 -- AAA / AA / A lines, yellow once the score is past them for the whole song
-for k, ninths in ipairs({8, 7, 6}) do
+for k, ninths in ipairs(o2jam and {} or {8, 7, 6}) do
 	local y = ({162, 230, 299})[k]
 	panel[#panel + 1] = Frame("lines 1x6.png", 0, y, 288, 18, function()
 		local border = math.ceil(total * 2 * ninths / 9)
-		return (cur.ex >= border and not o2jam) and (k + 2) or (k - 1)
+		return cur.ex >= border and (k + 2) or (k - 1)
 	end)
+end
+-- O2Jam: SS / S / A lines of the O2Jam score instead
+for _, line in ipairs(o2jam and {{"SS", 0.99}, {"S", 0.96}, {"A", 0.90}} or {}) do
+	local name, cut = line[1], line[2]
+	local y = BAR_Y + BAR_H * (1 - cut)
+	local function col()
+		-- O2Jam grades need more than the cutoff
+		local passed = getO2JamScoreOf(cur.ex, cur.good, total, total) > cut * 100
+		return passed and color("#ffff00") or color("0.6,0.6,0.6,1")
+	end
+	panel[#panel + 1] = Def.Quad {
+		InitCommand = function(self)
+			self:halign(0):valign(0.5):xy(0, y):zoomto(288, 1)
+			setters[#setters + 1] = function()
+				self:diffuse(col())
+			end
+		end,
+	}
+	panel[#panel + 1] = O2Text(4, y + 9, 14, 0, function()
+		return name
+	end, col)
 end
 -- bars: YOU, MYBEST, PACEMAKER (left to right)
 panel[#panel + 1] = Bar("bar_you.png", 62, youFrac)
@@ -335,8 +389,21 @@ panel[#panel + 1] = Frame("option 1x10.png", 14, 777, 98, 13, function()
 	return arrangeRow
 end)
 panel[#panel + 1] = Frame("rank 1x8.png", 208, 764, 69, 23, function()
-	return djLevel(cur.rate)
+	return not o2jam and djLevel(cur.rate) or nil
 end)
+if o2jam then
+	panel[#panel + 1] = O2Text(277, 775, 24, 1, function()
+		return getO2JamGrade(cur.rate * 100)
+	end, function()
+		return color("#ffffff")
+	end)
+	panel[#panel + 1] = O2Diff(843, function()
+		return pbRate
+	end)
+	panel[#panel + 1] = O2Diff(910, function()
+		return targetRate
+	end)
+end
 
 -- MYBEST: EX score, difference to its pace, rate
 panel[#panel + 1] = Num("num_upper 11x1.png", 188, 802, 22, 22, 4, function()
@@ -381,7 +448,7 @@ panel[#panel + 1] = Rate(894, function()
 end)
 
 local function reset()
-	cur = {ex = 0, judged = 0, rate = 0}
+	cur = {ex = 0, good = 0, judged = 0, rate = 0}
 	-- the lane option does not change during a song: read once per chart
 	-- instead of on every judgment
 	local po = GAMESTATE:GetPlayerState():GetPlayerOptions("ModsLevel_Stage")
@@ -454,6 +521,7 @@ return Def.ActorFrame {
 	end,
 	BMSPaceMessageCommand = function(self, msg)
 		cur.ex = msg.ex or 0
+		cur.good = msg.good or 0
 		cur.judged = msg.judged or 0
 		cur.rate = msg.rate or 0
 		refresh()

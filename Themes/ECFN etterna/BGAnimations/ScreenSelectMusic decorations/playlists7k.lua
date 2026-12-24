@@ -13,18 +13,34 @@ local plPage, chartPage = 0, 0
 local playlists = {}
 local active
 
+local function plPages()
+	return math.max(1, math.ceil(#playlists / plRows))
+end
+local function chartPages()
+	local n = active and #active:GetAllSteps() or 0
+	return math.max(1, math.ceil(n / chartRows))
+end
+
 local function gather()
+	local was = active and active:GetName()
 	playlists = SONGMAN:GetPlaylists() or {}
 	table.sort(playlists, function(a, b)
 		return a:GetName():lower() < b:GetName():lower()
 	end)
 	local a = SONGMAN:GetActivePlaylist()
 	active = nil
-	for _, pl in ipairs(playlists) do
+	for i, pl in ipairs(playlists) do
 		if a and pl:GetName() == a:GetName() then
 			active = pl
+			-- another one was picked (or a new one made): show the page it is on
+			if pl:GetName() ~= was then
+				plPage = math.floor((i - 1) / plRows)
+			end
 		end
 	end
+	-- a page can be gone (its last playlist or chart was taken out)
+	plPage = math.min(plPage, plPages() - 1)
+	chartPage = math.min(chartPage, chartPages() - 1)
 end
 
 local function charts()
@@ -40,8 +56,9 @@ local function chartEntry(i)
 end
 
 local t = W.frame(tab, "BMSPlaylists", function()
-	gather()
+	active = nil
 	plPage, chartPage = 0, 0
+	gather()
 end)
 t.BMSPlaylistsRefreshMessageCommand = function(self)
 	if self.open then
@@ -122,13 +139,31 @@ for i = 1, plRows do
 end
 t[#t + 1] = W.text(W.width / 2, listY - 14, 0.3, 0.5) .. {
 	ShowCommand = function(self)
-		if #playlists == 0 then
+		local n = #playlists
+		if n == 0 then
 			self:settext("No playlists, NEW makes one"):diffuse(W.gray)
+		elseif n > plRows then
+			self:settextf("%d-%d of %d", plPage * plRows + 1, math.min(n, (plPage + 1) * plRows), n):diffuse(W.gray)
 		else
 			self:settext("")
 		end
 	end,
 }
+-- < > : the other playlists, when there are more than fit
+for _, b in ipairs({{"<", -1}, {">", 1}}) do
+	local function more()
+		return #playlists > plRows
+	end
+	t[#t + 1] = Def.ActorFrame {
+		ShowCommand = function(self)
+			self:visible(more())
+		end,
+		W.button(b[1], W.width / 2 + b[2] * 52, listY - 14, 24, function()
+			plPage = (plPage + b[2]) % plPages()
+			refresh()
+		end, more),
+	}
+end
 
 -- the active playlist's charts
 head(10, chartY - 14, 0, "TITLE")
@@ -200,9 +235,6 @@ for i = 1, chartRows do
 end
 
 local pageY = chartY + chartRows * W.rowH + 8
-local function chartPages()
-	return math.max(1, math.ceil(#charts() / chartRows))
-end
 t[#t + 1] = W.button("PREV", 34, pageY, 56, function()
 	chartPage = (chartPage - 1) % chartPages()
 	refresh()

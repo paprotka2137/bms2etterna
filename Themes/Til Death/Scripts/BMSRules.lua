@@ -1,4 +1,31 @@
--- 7k plays by BMS rules (gauge and clear lamps) and has no MSD for now
+-- 7k (and DP: 14K, 10K) plays by BMS rules (gauge and clear lamps) and has
+-- no MSD for now
+function isBMSStyle(style)
+	if style == nil then
+		return false
+	end
+	if style.IsBMS then
+		return style:IsBMS()
+	end
+	return style:ColumnsPerPlayer() == 7
+end
+
+-- charts played by BMS rules: 7k and DP (14K, 10K)
+local bmsStepsTypes = {
+	StepsType_Kb7_Single = true,
+	StepsType_Kb7_Double14 = true,
+	StepsType_Kb7_Double10 = true,
+	-- 9K (like Res Extensa)
+	StepsType_Kb7_Nine = true,
+}
+function isBMSStepsType(stt)
+	return bmsStepsTypes[stt] == true
+end
+
+function isBMSDoubleStyle(style)
+	return style ~= nil and style.IsBMSDouble ~= nil and style:IsBMSDouble()
+end
+
 function hideMSD()
 	local style = GAMESTATE:GetCurrentStyle()
 	if style == nil then
@@ -6,7 +33,7 @@ function hideMSD()
 		local game = GAMESTATE:GetCurrentGame()
 		return game ~= nil and game:GetName() == "kb7"
 	end
-	return style:ColumnsPerPlayer() == 7
+	return isBMSStyle(style)
 end
 
 -- judge rank and gauge, in the order they are picked from song select
@@ -341,6 +368,69 @@ function getBMSArrangeText()
 	return name
 end
 
+-- DP / 10K: the 2P side's own lane option. Stops: SAME (the 1P option on
+-- both sides), then OFF, MIRROR, RANDOM, R-RANDOM, S-RANDOM, H-RANDOM. Needs
+-- an engine with Arrange2PSetting.
+local arrange2PStops = {"Off", "Mirror", "Random", "RRandom", "SRandom", "HRandom"}
+local function arrange2PIndex(po)
+	if not po.BMSArrange2P or not po:BMSArrange2P() then
+		return 0
+	end
+	local cur = po:Arrange2PSetting()
+	for i, v in ipairs(arrange2PStops) do
+		if cur == "BMSArrange_" .. v then
+			return i
+		end
+	end
+	return 1
+end
+function hasBMSArrange2P()
+	local po = GAMESTATE:GetPlayerState():GetPlayerOptions("ModsLevel_Preferred")
+	return po.Arrange2PSetting ~= nil
+end
+function getBMSArrange2PText()
+	local po = GAMESTATE:GetPlayerState():GetPlayerOptions("ModsLevel_Preferred")
+	if not po.Arrange2PSetting then
+		return ""
+	end
+	local i = arrange2PIndex(po)
+	if i == 0 then
+		return THEME:GetString("OptionNames", "Arrange2PSame")
+	end
+	return getBMSOptionName("Arrange", i)
+end
+function changeBMSArrange2P(delta)
+	local ps = GAMESTATE:GetPlayerState()
+	local po = ps:GetPlayerOptions("ModsLevel_Preferred")
+	if not po.Arrange2PSetting then
+		return
+	end
+	local n = #arrange2PStops + 1
+	local i = (arrange2PIndex(po) + delta) % n
+	for _, lvl in ipairs(modsLevels) do
+		local o = ps:GetPlayerOptions(lvl)
+		o:BMSArrange2P(i > 0)
+		o:Arrange2PSetting("BMSArrange_" .. arrange2PStops[math.max(i, 1)])
+	end
+	MESSAGEMAN:Broadcast("BMSOptionChanged", {kind = "Arrange2P"})
+end
+-- DP / 10K FLIP: the 1P and 2P sides swap
+function getBMSFlip()
+	local po = GAMESTATE:GetPlayerState():GetPlayerOptions("ModsLevel_Preferred")
+	return po.BMSFlip ~= nil and po:BMSFlip() == true
+end
+function toggleBMSFlip()
+	local ps = GAMESTATE:GetPlayerState()
+	if ps:GetPlayerOptions("ModsLevel_Preferred").BMSFlip == nil then
+		return
+	end
+	local on = not getBMSFlip()
+	for _, lvl in ipairs(modsLevels) do
+		ps:GetPlayerOptions(lvl):BMSFlip(on)
+	end
+	MESSAGEMAN:Broadcast("BMSOptionChanged", {kind = "Flip"})
+end
+
 -- gauge auto shift: when the chosen gauge dies play goes on with the lower
 -- ones, the best gauge that survives decides the lamp
 function getBMSAutoShift()
@@ -356,8 +446,57 @@ function toggleBMSAutoShift()
 	MESSAGEMAN:Broadcast("BMSOptionChanged", {kind = "AutoShift"})
 end
 
+-- minimum gauge: auto shift never drops below it (index into the Gauge
+-- values, 1 Easy = all the way down). Needs an engine with MinGaugeSetting.
+local bmsMinGaugeStops = 4 -- Easy, Groove, Hard, EX Hard
+function getBMSMinGauge()
+	local po = GAMESTATE:GetPlayerState():GetPlayerOptions("ModsLevel_Preferred")
+	if not po.MinGaugeSetting then
+		return 1
+	end
+	local cur = po:MinGaugeSetting()
+	for i, v in ipairs(bmsOptionValues.Gauge) do
+		if cur == "BMSGauge_" .. v then
+			return math.min(i, bmsMinGaugeStops)
+		end
+	end
+	return 1
+end
+
+local function setBMSMinGauge(i)
+	local ps = GAMESTATE:GetPlayerState()
+	for _, lvl in ipairs(modsLevels) do
+		local po = ps:GetPlayerOptions(lvl)
+		if po.MinGaugeSetting then
+			po:MinGaugeSetting("BMSGauge_" .. bmsOptionValues.Gauge[i])
+		end
+	end
+end
+
+-- the Auto Shift cell steps through Off, On, On (min GROOVE), On (min HARD),
+-- On (min EX HARD) and wraps around; delta 1 forward, -1 back
+function cycleBMSAutoShift(delta)
+	local stops = 1 + (GAMESTATE:GetPlayerState():GetPlayerOptions("ModsLevel_Preferred").MinGaugeSetting and bmsMinGaugeStops or 1)
+	local cur = getBMSAutoShift() and getBMSMinGauge() or 0
+	local nxt = (cur + (delta or 1)) % stops
+	local on = nxt > 0
+	local ps = GAMESTATE:GetPlayerState()
+	for _, lvl in ipairs(modsLevels) do
+		ps:GetPlayerOptions(lvl):BMSAutoShift(on)
+	end
+	if on then
+		setBMSMinGauge(nxt)
+	end
+	MESSAGEMAN:Broadcast("BMSOptionChanged", {kind = "AutoShift"})
+end
+
 function getBMSAutoShiftText()
-	return THEME:GetString("OptionNames", getBMSAutoShift() and "On" or "Off")
+	local text = THEME:GetString("OptionNames", getBMSAutoShift() and "On" or "Off")
+	local min = getBMSMinGauge()
+	if getBMSAutoShift() and min > 1 then
+		return string.format("%s (min %s)", text, getBMSOptionName("Gauge", min))
+	end
+	return text
 end
 
 -- LR2 judgment names on 7k
@@ -546,6 +685,43 @@ function isO2JamScore(score)
 		o2jamChartCache[ck] = isO2JamSteps(SONGMAN:GetStepsByChartKey(ck))
 	end
 	return o2jamChartCache[ck]
+end
+
+-- Which saved scores a chart's lamps, best score and local ranking go by
+-- (user asked 2026-12-15): only the plays by the rules the chart plays by now
+-- (BMS or O2Jam mode, a score of one never shows in the other) and only the
+-- plays at the rate picked now. rate / o2 can be given (the result screen
+-- goes by the shown score's own), else the song select's.
+function getBMSViewRate()
+	local so = GAMESTATE:GetSongOptionsObject("ModsLevel_Preferred")
+	return so and so:MusicRate() or 1
+end
+function bmsScoreInView(score, steps, rate, o2)
+	if score == nil then
+		return false
+	end
+	rate = rate or getBMSViewRate()
+	if math.abs(score:GetMusicRate() - rate) > 0.001 then
+		return false
+	end
+	if o2 == nil then
+		o2 = steps ~= nil and isO2JamPlayOf(steps) or false
+	end
+	return isO2JamScore(score) == o2
+end
+-- the same for a chart key (lamps of the wheel)
+function bmsScoreInViewForKey(score, chartKey)
+	return bmsScoreInView(score, SONGMAN:GetStepsByChartKey(chartKey))
+end
+-- changes when the play mode, the rate or the key mode does: caches of lamps
+-- start over
+function getBMSViewKey()
+	return getBMSPlayMode() .. ":" .. string.format("%.3f", getBMSViewRate()) .. ":" .. (getPickedKeyMode() or "")
+end
+
+-- the key mode picked in the song select ("StepsType_Kb7_Nine"...), nil for ALL
+function getPickedKeyMode()
+	return FILTERMAN and FILTERMAN.GetKeyModeFilter and FILTERMAN:GetKeyModeFilter() or nil
 end
 
 -- O2Jam judgments of a score: COOL GOOD BAD MISS
@@ -743,7 +919,7 @@ function isBMSScore(score)
 	local ck = score:GetChartKey()
 	if bmsChartCache[ck] == nil then
 		local steps = SONGMAN:GetStepsByChartKey(ck)
-		bmsChartCache[ck] = steps ~= nil and steps:GetStepsType() == "StepsType_Kb7_Single"
+		bmsChartCache[ck] = steps ~= nil and isBMSStepsType(steps:GetStepsType())
 	end
 	return bmsChartCache[ck]
 end
@@ -774,6 +950,18 @@ function ecfnX(x)
 	return (SCREEN_WIDTH - 1920 * ecfnScale()) / 2 + x * ecfnScale()
 end
 
+function ecfnOX()
+	return (SCREEN_WIDTH - 1920 * ecfnScale()) / 2
+end
+
+function ecfnOY()
+	return 0
+end
+
+function ecfnY(y)
+	return y * ecfnScale()
+end
+
 -- ECFN clear lamp of a score, the frame order of the skin's lamp sheets:
 -- 1 FAILED 4 E-CLEAR 5 CLEAR 6 H-CLEAR 7 EXH-CLEAR 8 F-COMBO 9 PERFECT 10 MAX
 function getBMSLampFrame(score)
@@ -796,14 +984,16 @@ function getBMSLampFrame(score)
 	return 4
 end
 
--- best ECFN lamp of a chart (0 when never played), plays below 1.0x don't count
+-- best ECFN lamp of a chart (0 when never played), only plays of the play
+-- mode and rate picked now (bmsScoreInView)
 function getBestBMSLampFrame(chartKey)
 	local best = 0
 	local rates = SCOREMAN:GetScoresByKey(chartKey)
 	if rates then
+		local steps = SONGMAN:GetStepsByChartKey(chartKey)
 		for _, hsl in pairs(rates) do
 			for _, s in ipairs(hsl:GetScores()) do
-				if s:GetMusicRate() > 0.999 then
+				if bmsScoreInView(s, steps) then
 					best = math.max(best, getBMSLampFrame(s))
 				end
 			end
@@ -812,23 +1002,59 @@ function getBestBMSLampFrame(chartKey)
 	return best
 end
 
--- the hardest 7k chart of a song. Enum.Reverse builds a new table on every
+-- the hardest chart of a list. Enum.Reverse builds a new table on every
 -- call, so the order is read once (the wheel asks this for every bar it moves)
 local difficultyOrder
-function getBMSSongSteps(song)
+local function hardest(charts)
 	if not difficultyOrder then
 		difficultyOrder = Enum.Reverse(Difficulty)
 	end
 	local best, bestOrder
-	for _, st in ipairs(song:GetAllSteps()) do
-		if st:GetStepsType() == "StepsType_Kb7_Single" then
-			local o = difficultyOrder[st:GetDifficulty()]
-			if best == nil or o > bestOrder then
-				best, bestOrder = st, o
-			end
+	for _, st in ipairs(charts) do
+		local o = difficultyOrder[st:GetDifficulty()]
+		if best == nil or o > bestOrder then
+			best, bestOrder = st, o
 		end
 	end
 	return best
+end
+
+-- the hardest 7k chart of a song, nil without one (the dan courses, the
+-- difficulty tables)
+function getBMSSongSteps(song)
+	local charts = {}
+	for _, st in ipairs(song:GetAllSteps()) do
+		if st:GetStepsType() == "StepsType_Kb7_Single" then
+			charts[#charts + 1] = st
+		end
+	end
+	return hardest(charts)
+end
+
+-- the charts a song's wheel row stands for: the ones of the key mode picked
+-- in the song select, else its 7k charts, else all it has (a song with only
+-- 9K, 10K or DP charts)
+function getBMSRowCharts(song)
+	local mode = getPickedKeyMode()
+	local picked, sp, all = {}, {}, {}
+	for _, st in ipairs(song:GetAllSteps()) do
+		local stt = st:GetStepsType()
+		if isBMSStepsType(stt) then
+			all[#all + 1] = st
+			if stt == mode then
+				picked[#picked + 1] = st
+			end
+			if stt == "StepsType_Kb7_Single" then
+				sp[#sp + 1] = st
+			end
+		end
+	end
+	return #picked > 0 and picked or #sp > 0 and sp or all
+end
+
+-- the hardest of them, what the row shows the level, tables and LN tag of
+function getBMSRowSteps(song)
+	return hardest(getBMSRowCharts(song))
 end
 
 -- level shown for a 7k chart and the ECFN level color (0 OTHER 1 BEGINNER

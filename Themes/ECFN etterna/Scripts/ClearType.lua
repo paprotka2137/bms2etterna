@@ -180,8 +180,9 @@ local function getBMSLampItem(lamp, ret)
 	return lamp
 end
 
--- the gauge a score was played on is kept in its modifiers
-local function getBMSGaugeLamp(score)
+-- the gauge a score was played on is kept in its modifiers. Global: the
+-- result screens ask it for a full combo that has breaks on another judge rank
+function getBMSGaugeLamp(score)
 	local mods = string.lower(score:GetModifiers() or "")
 	-- O2Jam charts play on the O2Jam hard gauge
 	if mods:find("o2jamhard", 1, true) then
@@ -323,6 +324,19 @@ function getBMSLevel(song, steps)
 		local di = group:match("[Dd][Pp][Ii]nsane%s*(%d+)%s*$")
 		if di then
 			return tonumber(di), "\226\152\133" .. tonumber(di)
+		end
+		-- DP overjoy ★★ ("DPOverjoy05"), DP satellite sl ("DPsl03"), DP stella st ("DPst2")
+		local dj = group:match("[Dd][Pp][Oo]verjoy%s*(%d+)%s*$")
+		if dj then
+			return tonumber(dj), "\226\152\133\226\152\133" .. tonumber(dj)
+		end
+		local dsl = group:match("[Dd][Pp]sl%s*(%d+)%s*$")
+		if dsl then
+			return tonumber(dsl), "sl" .. tonumber(dsl)
+		end
+		local dst = group:match("[Dd][Pp]st%s*(%d+)%s*$")
+		if dst then
+			return tonumber(dst), "st" .. tonumber(dst)
 		end
 		local dlvl = group:match("[Dd][Pp]%s*(%d+)%s*$")
 		if dlvl then

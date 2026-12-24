@@ -196,9 +196,9 @@ get_target_property(sources Etterna SOURCES)
 source_group(TREE ${CMAKE_SOURCE_DIR} PREFIX "Etterna" FILES ${sources})
 
 # Compile Definitions
-if(DEFINED ENV{CI})
-    target_compile_definitions(Etterna PRIVATE ALLOW_CRASH_UPLOAD)
-endif()
+# res extensa: no ALLOW_CRASH_UPLOAD, also on CI. The upload server is
+# upstream Etterna's (crash.etterna.dev), so crash dumps stay on the player's
+# computer whatever EnableMinidumpUpload says (Core/Crash/CrashpadHandler.cpp).
 
 # Static Analysis
 include(CMake/Helpers/StaticAnalysis.cmake)

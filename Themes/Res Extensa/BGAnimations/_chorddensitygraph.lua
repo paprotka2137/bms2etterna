@@ -8,6 +8,12 @@ if optionalParam ~= nil then
 	wodth = optionalParam
 end
 local hidth = 40
+if Var("height") ~= nil then
+	hidth = Var("height")
+end
+-- res extensa (the 7k chart preview): the poster's graph, grey bars on no
+-- background, a 1px base line, no red line; the peak is written by the preview
+local rx = Var("rx") == true
 local txtoff = 10
 
 local translated_info = {
@@ -33,6 +39,11 @@ local function makeABar(vertices, x, y, barWidth, barHeight, prettycolor)
 end
 
 local function getColorForDensity(density, nColumns)
+	if rx then
+		-- singles a quiet grey, the bigger the chord the whiter
+		local f = nColumns > 1 and (density - 1) / (nColumns - 1) or 1
+		return rxColor("text", 0.35 + 0.6 * math.min(1, f * 1.6))
+	end
     -- Generically (generally? intelligently? i dont know) set a range
 	-- The value var describes the level of density.
     -- Beginning at lowVal for 0, to highVal for nColumns.
@@ -76,6 +87,7 @@ local function updateGraphMultiVertex(parent, realgraph, minegraph)
 		end
 		local maxValueAllowed = hodth
 		
+		parent.rxPeak = hodth / 2
 		parent:GetChild("npsline"):y(-hidth * 0.7)
 		parent:GetChild("npstext"):settext(hodth / 2 * 0.7 .. translated_info["nps"]):y(-hidth * 0.9)
 
@@ -144,6 +156,9 @@ local t = Def.ActorFrame {
         Name = "cdbg",
         InitCommand = function(self)
             self:zoomto(wodth, hidth + 2):valign(1):diffuse(color("1,1,1,1")):halign(0)
+            if rx then
+                self:diffusealpha(0)
+            end
         end
     }
 }
@@ -152,7 +167,9 @@ t[#t+1] = Def.ActorMultiVertex {
 	Name = "CDGraphDrawer",
 	GraphUpdateCommand = function(self)
 		if self:IsVisible() then
-			self:GetParent():SetUpdateFunction(textmover)
+			if not rx then
+				self:GetParent():SetUpdateFunction(textmover)
+			end
 			updateGraphMultiVertex(cdg, self, self:GetParent():GetChild("CDGraphDrawerMines"))
 			self:GetParent():linear(0.3)
 			self:GetParent():diffusealpha(1)
@@ -172,11 +189,21 @@ t[#t+1] = Def.ActorMultiVertex {
 	end,
 }
 
+if rx then
+	t[#t + 1] = Def.Quad {
+		Name = "rxbase",
+		InitCommand = function(self)
+			self:zoomto(wodth, 1):valign(0):halign(0):diffuse(rxColor("line2"))
+		end,
+	}
+end
+
 -- down here for draw order
 t[#t + 1] = Def.Quad {
     Name = "npsline",
     InitCommand = function(self)
         self:zoomto(wodth, 2):diffusealpha(1):valign(1):diffuse(color(".75,0,0,0.75")):halign(0)
+        self:visible(not rx)
     end,
 
 }
@@ -187,6 +214,7 @@ t[#t + 1] = LoadFont("Common Normal") .. {
         self:halign(0)
         self:zoom(0.4)
         self:settext(""):diffuse(color("1,0,0"))
+        self:visible(not rx)
     end
 }
 

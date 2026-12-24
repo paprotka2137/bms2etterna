@@ -53,11 +53,12 @@ if hideMSD() then
     -- each wheel move, so this is read once per song (the cache is emptied
     -- every time the song select loads, like the lamps)
     local function barInfo(song)
-        local key = song:GetSongDir()
+        -- (the key mode picked decides which chart the row shows)
+        local key = song:GetSongDir() .. "|" .. (getPickedKeyMode() or "")
         local cache = ecfnBarCache
         local info = cache and cache[key]
         if info == nil then
-            local st = getBMSSongSteps(song)
+            local st = getBMSRowSteps(song)
             local level, row = getBMSLevelDisplay(song, st)
             local holds = 0
             if st then
@@ -204,20 +205,8 @@ if hideMSD() then
         local frame = ecfnLampCache and ecfnLampCache[key]
         if frame == nil then
             frame = 0
-            -- 7k charts; a song with only DP charts (14K, 10K) shows those
-            local sp = false
-            for _, st in ipairs(song:GetAllSteps()) do
-                if st:GetStepsType() == "StepsType_Kb7_Single" then
-                    sp = true
-                    frame = math.max(frame, getBestBMSLampFrame(st:GetChartKey()))
-                end
-            end
-            if not sp then
-                for _, st in ipairs(song:GetAllSteps()) do
-                    if isBMSStepsType(st:GetStepsType()) then
-                        frame = math.max(frame, getBestBMSLampFrame(st:GetChartKey()))
-                    end
-                end
+            for _, st in ipairs(getBMSRowCharts(song)) do
+                frame = math.max(frame, getBestBMSLampFrame(st:GetChartKey()))
             end
             if ecfnLampCache then
                 ecfnLampCache[key] = frame

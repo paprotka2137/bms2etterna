@@ -190,4 +190,21 @@ for i = 1, choiceCount do
 	}
 end
 
+-- the song select starts on the key mode picked last time (every
+-- mode the first time), once per game start
+t[#t + 1] = Def.Actor {
+	InitCommand = function(self)
+		if RXKeyModeDefaulted or not (FILTERMAN and FILTERMAN.SetKeyModeFilter) then
+			return
+		end
+		RXKeyModeDefaulted = true
+		-- the key mode picked last time (_PlayerInfo.lua saves it)
+		local last = themeConfig:get_data().global.LastKeyMode or "ALL"
+		if last == "ALL" then
+			last = nil
+		end
+		pcall(FILTERMAN.SetKeyModeFilter, FILTERMAN, last)
+	end,
+}
+
 return t

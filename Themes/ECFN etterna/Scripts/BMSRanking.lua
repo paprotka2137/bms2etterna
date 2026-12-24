@@ -62,6 +62,18 @@ end
 -- board = {notes, players, rows = {{rank, name, lamp, ex, judged, pg, gr,
 -- gd, bd, pr, combo, gauge, date, lane, key}}, me = my row or nil, err = message}
 R.pending = {}
+-- the site chart's plays go by O2Jam rules: an "O" key (a BMS chart in O2Jam
+-- mode), or an O2Jam chart in the play mode picked now
+function R.chartIsO2Jam(ck)
+	if not ck then
+		return false
+	end
+	if ck:sub(1, 1) == "O" then
+		return true
+	end
+	local steps = SONGMAN:GetStepsByChartKey(ck)
+	return steps ~= nil and isO2JamPlayOf ~= nil and isO2JamPlayOf(steps) or false
+end
 function R.chart(ck, force)
 	if not ck then
 		return nil
@@ -73,18 +85,30 @@ function R.chart(ck, force)
 	if getBMSViewRate and math.abs(getBMSViewRate() - 1) > 0.001 then
 		return {err = "the online ranking has 1.0x plays only", rows = {}}
 	end
+	-- (user asked 2026-12-22) only the plays of the play mode picked now, like
+	-- the local list: an O2Jam chart (.ojn) keeps its BMS mode and O2Jam mode
+	-- plays on one site chart, so BMS mode leaves out the O2Jam ones and O2Jam
+	-- mode the BMS ones. The site picks each player's best within that mode.
+	local o2 = R.chartIsO2Jam(ck)
+	local mode = o2 and "o2jam" or "bms"
 	local c = R.cache[ck]
-	if c and not force and GetTimeSinceStart() - c.t < (c.board.err and 5 or 60) then
+	if c and not force and c.board.mode == mode and GetTimeSinceStart() - c.t < (c.board.err and 5 or 60) then
 		return c.board
 	end
-	if R.pending[ck] then
+	if R.pending[ck] == mode then
 		return nil
 	end
-	R.pending[ck] = true
-	DLMAN:BMSRequest("GET", "/api/game/chart/" .. ck, {}, function(status, body)
-		R.pending[ck] = nil
+	R.pending[ck] = mode
+	DLMAN:BMSRequest("GET", "/api/game/chart/" .. ck, {mode = mode}, function(status, body)
+		if R.pending[ck] == mode then
+			R.pending[ck] = nil
+		end
+		-- the mode was changed while this was on its way: its answer is not shown
+		if R.chartIsO2Jam(ck) ~= o2 then
+			return
+		end
 		local lines = parse(body)
-		local board = {rows = {}}
+		local board = {rows = {}, mode = mode}
 		if status ~= 200 or not lines[1] or lines[1][1] ~= "OK" then
 			board.err = errorOf(status, lines)
 		else
@@ -115,10 +139,17 @@ function R.chart(ck, force)
 					key = (f[15] and f[15] ~= "") and f[15] or nil,
 				}
 				row.bp = row.bd + row.pr
-				board.rows[#board.rows + 1] = row
-				if me ~= "" and string.lower(row.name) == me then
-					board.me = row
+				-- a site without the mode filter sends both modes' plays
+				if ((row.gauge or ""):upper():find("^O2JAM") ~= nil) == o2 then
+					row.rank = #board.rows + 1
+					board.rows[#board.rows + 1] = row
+					if me ~= "" and string.lower(row.name) == me then
+						board.me = row
+					end
 				end
+			end
+			if #board.rows < #lines - 1 then
+				board.players = #board.rows
 			end
 		end
 		R.cache[ck] = {t = GetTimeSinceStart(), board = board}
@@ -352,6 +383,11 @@ local function writeSmall(path, s)
 	f:destroy()
 end
 function R.resendCalc()
+	-- the notes of O2Jam charts the site has no calc level for and that are on
+	-- this computer (the game does it once a start)
+	if DLMAN.BMSSendO2Charts then
+		DLMAN:BMSSendO2Charts()
+	end
 	if BMSCalcResent or not BMSClearCalcVersion or not R.loggedIn() or not getBMSSiteRating then
 		return
 	end

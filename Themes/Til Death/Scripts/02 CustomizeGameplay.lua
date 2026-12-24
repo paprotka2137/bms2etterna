@@ -37,6 +37,8 @@ local function loadValuesTable()
 	MovableValues.NotefieldWidth = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).GameplaySizes[keymode].NotefieldWidth
 	MovableValues.NotefieldHeight = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).GameplaySizes[keymode].NotefieldHeight
 	MovableValues.NotefieldSpacing = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).GameplaySizes[keymode].NotefieldSpacing
+	-- DP / 10K: gap between the 1P and 2P halves, pixels (see NotefieldLayout)
+	MovableValues.NotefieldGap = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).GameplaySizes[keymode].NotefieldGap or 0
 	MovableValues.JudgeCounterX = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).GameplayXYCoordinates[keymode].JudgeCounterX
 	MovableValues.JudgeCounterY = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).GameplayXYCoordinates[keymode].JudgeCounterY
 	MovableValues.ReplayButtonsX = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).GameplayXYCoordinates[keymode].ReplayButtonsX
@@ -913,6 +915,17 @@ Movable = {
 			inc = -1
 		},
 	},
+	-- DP / 10K: gap between the 1P and the 2P half (key -); NotefieldApplyLayout
+	-- moves the columns and turns it on
+	["DeviceButton_-"] = {
+		name = "Notefield",
+		textHeader = "Notefield Gap:",
+		properties = {"Gap"},
+		elementTree = "GameplaySizes",
+		noBorder = true,
+		DeviceButton_up = {property = "Gap", inc = 4, min = 0},
+		DeviceButton_down = {property = "Gap", inc = -4, min = 0},
+	},
 	DeviceButton_m = {
 		name = "DisplayMean",
 		textHeader = "Current Mean Position:",
@@ -1032,6 +1045,124 @@ Movable = {
 		}
 	}
 }
+
+-- Notefield layout (res extensa). The engine puts the columns 64 px apart
+-- and the Spacing moves them further apart; on top of that:
+--  * DP / 10K get a gap between the 1P and the 2P half (Customize Gameplay,
+--    Notefield > Gap, saved as GameplaySizes NotefieldGap, pixels)
+--  * a scratch column takes the noteskin's scratch width (noteskin metric
+--    NoteDisplay::ScratchWidth, 64 in common), the columns past it move out
+-- The board, lane cover, lane highlight and the things placed next to the
+-- notefield take their sizes from NotefieldLayout().
+local nfLayoutColumns = nil	-- the notefield's column actors
+local nfLayoutApplied = {}	-- how far each column was moved so far
+
+local function noteskinScratchWidth()
+	local ok, w = pcall(function()
+		local skin = GAMESTATE:GetPlayerState():GetCurrentPlayerOptions():NoteSkin()
+		return NOTESKIN:GetMetricFForNoteSkin("NoteDisplay", "ScratchWidth", skin)
+	end)
+	if ok and type(w) == "number" and w > 0 then
+		return w
+	end
+	return 64
+end
+-- the chart preview (BGAnimations/_chartpreview.lua) moves its columns too
+NotefieldScratchWidth = noteskinScratchWidth
+
+-- {cols, gap, shift[i], x[i], width[i], left, right, center, total, halves}
+-- in notefield pixels (before the notefield's own zoom), x relative to its
+-- middle; halves = {{left, right}, {left, right}} on double styles
+function NotefieldLayout()
+	local style = GAMESTATE:GetCurrentStyle()
+	local cols = style:ColumnsPerPlayer()
+	local mv = MovableValues or {}
+	local w = mv.NotefieldWidth or 1
+	local sp = mv.NotefieldSpacing or 0
+	local double = isBMSDoubleStyle ~= nil and isBMSDoubleStyle(style)
+	local gap = double and math.max(0, mv.NotefieldGap or 0) or 0
+	local sw = noteskinScratchWidth()
+	local hCols = math.floor(cols / 2)
+	local L = {cols = cols, gap = gap, double = double, scratchWidth = sw, shift = {}, x = {}, width = {}}
+	local info = {}
+	for i = 1, cols do
+		info[i] = style:GetColumnInfo(PLAYER_1, i) or {}
+		L.shift[i] = 0
+		L.width[i] = 64 * w
+	end
+	for i = 1, cols do
+		if info[i].Name == "scratch" and sw ~= 64 then
+			local d = (sw - 64) * w
+			L.width[i] = sw * w
+			if i <= hCols then
+				for j = 1, i - 1 do
+					L.shift[j] = L.shift[j] - d
+				end
+				L.shift[i] = L.shift[i] - d / 2
+			else
+				for j = i + 1, cols do
+					L.shift[j] = L.shift[j] + d
+				end
+				L.shift[i] = L.shift[i] + d / 2
+			end
+		end
+	end
+	if gap ~= 0 then
+		for i = 1, cols do
+			L.shift[i] = L.shift[i] + (i <= hCols and -gap / 2 or gap / 2)
+		end
+	end
+	for i = 1, cols do
+		local xo = info[i].XOffset or (i - (cols + 1) / 2) * 64
+		L.x[i] = xo * w + (i - hCols - 1) * sp + L.shift[i]
+	end
+	L.left = L.x[1] - L.width[1] / 2
+	L.right = L.x[cols] + L.width[cols] / 2
+	L.center = (L.left + L.right) / 2
+	L.total = L.right - L.left
+	if double then
+		L.halves = {
+			{left = L.left, right = L.x[hCols] + L.width[hCols] / 2},
+			{left = L.x[hCols + 1] - L.width[hCols + 1] / 2, right = L.right}
+		}
+	end
+	return L
+end
+
+-- move the column actors to the layout; with columns (gameplay start) it
+-- remembers them, without (a Width / Gap change) it moves them again
+function NotefieldApplyLayout(columns)
+	if columns ~= nil then
+		nfLayoutColumns = columns
+		nfLayoutApplied = {}
+		local gapEntry = Movable["DeviceButton_-"]
+		if gapEntry then
+			local style = GAMESTATE:GetCurrentStyle()
+			gapEntry.condition = isBMSDoubleStyle ~= nil and isBMSDoubleStyle(style) or false
+		end
+	end
+	if nfLayoutColumns == nil then
+		return
+	end
+	local L = NotefieldLayout()
+	for i, col in ipairs(nfLayoutColumns) do
+		local s = L.shift[i] or 0
+		local d = s - (nfLayoutApplied[i] or 0)
+		if d ~= 0 then
+			col:addx(d)
+		end
+		nfLayoutApplied[i] = s
+	end
+end
+
+-- after a change: the columns follow the layout, and the board, lane cover
+-- and the rest placed by the notefield are told
+local function notefieldChanged(current, keyProperty)
+	if current.name == "Notefield" and (keyProperty == "Width" or keyProperty == "Gap") then
+		NotefieldApplyLayout()
+	end
+	MESSAGEMAN:Broadcast("MovableChanged", {name = current.name, prop = (string.gsub(keyProperty, "Add", ""))})
+end
 
 local function updatetext(button)
 	local text = {Movable[button].textHeader}
@@ -1207,6 +1338,7 @@ function MovableInput(event)
 					Width = true,
 					Zoom = true,
 					Spacing = true,
+					Gap = true,
 				}
 				local posvals = {
 					X = true,
@@ -1247,6 +1379,8 @@ function MovableInput(event)
 							for _, elem in ipairs(current.element) do
 								propsFunctions[keyProperty](elem, newVal)
 							end
+						elseif keyProperty == "Gap" then
+							-- notefieldChanged moves the columns
 						elseif keyProperty == "AddX" or keyProperty == "AddY" then
 							if keyProperty == "AddY" then
 								diff = -diff -- sigh
@@ -1270,6 +1404,7 @@ function MovableInput(event)
 						if current.autoPlace and posvals[keyProperty] and newVal < 0 then
 							current.autoPlace(current.element)
 						end
+						notefieldChanged(current, keyProperty)
 					end
 				end
 				return false
@@ -1288,6 +1423,9 @@ function MovableInput(event)
 			else
 				newVal = MovableValues[prop] + (curKey.inc * ((curKey.notefieldY and not usingReverse) and -1 or 1))
 			end
+			if curKey.min then
+				newVal = math.max(curKey.min, newVal)
+			end
 			
 			MovableValues[prop] = newVal
 			if curKey.arbitraryFunction then
@@ -1304,6 +1442,8 @@ function MovableInput(event)
 				for _, elem in ipairs(current.element) do
 					propsFunctions[keyProperty](elem, newVal)
 				end
+			elseif keyProperty == "Gap" then
+				-- notefieldChanged moves the columns
 			elseif keyProperty == "AddX" or keyProperty == "AddY" then
 				propsFunctions[keyProperty](current.element, curKey.inc)
 			else
@@ -1322,6 +1462,7 @@ function MovableInput(event)
 			end
 			playerConfig:get_data(pn_to_profile_slot(PLAYER_1))[current.elementTree][keymode][prop] = newVal
 			playerConfig:set_dirty(pn_to_profile_slot(PLAYER_1))
+			notefieldChanged(current, keyProperty)
 			-- commented this to save I/O time and reduce lag
 			-- just make sure to call this somewhere else to make sure stuff saves.
 			-- (like when the screen changes....)

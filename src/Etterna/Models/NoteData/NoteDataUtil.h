@@ -302,9 +302,11 @@ BMSLaneOrderOfKeymode(int arrange,
 					  const std::string& customLanes2P,
 					  int seed,
 					  int numTracks) -> std::string;
-// the same from a score's modifiers ("BMSRandom, ...") and stage seed
+// the same from a score's modifiers ("BMSRandom, P2BMSMirror, ..."), stage
+// seed and its chart's column count
 auto
-BMSLaneOrderFromMods(const std::string& mods, int seed) -> std::string;
+BMSLaneOrderFromMods(const std::string& mods, int seed, int numTracks)
+  -> std::string;
 
 void
 TransformNoteData(NoteData& nd,

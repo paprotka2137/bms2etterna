@@ -1,5 +1,5 @@
--- 7k: the "Recommend" window (key 6) in the Dan window's look (Scripts/
--- ECFNWindow.lua), the game's side of the site's "Next clears": charts of
+-- 7k: the "Recommend" window (key 6, its look is Scripts/ECFNWindow.lua),
+-- the game's side of the site's "Next clears": charts of
 -- the tables whose Good enough rating would raise the player's rating,
 -- closest to it first. HARD lists charts to hard clear (HARD or better):
 -- EASY and CLEAR lamps and also charts never played or only failed. CLEAR
@@ -12,8 +12,8 @@
 -- downloaded from the ranking site once per game start (kept in
 -- Save/BMSCache for the next start), so a plain install works too. Logged in to the ranking
 -- site, the lamps of every computer's plays count too. Clicking a row moves
--- the wheel to its song. Only SHOWN charts of each list are shown (3 pages):
--- the closest ones first, and REFRESH draws another set from all of them,
+-- the wheel to its song. Only SHOWN charts of each list are shown:
+-- the closest ones first, and OTHER CHARTS draws another set from all of them,
 -- still mostly the close ones (a weighted pick, see sample()).
 -- The skillset chips (Scripts/BMSSkillsetRating.lua in _fallback, the
 -- Profile window's SKILLS) narrow the lists to one skillset's charts: then
@@ -27,21 +27,17 @@
 -- this window never runs the calc; while it runs the bottom line says so).
 local W = ECFNWindow
 local tab = 12
-local listY = W.top + 80
-local rows = 16
+local rows = 14
 local page = 0
 -- kept in globals so the choices stay when the screen is reloaded
 BMSRecommendMode = BMSRecommendMode or "hard"
 BMSRecommendTables = BMSRecommendTables or {insane = true, satellite = true, stella = true, overjoy = true}
 local TABLES = {{"insane", "INSANE"}, {"satellite", "SATELLITE"}, {"stella", "STELLA"}, {"overjoy", "OVERJOY"}}
 local prefix = {insane = "★", satellite = "sl", stella = "st", overjoy = "★★"}
--- every table of tablecharts.json, so the LV column can list them all (the
--- chips above still pick which ones the rating counts)
-local ALL_TABLES = {"insane", "satellite", "stella", "overjoy", "delayjoy", "delay", "dystopia", "ude", "gachimijoy"}
 local lists = {clear = {}, hard = {}}
--- how many charts a list shows: three pages of the window
-local SHOWN = rows * 3
--- 0: the closest SHOWN charts; REFRESH counts it up for another pick (kept
+-- how many charts a list shows
+local SHOWN = 48
+-- 0: the closest SHOWN charts; OTHER CHARTS counts it up for another pick (kept
 -- in a global so the pick stays when the screen is reloaded)
 BMSRecommendSeed = BMSRecommendSeed or 0
 local nowRating
@@ -175,15 +171,17 @@ local function parseTC(str)
 	if str then
 		-- where each table's part starts: {"insane":{"1":[["key","song"],...],...},"satellite":{...}}
 		local starts = {}
-		for _, t in ipairs(ALL_TABLES) do
-			local a, b = str:find('"' .. t .. '":{', 1, true)
-			if b then
-				starts[#starts + 1] = {t = t, from = b}
+		-- every table in the file, whatever its name: a table left out here would
+		-- have its charts read as the table before it
+		local from = 1
+		while true do
+			local _, b, t = str:find('[{,]"([%w_]+)":{', from)
+			if not b then
+				break
 			end
+			starts[#starts + 1] = {t = t, from = b}
+			from = b
 		end
-		table.sort(starts, function(x, y)
-			return x.from < y.from
-		end)
 		for i, s in ipairs(starts) do
 			local part = str:sub(s.from, starts[i + 1] and starts[i + 1].from or #str)
 			for l, body in part:gmatch('"([^"]+)":%[(.-)"%]%]') do
@@ -554,16 +552,29 @@ end
 local function entry(i)
 	return current()[page * rows + i]
 end
-local function pages()
-	return math.max(1, math.ceil(#current() / rows))
-end
 local function refresh()
 	MESSAGEMAN:Broadcast("BMSRecommendRefresh")
 end
-
-local t = W.frame(tab, "BMSRecommend", function()
-	gatherLocal()
+-- another choice of charts: the lists are worked out again
+local function rebuild()
 	build()
+	page = 0
+	refresh()
+end
+
+-- the scores only change on other screens, so the lists are worked out the
+-- first time the window opens, and again when something new came in
+local gathered, dirty = false, false
+local t = W.frame(tab, "BMSRecommend", function()
+	if not gathered then
+		gathered = true
+		gatherLocal()
+		dirty = true
+	end
+	if dirty then
+		dirty = false
+		build()
+	end
 	loadSite()
 	fetchData()
 	page = 0
@@ -578,244 +589,175 @@ t.BMSGameCalcDoneMessageCommand = function(self)
 	if self.open then
 		build()
 		self:playcommand("Show")
+	else
+		dirty = true
 	end
 end
 
--- header: the rating now, HARD / CLEAR on the right
-t[#t + 1] = W.text(8, W.top + 12, 0.42, 0) .. {
-	ShowCommand = function(self)
-		local function fmt(v)
-			return v and BMSStarText(v, "%.2f") or "–"
-		end
-		if shownSkill then
-			self:settext((SKILL_SHORT[shownSkill] or shownSkill) .. " RATING " .. fmt(nowRating) ..
-				"  (overall " .. fmt(overallRating) .. ")" .. (siteLamps and "  (site)" or ""))
-		else
-			self:settext("RATING " .. fmt(nowRating) .. (siteLamps and "  (site)" or ""))
-		end
-		self:maxwidth((W.width - 130) / 0.42)
-	end,
-}
-local modes = {{"hard", "HARD"}, {"clear", "CLEAR"}}
-for k, m in ipairs(modes) do
-	t[#t + 1] = W.button(m[2], W.width - 8 - (3 - k) * 54 + 27, W.top + 12, 50, function()
-		BMSRecommendMode = m[1]
-		page = 0
-		refresh()
-	end, nil, function()
-		return BMSRecommendMode == m[1]
-	end)
+local function starText(v, fmt)
+	return v and BMSStarText(v, fmt) or "-"
 end
+
+-- the rating the charts would raise, on the title bar
+t[#t + 1] = W.info(function()
+	if shownSkill then
+		return (SKILL_SHORT[shownSkill] or shownSkill) .. " " .. starText(nowRating, "%.2f") .. "   overall " .. starText(overallRating, "%.2f")
+	end
+	return nowRating and "Your rating " .. starText(nowRating, "%.2f") or ""
+end)
+t[#t + 1] = W.drop(0, {
+	W.switch {
+		x = W.LEFT, y = W.CONTROLS, items = {{"hard", "HARD"}, {"clear", "CLEAR"}},
+		get = function()
+			return BMSRecommendMode
+		end,
+		set = function(m)
+			BMSRecommendMode = m
+			page = 0
+			refresh()
+		end,
+	},
+	-- another pick of SHOWN charts (both lists)
+	W.button {
+		x = W.RIGHT, y = W.CONTROLS, w = 190, align = 1, label = "OTHER CHARTS",
+		enabled = function()
+			return (counts[BMSRecommendMode] or 0) > SHOWN
+		end,
+		click = function()
+			BMSRecommendSeed = BMSRecommendSeed + 1
+			rebuild()
+		end,
+	},
+})
 -- the tables the rating counts
+local tableButtons = {}
 for k, tb in ipairs(TABLES) do
-	t[#t + 1] = W.button(tb[2], 8 + (k - 1) * 70 + 33, W.top + 32, 66, function()
-		BMSRecommendTables[tb[1]] = not BMSRecommendTables[tb[1]]
-		build()
-		page = 0
-		refresh()
-	end, nil, function()
-		return BMSRecommendTables[tb[1]]
-	end)
+	tableButtons[k] = W.button {
+		x = 350 + (k - 1) * 146, y = W.CONTROLS, w = 138, px = 17, label = tb[2],
+		lit = function()
+			return BMSRecommendTables[tb[1]]
+		end,
+		click = function()
+			BMSRecommendTables[tb[1]] = not BMSRecommendTables[tb[1]]
+			rebuild()
+		end,
+	}
 end
+t[#t + 1] = W.drop(0.01, tableButtons)
 
--- another pick of SHOWN charts (both lists)
-t[#t + 1] = W.button("REFRESH", W.width - 8 - 35, W.top + 32, 70, function()
-	BMSRecommendSeed = BMSRecommendSeed + 1
-	build()
-	page = 0
-	refresh()
-end, function()
-	return (counts[BMSRecommendMode] or 0) > SHOWN
-end)
-
--- the skillset chips: ALL, WEAKEST and one per skillset with its rating
-local chipY = W.top + 52
-local chips = {{"all", 36}, {"weak", 92}}
+-- the skillsets with their ratings: ALL, the weakest, or one of them
 do
-	local left = W.width - 16 - 36 - 92 - #SKILLS * 4
+	local items = {
+		{"all", "ALL"},
+		{"weak", function()
+			return "WEAKEST" .. (weakKey and " (" .. (SKILL_SHORT[weakKey] or weakKey) .. ")" or "")
+		end},
+	}
 	for _, s in ipairs(SKILLS) do
-		chips[#chips + 1] = {s.key, math.floor(left / #SKILLS)}
+		items[#items + 1] = {s.key, function()
+			return (SKILL_SHORT[s.key] or s.name:upper()) .. " " .. starText(skillRating[s.key], "%.1f"), skillColor(s.key)
+		end}
 	end
-end
-local chipX = 8
-for _, ch in ipairs(chips) do
-	local key, w = ch[1], ch[2]
-	local x = chipX + w / 2
-	chipX = chipX + w + 4
-	t[#t + 1] = W.button("", x, chipY, w, function()
-		BMSRecommendSkill = key
-		build()
-		page = 0
-		refresh()
-	end, nil, function()
-		return BMSRecommendSkill == key
-	end)
-	t[#t + 1] = W.text(x, chipY, 0.3, 0.5, function(self)
-		self:maxwidth((w - 6) / 0.3)
-	end) .. {
-		ShowCommand = function(self)
-			if key == "all" then
-				self:settext("ALL"):diffuse(W.white)
-			elseif key == "weak" then
-				self:settext("WEAKEST" .. (weakKey and (": " .. (SKILL_SHORT[weakKey] or weakKey)) or ""))
-				self:diffuse(weakKey and W.white or W.gray)
-			else
-				local r = skillRating[key]
-				self:settext((SKILL_SHORT[key] or key) .. " " .. (r and BMSStarText(r, "%.1f") or "–"))
-				self:diffuse(skillColor(key))
-			end
-		end,
-	}
+	t[#t + 1] = W.drop(0.02, {
+		W.switch {
+			x = W.LEFT, y = 260, px = 22, gap = 32, items = items,
+			get = function()
+				return BMSRecommendSkill
+			end,
+			set = function(key)
+				BMSRecommendSkill = key
+				rebuild()
+			end,
+		},
+	})
 end
 
--- column names
-local col = {num = 18, lv = 24, title = 96, sk = W.width - 222, v = W.width - 112, now = W.width - 62, gain = W.width - 10}
-local function head(x, align, label)
-	t[#t + 1] = W.text(x, listY - 14, 0.3, align, function(self)
-		self:settext(label):diffuse(W.gray)
-	end)
-end
-head(col.lv, 0, "LV")
-head(col.title, 0, "TITLE")
-head(col.sk, 0, "SKILL")
-head(col.v, 1, "RATING")
-head(col.now, 0.5, "NOW")
-head(col.gain, 1, "GAIN")
-
-for i = 1, rows do
-	local y = listY + (i - 1) * W.rowH
-	t[#t + 1] = Def.ActorFrame {
-		ShowCommand = function(self)
-			self:visible(entry(i) ~= nil)
-		end,
-		W.rowBand(i, y, nil, function(i)
-			local e = entry(i)
-			local song = e and SONGMAN:GetSongByChartKey(e.ck)
-			if song then
-				W.pickSong(song)
+local listY = 322
+t[#t + 1] = W.list {
+	y = listY, rows = rows, entry = entry,
+	id = function()
+		return table.concat({BMSRecommendMode, page, BMSRecommendSeed, BMSRecommendSkill, #current(), counts[BMSRecommendMode] or 0}, " ")
+	end,
+	lamp = function(e)
+		return rxSiteLampColor(e.lamp)
+	end,
+	click = function(e)
+		local song = SONGMAN:GetSongByChartKey(e.ck)
+		if song then
+			W.pickSong(song)
+		end
+	end,
+	cols = {
+		{x = W.LEFT, head = "LEVEL", w = 112, get = function(e)
+			-- every table the chart is in, worked out once per row
+			if not e.tablesText then
+				local steps = SONGMAN:GetStepsByChartKey(e.ck)
+				local song = steps and SONGMAN:GetSongByChartKey(e.ck)
+				e.tablesText = rxTablesLabel and rxTablesLabel(e.ck, steps, song, e.lv, e.levelName) or e.levelName
 			end
-		end),
-		W.text(col.num, y, 0.3, 1) .. {
-			ShowCommand = function(self)
-				self:settext(entry(i) and (page * rows + i) or ""):diffuse(W.gray)
-			end,
-		},
-		W.text(col.lv, y, 0.32, 0, function(self)
-			self:maxwidth((col.title - col.lv - 4) / 0.32)
-		end) .. {
-			ShowCommand = function(self)
-				local e = entry(i)
-				-- every table the chart is in, worked out once per row
-				if e and not e.tablesText then
-					local steps = SONGMAN:GetStepsByChartKey(e.ck)
-					local song = steps and SONGMAN:GetSongByChartKey(e.ck)
-					e.tablesText = rxTablesLabel and rxTablesLabel(e.ck, steps, song, e.lv, e.levelName) or e.levelName
-				end
-				self:settext(e and e.tablesText or ""):diffuse(color("#d080ff"))
-			end,
-		},
-		W.text(col.title, y, 0.32, 0, function(self)
-			self:maxwidth((col.sk - 4 - col.title) / 0.32)
-		end) .. {
-			ShowCommand = function(self)
-				local e = entry(i)
-				local song = e and SONGMAN:GetSongByChartKey(e.ck)
-				self:settext(e and (song and song:GetDisplayMainTitle() or e.title) or "")
-				-- charts not on this computer in gray
-				self:diffuse(song and W.white or W.gray)
-			end,
-		},
+			return e.tablesText, W.lime
+		end},
+		-- charts not on this computer in gray
+		{x = 176, head = "TITLE", font = rxFont.bold, px = 23, w = 400, get = function(e)
+			local song = SONGMAN:GetSongByChartKey(e.ck)
+			return song and song:GetDisplayMainTitle() or e.title, song and W.pale or W.gray
+		end},
 		-- the chart's main skillsets, each in its color (none: "?")
-		W.text(col.sk, y, 0.26, 0, function(self)
-			self:maxwidth(34 / 0.26)
-		end) .. {
-			ShowCommand = function(self)
-				local e = entry(i)
-				local k = e and e.sk and e.sk[1]
-				if k then
-					self:settext(SKILL_SHORT[k] or k):diffuse(skillColor(k))
-				else
-					self:settext(e and "?" or ""):diffuse(W.gray)
-				end
-			end,
-		},
-		W.text(col.sk + 36, y, 0.26, 0, function(self)
-			self:maxwidth(34 / 0.26)
-		end) .. {
-			ShowCommand = function(self)
-				local e = entry(i)
-				local k = e and e.sk and e.sk[2]
-				self:settext(k and (SKILL_SHORT[k] or k) or ""):diffuse(k and skillColor(k) or W.gray)
-			end,
-		},
-		-- the Good enough rating of the lamp to get
-		W.text(col.v, y, 0.3, 1) .. {
-			ShowCommand = function(self)
-				local e = entry(i)
-				self:settext(e and BMSStarText(e.v, "%.2f") or ""):diffuse(color("#ffd080"))
-			end,
-		},
-		W.text(col.now, y, 0.3, 0.5) .. {
-			ShowCommand = function(self)
-				local e = entry(i)
-				if e and e.lamp then
-					self:settext(getBMSLampInfo(e.lamp, 1)):diffuse(getBMSLampInfo(e.lamp, 2))
-				else
-					self:settext(e and "NO PLAY" or ""):diffuse(W.gray)
-				end
-			end,
-		},
-		W.text(col.gain, y, 0.3, 1) .. {
-			ShowCommand = function(self)
-				local e = entry(i)
-				self:settext(e and string.format("+%.2f", e.gain) or ""):diffuse(W.green)
-			end,
-		},
-	}
-end
-
--- pages
-local pageY = listY + rows * W.rowH + 8
-t[#t + 1] = W.button("PREV", 34, pageY, 56, function()
-	page = (page - 1) % pages()
-	refresh()
+		{x = 594, head = "SKILLSETS", px = 16, w = 88, get = function(e)
+			local k = e.sk and e.sk[1]
+			return k and (SKILL_SHORT[k] or k) or "?", k and skillColor(k) or W.gray
+		end},
+		{x = 690, px = 16, w = 88, get = function(e)
+			local k = e.sk and e.sk[2]
+			return k and (SKILL_SHORT[k] or k) or "", k and skillColor(k) or W.gray
+		end},
+		W.lampCol(852, 130, function(e)
+			return e.lamp
+		end),
+		-- the rating of the chart for the lamp to get, and what it would give
+		{x = 1040, align = 1, head = "RATING", px = 25, get = function(e)
+			return BMSStarText(e.v, "%.2f")
+		end},
+		{x = W.RIGHT, align = 1, head = "GAIN", px = 25, get = function(e)
+			return string.format("+%.2f", e.gain), W.green
+		end},
+	},
+}
+t[#t + 1] = W.empty(listY + 60, function()
+	if #current() > 0 then
+		return ""
+	elseif #loadTableCharts() == 0 then
+		return BMSRecommendFetched and "Getting the chart list from the ranking site..." or "No table chart list"
+	elseif BMSRecommendSkill ~= "all" and not skillsKnown then
+		return "No chart skillsets yet"
+	end
+	return shownSkill and "Nothing of this skillset would raise its rating" or "Nothing in these tables would raise the rating"
 end)
-t[#t + 1] = W.button("NEXT", W.width - 34, pageY, 56, function()
-	page = (page + 1) % pages()
-	refresh()
-end)
-t[#t + 1] = W.text(W.width / 2, pageY, 0.3, 0.5) .. {
-	ShowCommand = function(self)
-		local n = #current()
-		if #loadTableCharts() == 0 then
-			self:settext(BMSRecommendFetched and "Getting the table chart list from the ranking site..." or "No table chart list"):diffuse(W.gray)
-		elseif n == 0 and BMSRecommendSkill ~= "all" and not skillsKnown then
-			self:settext(BMSRecommendFetched and "No chart skillsets yet (calcskills.json)" or "No chart skillsets"):diffuse(W.gray)
-		elseif n == 0 then
-			self:settext(shownSkill and "Nothing of this skillset in these tables would raise its rating"
-				or "Nothing in these tables would raise the rating"):diffuse(W.gray)
-		else
-			local all = counts[BMSRecommendMode] or n
-			self:settextf("%d-%d of %d%s", page * rows + 1, math.min(n, (page + 1) * rows), n,
-				all > n and string.format(" (picked from %d)", all) or ""):diffuse(W.gray)
-			self:maxwidth((W.width - 140) / 0.3)
-		end
+t[#t + 1] = W.pager {
+	tab = tab, rows = rows,
+	count = function()
+		return #current()
+	end,
+	get = function()
+		return page
+	end,
+	set = function(to)
+		page = to
+		refresh()
+	end,
+	more = function()
+		local all = counts[BMSRecommendMode] or 0
+		return all > #current() and string.format(", picked from %d", all) or ""
 	end,
 }
-t[#t + 1] = W.text(W.width / 2, pageY + 16, 0.26, 0.5) .. {
-	ShowCommand = function(self)
-		local s = BMSRecommendMode == "hard"
-			and "HARD or better: EASY / CLEAR lamps and charts not played or not cleared yet"
-			or "EASY or CLEAR: charts not played or not cleared yet"
-		if shownSkill then
-			s = s .. "; " .. (SKILL_SHORT[shownSkill] or shownSkill) .. " charts only, gains to that skillset's rating"
-		end
-		local st = BMSGameCalcState
-		if st and st.running then
-			s = string.format("Working out new charts with the calc: %d / %d (the lists fill in when done)", st.done, st.total)
-		end
-		self:settext(s):diffuse(W.gray):maxwidth((W.width - 16) / 0.26)
-	end,
-}
+t[#t + 1] = W.hint(function()
+	local st = BMSGameCalcState
+	if st and st.running then
+		return string.format("Working out new charts: %d / %d", st.done, st.total)
+	elseif BMSRecommendMode == "hard" then
+		return "Hard clear one of these to raise your rating."
+	end
+	return "Clear one of these to raise your rating."
+end, 560)
 
 return t

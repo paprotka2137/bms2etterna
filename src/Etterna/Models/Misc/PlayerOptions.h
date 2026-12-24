@@ -213,6 +213,8 @@ class PlayerOptions
 	[[nodiscard]] auto ContainsTransformOrTurn() const -> bool;
 	// lane arrangements that need the stage seed to be rebuilt
 	[[nodiscard]] auto UsesSeededBMSArrange() const -> bool;
+	// S-RANDOM or H-RANDOM on either side
+	[[nodiscard]] auto UsesTapShuffleBMSArrange() const -> bool;
 	// turns off the seeded arrangements (both sides), for replays with no seed
 	void DropSeededBMSArrange();
 
@@ -359,6 +361,10 @@ class PlayerOptions
 	// DP / 10K: FLIP, the 1P and 2P sides (scratch included) swap places
 	// before the arrangements are applied
 	bool m_bBMSFlip{ false };
+	// DP / 10K: S-RANDOM and H-RANDOM shuffle both sides on the same seed.
+	// Only for scores from before each side had its own ("SplitSeed" in the
+	// modifiers), so their replays keep their lanes; never on for a new play.
+	bool m_bBMSSharedSeed{ false };
 	// gauge auto shift: lower gauges run alongside the chosen one and the
 	// best one that survives decides the clear, only used on 7k
 	bool m_bBMSAutoShift{ false };

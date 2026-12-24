@@ -39,9 +39,6 @@ BMSRecommendMode = BMSRecommendMode or "hard"
 BMSRecommendTables = BMSRecommendTables or {insane = true, satellite = true, stella = true, overjoy = true}
 local TABLES = {{"insane", "INSANE"}, {"satellite", "SATELLITE"}, {"stella", "STELLA"}, {"overjoy", "OVERJOY"}}
 local prefix = {insane = "★", satellite = "sl", stella = "st", overjoy = "★★"}
--- every table of tablecharts.json, so the LV column can list them all (the
--- chips above still pick which ones the rating counts)
-local ALL_TABLES = {"insane", "satellite", "stella", "overjoy", "delayjoy", "delay", "dystopia", "ude", "gachimijoy"}
 local lists = {clear = {}, hard = {}}
 -- how many charts a list shows: three pages of the window
 local SHOWN = rows * 3
@@ -179,15 +176,17 @@ local function parseTC(str)
 	if str then
 		-- where each table's part starts: {"insane":{"1":[["key","song"],...],...},"satellite":{...}}
 		local starts = {}
-		for _, t in ipairs(ALL_TABLES) do
-			local a, b = str:find('"' .. t .. '":{', 1, true)
-			if b then
-				starts[#starts + 1] = {t = t, from = b}
+		-- every table in the file, whatever its name: a table left out here would
+		-- have its charts read as the table before it
+		local from = 1
+		while true do
+			local _, b, t = str:find('[{,]"([%w_]+)":{', from)
+			if not b then
+				break
 			end
+			starts[#starts + 1] = {t = t, from = b}
+			from = b
 		end
-		table.sort(starts, function(x, y)
-			return x.from < y.from
-		end)
 		for i, s in ipairs(starts) do
 			local part = str:sub(s.from, starts[i + 1] and starts[i + 1].from or #str)
 			for l, body in part:gmatch('"([^"]+)":%[(.-)"%]%]') do

@@ -70,6 +70,10 @@ BuiltinTables() -> std::vector<TableDef>
 		// res extensa DP: "BMS2SM - DPDelta05" is δ5, "BMS2SM - DPInsane03" DP insane ★3
 		t("dpdelta", "DP Delta", "\xCE\xB4", 10, { "dpdelta" }),
 		t("dpinsane", "DP Insane", "\xE2\x98\x85", 11, { "dpinsane" }),
+		// "BMS2SM - DPsl03" DP satellite sl3, "DPst2" DP stella st2, "DPOverjoy05" DP overjoy ★★5
+		t("dpsl", "DP Satellite", "sl", 12, { "dpsl" }),
+		t("dpst", "DP Stella", "st", 13, { "dpst" }),
+		t("dpoverjoy", "DP Overjoy", "\xE2\x98\x85\xE2\x98\x85", 14, { "dpoverjoy" }),
 		// "BMS2SM - sr05" is Starlight sr5
 		t("starlight", "Starlight", "sr", 12, { "sr" }),
 	};

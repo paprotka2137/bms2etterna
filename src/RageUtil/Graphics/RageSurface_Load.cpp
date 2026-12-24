@@ -23,7 +23,20 @@ RageSurface_stb_Load(const std::string& sPath,
 	}
 
 	int x, y, n;
-	const auto doot = stbi_load(f.GetPath().c_str(), &x, &y, &n, 4);
+	auto doot = stbi_load(f.GetPath().c_str(), &x, &y, &n, 4);
+	if (doot == nullptr) {
+		/* Not a file on disk (O2Jam covers live in memory, under /@o2jam/):
+		 * decode it from what the file gives us. */
+		std::string data;
+		if (f.Seek(0) == 0 && f.Read(data, f.GetFileSize()) > 0)
+			doot = stbi_load_from_memory(
+			  reinterpret_cast<const unsigned char*>(data.data()),
+			  static_cast<int>(data.size()),
+			  &x,
+			  &y,
+			  &n,
+			  4);
+	}
 	if (doot == nullptr) {
 		error = stbi_failure_reason();
 		return RageSurfaceUtils::OPEN_FATAL_ERROR;

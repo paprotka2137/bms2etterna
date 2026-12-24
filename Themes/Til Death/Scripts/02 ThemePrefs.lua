@@ -66,6 +66,7 @@ function ReceptorSize()
 		ExportOnCancel = true,
 		Choices = RSChoices,
 		LoadSelections = function(self, list, pn)
+			if syncKeyModeSettings then syncKeyModeSettings(pn) end
 			local prefs = playerConfig:get_data(pn_to_profile_slot(pn)).ReceptorSize
 			list[prefs] = true
 		end,
@@ -174,6 +175,62 @@ function ComboText()
 			local value
 			value = list[2]
 			playerConfig:get_data(pn_to_profile_slot(pn)).ComboText = value
+			playerConfig:set_dirty(pn_to_profile_slot(pn))
+			playerConfig:save(pn_to_profile_slot(pn))
+		end
+	}
+	setmetatable(t, t)
+	return t
+end
+
+-- DP / 10K: one judgment and combo per side, shown under the side the note
+-- was on (LR2 / IIDX DP), instead of one in the middle
+function SplitJudgment()
+	local t = {
+		Name = "SplitJudgment",
+		LayoutType = "ShowAllInRow",
+		SelectType = "SelectOne",
+		OneChoiceForAllPlayers = false,
+		ExportOnChange = false,
+		ExportOnCancel = true,
+		Choices = {THEME:GetString("OptionNames", "Off"), THEME:GetString("OptionNames", "On")},
+		LoadSelections = function(self, list, pn)
+			if playerConfig:get_data(pn_to_profile_slot(pn)).SplitJudgment then
+				list[2] = true
+			else
+				list[1] = true
+			end
+		end,
+		SaveSelections = function(self, list, pn)
+			playerConfig:get_data(pn_to_profile_slot(pn)).SplitJudgment = list[2]
+			playerConfig:set_dirty(pn_to_profile_slot(pn))
+			playerConfig:save(pn_to_profile_slot(pn))
+		end
+	}
+	setmetatable(t, t)
+	return t
+end
+
+-- 7k: the combo as Etterna shows it, or BMS style (LR2: the number right
+-- after the judgment)
+function ComboStyle()
+	local t = {
+		Name = "ComboStyle",
+		LayoutType = "ShowAllInRow",
+		SelectType = "SelectOne",
+		OneChoiceForAllPlayers = false,
+		ExportOnChange = false,
+		ExportOnCancel = true,
+		Choices = {"Etterna", "BMS"},
+		LoadSelections = function(self, list, pn)
+			if playerConfig:get_data(pn_to_profile_slot(pn)).ComboStyle == 1 then
+				list[2] = true
+			else
+				list[1] = true
+			end
+		end,
+		SaveSelections = function(self, list, pn)
+			playerConfig:get_data(pn_to_profile_slot(pn)).ComboStyle = list[2] and 1 or 0
 			playerConfig:set_dirty(pn_to_profile_slot(pn))
 			playerConfig:save(pn_to_profile_slot(pn))
 		end
@@ -300,9 +357,11 @@ end
 -- TARGET (Scripts/BMSPacemaker.lua)
 function PacemakerTarget()
 	local targets = getPacemakerTargets()
+	-- O2Jam play shows the O2Jam grade names (Scripts/BMSPacemaker.lua)
+	local o2jam = isO2JamPlay and isO2JamPlay()
 	local choices = {}
 	for i, v in ipairs(targets) do
-		choices[i] = v[2]
+		choices[i] = o2jam and v[5] or v[2]
 	end
 	local t = {
 		Name = "PacemakerTarget",
@@ -331,6 +390,50 @@ function PacemakerTarget()
 					playerConfig:get_data(pn_to_profile_slot(pn)).PacemakerTarget = x[1]
 				end
 			end
+			playerConfig:set_dirty(pn_to_profile_slot(pn))
+			playerConfig:save(pn_to_profile_slot(pn))
+		end
+	}
+	setmetatable(t, t)
+	return t
+end
+
+-- 7k: a rival to pace against (Scripts/BMSPacemaker.lua): Off, then the
+-- player's rivals from the ranking site (the chat's list, or the Rivals
+-- window's), and the saved one even when the list is not loaded (yet)
+function PacemakerRival()
+	local off = THEME:GetString("OptionNames", "Off")
+	local names = getPacemakerRivalNames()
+	local choices = {off}
+	for _, n in ipairs(names) do
+		choices[#choices + 1] = n
+	end
+	local t = {
+		Name = "PacemakerRival",
+		LayoutType = "ShowAllInRow",
+		SelectType = "SelectOne",
+		OneChoiceForAllPlayers = false,
+		ExportOnChange = false,
+		ExportOnCancel = true,
+		Choices = choices,
+		LoadSelections = function(self, list, pn)
+			local v = string.lower(playerConfig:get_data(pn_to_profile_slot(pn)).PacemakerRival or "")
+			for i, n in ipairs(names) do
+				if string.lower(n) == v then
+					list[i + 1] = true
+					return
+				end
+			end
+			list[1] = true
+		end,
+		SaveSelections = function(self, list, pn)
+			local v = ""
+			for i, n in ipairs(names) do
+				if list[i + 1] then
+					v = n
+				end
+			end
+			playerConfig:get_data(pn_to_profile_slot(pn)).PacemakerRival = v
 			playerConfig:set_dirty(pn_to_profile_slot(pn))
 			playerConfig:save(pn_to_profile_slot(pn))
 		end
@@ -682,6 +785,35 @@ function MiniProgressBar()
 	return t
 end
 
+-- 7k: Etterna progress bars (full / mini) or the BMS style ones: song info
+-- with the chart's tables and a vertical bar, both moved on their own in
+-- Customize Gameplay (BGAnimations/ScreenGameplay overlay/bmsprogress.lua)
+function ProgressBarStyle()
+	local t = {
+		Name = "ProgressBarStyle",
+		LayoutType = "ShowAllInRow",
+		SelectType = "SelectOne",
+		OneChoiceForAllPlayers = false,
+		ExportOnChange = false,
+		ExportOnCancel = true,
+		Choices = {THEME:GetString("OptionNames", "ProgressStyleEtterna"), THEME:GetString("OptionNames", "ProgressStyleBMS")},
+		LoadSelections = function(self, list, pn)
+			if playerConfig:get_data(pn_to_profile_slot(pn)).ProgressBarStyle == 1 then
+				list[2] = true
+			else
+				list[1] = true
+			end
+		end,
+		SaveSelections = function(self, list, pn)
+			playerConfig:get_data(pn_to_profile_slot(pn)).ProgressBarStyle = list[2] and 1 or 0
+			playerConfig:set_dirty(pn_to_profile_slot(pn))
+			playerConfig:save(pn_to_profile_slot(pn))
+		end
+	}
+	setmetatable(t, t)
+	return t
+end
+
 function LaneCover()
 	local t = {
 		Name = "LaneCover",
@@ -696,6 +828,7 @@ function LaneCover()
 			THEME:GetString("OptionNames", "Hidden")
 		},
 		LoadSelections = function(self, list, pn)
+			if syncKeyModeSettings then syncKeyModeSettings(pn) end
 			local pref = playerConfig:get_data(pn_to_profile_slot(pn)).LaneCover
 			list[pref + 1] = true
 		end,

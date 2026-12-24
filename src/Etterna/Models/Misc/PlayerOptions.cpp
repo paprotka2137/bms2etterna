@@ -192,6 +192,7 @@ PlayerOptions::Init()
 	m_BMSArrange2P = BMSArrange_Off;
 	m_sBMSLanes2P = "1234567";
 	m_bBMSFlip = false;
+	m_bBMSSharedSeed = false;
 	m_bBMSAutoShift = false;
 	m_BMSMinGauge = BMSGauge_Easy;
 	m_bBMSJudgeAuto = false;
@@ -263,6 +264,7 @@ PlayerOptions::Approach(const PlayerOptions& other, float fDeltaSeconds)
 	DO_COPY(m_BMSArrange2P);
 	DO_COPY(m_sBMSLanes2P);
 	DO_COPY(m_bBMSFlip);
+	DO_COPY(m_bBMSSharedSeed);
 	DO_COPY(m_bBMSAutoShift);
 	DO_COPY(m_BMSMinGauge);
 	DO_COPY(m_bBMSJudgeAuto);
@@ -602,6 +604,10 @@ PlayerOptions::GetMods(std::vector<std::string>& AddTo, bool bForceNoteSkin) con
 	}
 	if (m_bBMSFlip)
 		AddTo.push_back("BMSFlip");
+	// S-RANDOM / H-RANDOM with a seed for each side of DP / 10K. Scores from
+	// before this have no "SplitSeed" and rebuild both sides on one seed.
+	if (UsesTapShuffleBMSArrange() && !m_bBMSSharedSeed)
+		AddTo.push_back("SplitSeed");
 
 	switch (m_BMSPlayMode) {
 		case BMSPlayMode_BMS:
@@ -718,12 +724,24 @@ PlayerOptions::FromString(const std::string& sMultipleMods)
 	std::vector<std::string> vs;
 	split(sTemp, ",", vs, true);
 	std::string sThrowAway;
+	m_bBMSSharedSeed = false;
+	auto splitSeed = false;
 	for (auto& s : vs) {
+		auto bit = make_lower(s);
+		Trim(bit);
+		if (bit == "splitseed") {
+			splitSeed = true;
+			continue;
+		}
 		if (!FromOneModString(s, sThrowAway)) {
 			Locator::getLogger()->trace("Attempted to load a non-existing mod \'{}\' for the "
 					   "Player. Ignoring.", s.c_str());
 		}
 	}
+	// a score's S-RANDOM / H-RANDOM without it is from before each side of DP
+	// and 10K had its own seed: keep the lanes it was played on
+	if (forReplay && !splitSeed && UsesTapShuffleBMSArrange())
+		m_bBMSSharedSeed = true;
 }
 
 // one side's arrangement mod (lower case, without a P2 prefix) into
@@ -1449,6 +1467,7 @@ PlayerOptions::operator==(const PlayerOptions& other) const
 	COMPARE(m_BMSArrange2P);
 	COMPARE(m_sBMSLanes2P);
 	COMPARE(m_bBMSFlip);
+	COMPARE(m_bBMSSharedSeed);
 	COMPARE(m_bBMSAutoShift);
 	COMPARE(m_BMSMinGauge);
 	COMPARE(m_bBMSJudgeAuto);
@@ -1516,6 +1535,7 @@ PlayerOptions::operator=(PlayerOptions const& other)
 	CPY(m_BMSArrange2P);
 	CPY(m_sBMSLanes2P);
 	CPY(m_bBMSFlip);
+	CPY(m_bBMSSharedSeed);
 	CPY(m_bBMSAutoShift);
 	CPY(m_BMSMinGauge);
 	CPY(m_bBMSJudgeAuto);
@@ -1700,6 +1720,15 @@ PlayerOptions::UsesSeededBMSArrange() const
 		   (m_bBMSArrange2P && IsSeededBMSArrange(m_BMSArrange2P));
 }
 
+bool
+PlayerOptions::UsesTapShuffleBMSArrange() const
+{
+	const auto taps = [](BMSArrange a) {
+		return a == BMSArrange_SRandom || a == BMSArrange_HRandom;
+	};
+	return taps(m_BMSArrange) || (m_bBMSArrange2P && taps(m_BMSArrange2P));
+}
+
 void
 PlayerOptions::DropSeededBMSArrange()
 {
@@ -1872,6 +1901,7 @@ PlayerOptions::ResetPrefs(ResetPrefsType type)
 	CPY(m_BMSArrange2P);
 	CPY(m_sBMSLanes2P);
 	CPY(m_bBMSFlip);
+	CPY(m_bBMSSharedSeed);
 	CPY(m_bBMSAutoShift);
 	CPY(m_BMSMinGauge);
 	CPY(m_bBMSJudgeAuto);

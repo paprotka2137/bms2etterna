@@ -723,6 +723,9 @@ InitializeConfOptions()
 	ADD(ConfOption("ReplaysShowOffsets", MovePref<bool>, "Off", "On"));
 	ADD(ConfOption("EnablePitchRates", MovePref<bool>, "Off", "On"));
 	ADD(ConfOption("LiftsOnOsuHolds", MovePref<bool>, "Off", "On"));
+	ADD(ConfOption(
+	  "O2JamHideMissedLNs", MovePref<int>, "Grey", "Disappear", "Normal"));
+	ADD(ConfOption("HideNotesPastReceptors", MovePref<bool>, "Off", "On"));
 	ADD(ConfOption("AllowStartToGiveUp", MovePref<bool>, "Off", "On"));
 	ADD(ConfOption("MusicWheelUsesSections",
 				   MovePref<MusicWheelUsesSections>,

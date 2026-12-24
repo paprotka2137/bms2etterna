@@ -20,6 +20,7 @@ class SongCacheIndex
 	void ResetDB();
 	void DeleteDB();
 	void CreateDBTables() const;
+	void DropSongsToReadAgain(bool wide) const;
 	bool DBEmpty{ true };
 	SQLite::Transaction* curTransaction{ nullptr };
 

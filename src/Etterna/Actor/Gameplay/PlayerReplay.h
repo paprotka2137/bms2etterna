@@ -2,6 +2,9 @@
 #define PlayerReplay_H
 
 #include "Player.h"
+#include "Etterna/Models/HighScore/ReplayConstantsAndTypes.h"
+
+#include <vector>
 
 // Player derivative meant to ignore useless stuff
 class PlayerReplay : public Player
@@ -54,6 +57,16 @@ class PlayerReplay : public Player
 	void UpdateTapNotesMissedOlderThan(float fMissIfOlderThanSeconds) override;
 	void UpdatePressedFlags() override;
 	void CheckForSteps(const std::chrono::steady_clock::time_point& tm);
+
+	// BMS styles (7K, O2Jam, DP): the recorded key presses and releases are
+	// played into the player's own judging, so the replay keeps every rule
+	// of the play (LR2 windows and long notes, empty POORs, O2Jam windows,
+	// long note tails and pills) instead of judging the offsets again
+	void SetUpLiveInputs();
+	void SkipLiveInputsBefore(float fSeconds);
+	void StepLiveInputs();
+	std::vector<InputDataEvent> m_vLiveInputs{};
+	size_t m_iLiveInputsTaken = 0;
 
 	std::map<int, std::vector<PlaybackEvent>> playbackEvents{};
 	std::map<int, std::set<int>> droppedHolds{};

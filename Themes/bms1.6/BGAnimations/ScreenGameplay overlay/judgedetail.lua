@@ -21,11 +21,16 @@ local counts, fast, slow
 local maxCombo
 local setters = {}
 
+-- the last judged note of each lane (its row and offset), for a long note
+-- that is let go later
+local lastHead = {}
+local letGoIsBad = not isO2JamPlay()
 local function reset()
 	counts = {0, 0, 0, 0, 0, 0}
 	fast = {0, 0, 0, 0, 0, 0}
 	slow = {0, 0, 0, 0, 0, 0}
 	maxCombo = 0
+	lastHead = {}
 end
 reset()
 
@@ -146,6 +151,24 @@ return Def.ActorFrame {
 	PracticeModeResetMessageCommand = resetCommand,
 	JudgmentMessageCommand = function(self, msg)
 		if msg.HoldNoteScore then
+			-- LR2: a long note let go early is one BAD whatever its head got
+			-- (Player.cpp): the head moves to a FAST BAD, like the result
+			local head = msg.FirstTrack and lastHead[msg.FirstTrack]
+			if head and letGoIsBad and msg.HoldNoteScore == "HoldNoteScore_LetGo" then
+				lastHead[msg.FirstTrack] = nil
+				local k = head[1]
+				if k <= 3 and rowOf[msg.TapNoteScore] == k then
+					counts[k] = counts[k] - 1
+					if head[2] > 0 then
+						slow[k] = slow[k] - 1
+					elseif head[2] < 0 then
+						fast[k] = fast[k] - 1
+					end
+					counts[4] = counts[4] + 1
+					fast[4] = fast[4] + 1
+					refresh()
+				end
+			end
 			return
 		end
 		local k = rowOf[msg.Judgment]
@@ -153,6 +176,9 @@ return Def.ActorFrame {
 			return
 		end
 		counts[k] = counts[k] + 1
+		if msg.FirstTrack then
+			lastHead[msg.FirstTrack] = {k, msg.Offset or 0}
+		end
 		-- misses went by, beatoraja counts them as late
 		if k == 6 or (msg.Offset and msg.Offset > 0) then
 			slow[k] = slow[k] + 1

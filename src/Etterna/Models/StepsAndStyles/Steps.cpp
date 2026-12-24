@@ -1000,6 +1000,75 @@ class LunaSteps : public Luna<Steps>
 		}
 		return 2;
 	}
+	// everything the DP calc saw in a DP 14K chart at a music rate, for the debug view (F5 in song
+	// select, Scripts/DPClearCalc.lua): {skill = {e, g, h}, total, t = {}, col = {}, finger = {},
+	// parts = {{4}, ...}, miss = {{per note} x 3 gauges}, gauge = {{per note} x 3}}, nil when it
+	// isn't DP or has too few notes
+	static int GetDPClearDebug(T* p, lua_State* L)
+	{
+		if (!DPClearCalc::IsDPSteps(p)) {
+			lua_pushnil(L);
+			return 1;
+		}
+		auto rate = lua_isnumber(L, 1) ? FArg(1) : 1.F;
+		rate = std::clamp(rate, MIN_MUSIC_RATE, MAX_MUSIC_RATE);
+		NoteData nd;
+		p->GetNoteData(nd);
+		const auto rows = nd.SerializeNoteData2(p->GetTimingData());
+		std::string source;
+		const auto total = LifeMeterBar::GetBMSTotal(p->m_pSong, p, source);
+		const auto r = DPClearCalc::Debug(rows, total, rate);
+		if (!r.ok) {
+			lua_pushnil(L);
+			return 1;
+		}
+		const auto n = static_cast<int>(r.t.size());
+		const auto list = [&](const char* name, auto get) {
+			lua_createtable(L, n, 0);
+			for (auto i = 0; i < n; i++) {
+				lua_pushnumber(L, get(i));
+				lua_rawseti(L, -2, i + 1);
+			}
+			lua_setfield(L, -2, name);
+		};
+		const auto perGauge = [&](const char* name, const std::vector<double>& v) {
+			lua_createtable(L, 3, 0);
+			for (auto g = 0; g < 3; g++) {
+				lua_createtable(L, n, 0);
+				for (auto i = 0; i < n; i++) {
+					lua_pushnumber(L, v[i * 3 + g]);
+					lua_rawseti(L, -2, i + 1);
+				}
+				lua_rawseti(L, -2, g + 1);
+			}
+			lua_setfield(L, -2, name);
+		};
+		lua_createtable(L, 0, 8);
+		lua_pushnumber(L, r.total);
+		lua_setfield(L, -2, "total");
+		lua_createtable(L, 3, 0);
+		for (auto g = 0; g < 3; g++) {
+			lua_pushnumber(L, r.skill[g]);
+			lua_rawseti(L, -2, g + 1);
+		}
+		lua_setfield(L, -2, "skill");
+		list("t", [&](int i) { return r.t[i]; });
+		list("col", [&](int i) { return r.col[i]; });
+		list("finger", [&](int i) { return r.finger[i]; });
+		lua_createtable(L, n, 0);
+		for (auto i = 0; i < n; i++) {
+			lua_createtable(L, 4, 0);
+			for (auto q = 0; q < 4; q++) {
+				lua_pushnumber(L, r.parts[i * 4 + q]);
+				lua_rawseti(L, -2, q + 1);
+			}
+			lua_rawseti(L, -2, i + 1);
+		}
+		lua_setfield(L, -2, "parts");
+		perGauge("miss", r.miss);
+		perGauge("gauge", r.gauge);
+		return 1;
+	}
 	// the BMS clear calc's numbers from the song cache (BMSClearCalc.h):
 	// version, {EASY, GROOVE, HARD (ln) skill}, {label weights in the Lua's
 	// LABELS order}; the two tables are nil when the chart has too few notes
@@ -1660,6 +1729,7 @@ class LunaSteps : public Luna<Steps>
 		ADD_METHOD(GetBMSClearSkills);
 		ADD_METHOD(GetO2JamLevel);
 		ADD_METHOD(GetDPClearSkills);
+		ADD_METHOD(GetDPClearDebug);
 		ADD_METHOD(GetBMSRank);
 		ADD_METHOD(GetTimingData);
 		ADD_METHOD(GetChartName);
