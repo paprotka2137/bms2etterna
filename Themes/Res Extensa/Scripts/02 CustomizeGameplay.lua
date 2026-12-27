@@ -39,6 +39,9 @@ local function loadValuesTable()
 	MovableValues.NotefieldSpacing = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).GameplaySizes[keymode].NotefieldSpacing
 	-- DP / 10K: gap between the 1P and 2P halves, pixels (see NotefieldLayout)
 	MovableValues.NotefieldGap = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).GameplaySizes[keymode].NotefieldGap or 0
+	-- the notes' own size, on top of the notefield's (see NotefieldApplyNoteSize)
+	MovableValues.NotefieldNoteWidth = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).GameplaySizes[keymode].NotefieldNoteWidth or 1
+	MovableValues.NotefieldNoteHeight = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).GameplaySizes[keymode].NotefieldNoteHeight or 1
 	MovableValues.JudgeCounterX = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).GameplayXYCoordinates[keymode].JudgeCounterX
 	MovableValues.JudgeCounterY = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).GameplayXYCoordinates[keymode].JudgeCounterY
 	MovableValues.ReplayButtonsX = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).GameplayXYCoordinates[keymode].ReplayButtonsX
@@ -937,6 +940,20 @@ Movable = {
 		DeviceButton_left = {property = "Gap", inc = -4, fineInc = 1, min = 0},
 		DeviceButton_right = {property = "Gap", inc = 4, fineInc = 1, min = 0}
 	},
+	-- the size of the notes, receptors and hit effects: the lanes follow the
+	-- width, the scroll speed stays (only an id, no key); NotefieldApplyNoteSize draws it
+	DeviceButton_NotefieldNoteSize = {
+		name = "Notefield",
+		textHeader = "Note Size:",
+		properties = {"NoteWidth", "NoteHeight"},
+		elementTree = "GameplaySizes",
+		noBorder = true,
+		condition = false,
+		DeviceButton_up = {property = "NoteHeight", inc = 0.05, fineInc = 0.01, min = 0.1},
+		DeviceButton_down = {property = "NoteHeight", inc = -0.05, fineInc = 0.01, min = 0.1},
+		DeviceButton_left = {property = "NoteWidth", inc = -0.05, fineInc = 0.01, min = 0.1},
+		DeviceButton_right = {property = "NoteWidth", inc = 0.05, fineInc = 0.01, min = 0.1}
+	},
 	DeviceButton_m = {
 		name = "DisplayMean",
 		textHeader = "Current Mean Position:",
@@ -1177,7 +1194,8 @@ function NotefieldLayout()
 	local style = GAMESTATE:GetCurrentStyle()
 	local cols = style:ColumnsPerPlayer()
 	local mv = MovableValues or {}
-	local w = mv.NotefieldWidth or 1
+	-- the lanes are as wide as the notes (Note Size), so no gaps or overlaps
+	local w = (mv.NotefieldWidth or 1) * (mv.NotefieldNoteWidth or 1)
 	local sp = mv.NotefieldSpacing or 0
 	local double = isBMSDoubleStyle ~= nil and isBMSDoubleStyle(style)
 	local gap = double and math.max(0, mv.NotefieldGap or 0) or 0
@@ -1255,8 +1273,145 @@ function NotefieldApplyLayout(columns)
 	end
 end
 
+-- the notes' own size (Customize Gameplay, Notefield > Note Size, saved as
+-- GameplaySizes NotefieldNoteWidth / NotefieldNoteHeight, 1 = the skin's).
+-- The width goes to the columns' zoom, so the lanes get narrower or wider with
+-- the notes (NotefieldLayout counts it in). The columns' zoom would stretch the
+-- scroll with the height, so that goes through each column's zoom spline: the
+-- engine adds it to the zoom of the notes, receptors and hit effects only.
+function NotefieldApplyNoteSize(columns)
+	columns = columns or nfLayoutColumns
+	if columns == nil then
+		return
+	end
+	local mv = MovableValues or {}
+	local w = (mv.NotefieldWidth or 1) * (mv.NotefieldNoteWidth or 1)
+	local h = mv.NotefieldNoteHeight or 1
+	for _, col in ipairs(columns) do
+		col:zoomtowidth(w)
+		local handler = col:get_zoom_handler()
+		if h == 1 then
+			handler:set_spline_mode("NoteColumnSplineMode_Disabled")
+		else
+			local spline = handler:get_spline()
+			spline:set_size(1)
+			spline:set_point(1, {0, h - 1, 0})
+			spline:solve()
+			handler:set_spline_mode("NoteColumnSplineMode_Offset")
+		end
+	end
+end
+
+-- Turning elements on and off (res extensa): the player option that shows
+-- each element, the same ones Player Options changes where it has them. The
+-- elements that are not here (the notefield) are always on. In Customize
+-- Gameplay an element that is off is loaded too, only hidden, so it can be
+-- turned on without leaving the screen.
+MovableSwitches = {
+	Judge = "JudgmentText",
+	Combo = "ComboText",
+	ErrorBar = "ErrorBar",
+	JudgeCounter = "JudgeCounter",
+	LifeP1 = "ShowLifeBar",
+	FullProgressBar = "FullProgressBar",
+	MiniProgressBar = "MiniProgressBar",
+	BMSProgress = "ShowBMSProgress",
+	BMSSongInfo = "ShowBMSSongInfo",
+	DisplayPercent = "DisplayPercent",
+	DisplayMean = "DisplayMean",
+	TargetTracker = "TargetTracker",
+	NPSDisplay = "NPSDisplay",
+	NPSGraph = "NPSGraph",
+	BPMText = "ShowBPM",
+	MusicRate = "ShowMusicRate",
+	Leaderboard = "leaderboardEnabled",
+	PlayerInfo = "PlayerInfo",
+	LaneOrder = "ShowLaneOrder",
+	Pacemaker = "PacemakerGraph",
+	O2JamPills = "ShowO2JamPills",
+}
+
+-- actors of elements that can only be turned on and off, not moved
+MovableSwitchActors = {}
+
+function MovableIsOn(name)
+	local option = MovableSwitches[name]
+	if option == nil then
+		return true
+	end
+	local v = playerConfig:get_data(pn_to_profile_slot(PLAYER_1))[option]
+	return v ~= false and v ~= 0
+end
+
+-- the actor that holds all of an element, nil when it is not on this screen
+local function switchActor(name)
+	if MovableSwitchActors[name] then
+		return MovableSwitchActors[name]
+	end
+	for _, v in pairs(Movable) do
+		if type(v) == "table" and v.name == name and v.condition and v.element then
+			if v.element.GetName then
+				return v.element
+			elseif v.element.Border then
+				-- the element is a list of children: they are all in one frame
+				return v.element.Border:GetParent()
+			end
+		end
+	end
+	return nil
+end
+
+local function applySwitch(name)
+	local actor = switchActor(name)
+	if actor then
+		actor:visible(MovableIsOn(name))
+	end
+end
+
+-- hide what is off, once every element is there (messagebox.lua)
+function MovableApplySwitches()
+	for name in pairs(MovableSwitches) do
+		applySwitch(name)
+	end
+end
+
+-- the error bar's option is its style (0 = off): turned on again it gets the
+-- style it had
+local errorBarStyle = 1
+
+function MovableSetOn(name, on)
+	local option = MovableSwitches[name]
+	if option == nil then
+		return
+	end
+	local config = playerConfig:get_data(pn_to_profile_slot(PLAYER_1))
+	if option == "ErrorBar" then
+		if on then
+			config.ErrorBar = errorBarStyle
+		elseif config.ErrorBar ~= 0 then
+			errorBarStyle = config.ErrorBar
+			config.ErrorBar = 0
+		end
+	else
+		config[option] = on
+	end
+	playerConfig:set_dirty(pn_to_profile_slot(PLAYER_1))
+	applySwitch(name)
+end
+
+-- a new screen: the overlay's elements say again that they are there, the
+-- last screen's actors are gone (the judgment and combo load with the player)
+function MovableForget()
+	MovableSwitchActors = {}
+	for _, v in pairs(Movable) do
+		if type(v) == "table" and v.name ~= nil and v.name ~= "Judge" and v.name ~= "Combo" then
+			v.condition = false
+		end
+	end
+end
+
 -- Customize Gameplay (res extensa): elements are picked from the panel
--- (BGAnimations/ScreenGameplay overlay/messagebox.lua), with Tab or by
+-- (BGAnimations/ScreenGameplay overlay/messagebox.lua), with Space or by
 -- clicking them, instead of one key per element. The Movable entries above
 -- keep their old DeviceButton_* names only as ids (other files fill in their
 -- .element/.condition/.Border), and the values go to the same
@@ -1268,7 +1423,7 @@ end
 MovableGroups = {
 	{id = "GroupJudgment", names = {"Judge", "Combo", "ErrorBar", "JudgeCounter"}},
 	{id = "GroupLife", names = {"LifeP1", "FullProgressBar", "MiniProgressBar", "BMSProgress", "BMSSongInfo"}},
-	{id = "GroupStats", names = {"DisplayPercent", "DisplayMean", "TargetTracker", "NPSDisplay", "NPSGraph", "BPMText", "MusicRate", "Leaderboard"}},
+	{id = "GroupStats", names = {"DisplayPercent", "DisplayMean", "TargetTracker", "NPSDisplay", "NPSGraph", "BPMText", "MusicRate", "Leaderboard", "PlayerInfo"}},
 	{id = "Group7k", names = {"LaneOrder", "Pacemaker", "O2JamPills"}},
 	{id = "GroupNotefield", names = {"Notefield"}},
 	{id = "GroupOther", names = {"PracticeCDGraph", "ReplayButtons"}},
@@ -1284,14 +1439,17 @@ end
 
 local positionProps = {X = true, Y = true, AddX = true, AddY = true}
 local sizeProps = {Zoom = true, Width = true, Height = true}
+local noteSizeProps = {NoteWidth = true, NoteHeight = true}
 
--- 1 position, 2 size, 3 spacing, 4 rotation
+-- 1 position, 2 size, 2.5 note size, 3 spacing, 4 rotation
 local function entryKind(v)
 	local p = v.properties[1]
 	if positionProps[p] then
 		return 1, "Position"
 	elseif sizeProps[p] then
 		return 2, "Size"
+	elseif noteSizeProps[p] then
+		return 2.5, "NoteSize"
 	elseif p == "Spacing" then
 		return 3, "Spacing"
 	elseif p == "Rotation" then
@@ -1329,6 +1487,9 @@ function MovableShownGroups()
 		if isEntry(v) and v.condition then
 			shown[v.name] = true
 		end
+	end
+	for n in pairs(MovableSwitchActors) do
+		shown[n] = true
 	end
 	local listed = {}
 	local groups = {}
@@ -1376,7 +1537,8 @@ end
 function MovableSelect(name, modeIndex)
 	local modes = name and MovableModes(name) or {}
 	if #modes == 0 then
-		Movable.selName = nil
+		-- (one that can only be turned on and off has no modes)
+		Movable.selName = name and MovableSwitchActors[name] and name or nil
 		Movable.selMode = 1
 		Movable.current = "None"
 		Movable.pressed = false
@@ -1411,6 +1573,12 @@ end
 
 local function ctrlHeld()
 	return INPUTFILTER:IsBeingPressed("left ctrl") or INPUTFILTER:IsBeingPressed("right ctrl")
+end
+
+-- Tab held: the steps are this many times bigger (moving, rotating, resizing)
+local fastSteps = 5
+local function fastHeld()
+	return INPUTFILTER:IsBeingPressed("tab")
 end
 
 -- the arrow entries of an element entry (the property each arrow changes),
@@ -1491,10 +1659,19 @@ local function applyProperty(key, curKey, newVal)
 	playerConfig:set_dirty(pn_to_profile_slot(PLAYER_1))
 	-- saved when the screen is left (messagebox.lua), not on every change
 	-- the scratch's extra width follows the notefield width, the gap moves the halves
-	if current.name == "Notefield" and (keyProperty == "Width" or keyProperty == "Gap") then
-		NotefieldApplyLayout()
+	local changed = string.gsub(keyProperty, "Add", "")
+	if current.name == "Notefield" then
+		if changed == "Width" or noteSizeProps[changed] then
+			NotefieldApplyNoteSize()
+		end
+		if changed == "Width" or changed == "NoteWidth" or changed == "Gap" then
+			NotefieldApplyLayout()
+		end
+		if changed == "NoteWidth" then
+			changed = "Width" -- the lanes' width: the board and lane cover follow it
+		end
 	end
-	MESSAGEMAN:Broadcast("MovableChanged", {name = current.name, prop = string.gsub(keyProperty, "Add", "")})
+	MESSAGEMAN:Broadcast("MovableChanged", {name = current.name, prop = changed})
 end
 
 -- 7k: an element whose default is "next to the notefield" (-1) goes back
@@ -1534,6 +1711,8 @@ local function stepMode(key, dir, fine, repeated)
 		else
 			inc = inc / 5
 		end
+	elseif fastHeld() then
+		inc = inc * fastSteps
 	end
 	local newVal = old + inc * ((curKey.notefieldY and not usingReverse) and -1 or 1)
 	if not positionProps[curKey.property] then
@@ -1591,11 +1770,27 @@ local function resetPicked(whole)
 	panelRefresh(false)
 end
 
+-- Delete, or a click on the panel's ON / OFF: show or hide an element
+function MovableToggle(name)
+	if name == nil or MovableSwitches[name] == nil then
+		return
+	end
+	local on = MovableIsOn(name)
+	pushUndo({{switch = name, on = on}})
+	MovableSetOn(name, not on)
+	panelRefresh(true)
+end
+
 -- Ctrl+Z
 local function undo()
 	local items = table.remove(undoStack)
 	lastUndo = {}
 	if items == nil then
+		return
+	end
+	if items[1].switch then
+		MovableSetOn(items[1].switch, items[1].on)
+		MovableSelect(items[1].switch)
 		return
 	end
 	for i = #items, 1, -1 do
@@ -1611,7 +1806,7 @@ local function undo()
 	end
 end
 
--- Tab / Space: next element, with Shift the previous one
+-- Space: next element, with Shift the previous one
 local function cycleElement(back)
 	local names = shownNames()
 	if #names == 0 then
@@ -1726,7 +1921,7 @@ function MovableInput(event)
 	end
 	local repeated = not first
 
-	if button == "DeviceButton_tab" or button == "DeviceButton_space" then
+	if button == "DeviceButton_space" then
 		if first then
 			cycleElement(shiftHeld())
 		end
@@ -1744,6 +1939,10 @@ function MovableInput(event)
 	elseif button == "DeviceButton_backspace" then
 		if first then
 			resetPicked(shiftHeld())
+		end
+	elseif button == "DeviceButton_delete" then
+		if first then
+			MovableToggle(Movable.selName)
 		end
 	elseif arrows[button] and Movable.selName then
 		if ctrlHeld() then
@@ -1770,7 +1969,7 @@ function MovableValueText(key)
 			s = string.format("%.2f", v)
 		end
 		-- one value (spacing, rotation): the mode's name says what it is
-		parts[#parts + 1] = #current.properties == 1 and s or (p .. " " .. s)
+		parts[#parts + 1] = #current.properties == 1 and s or ((string.gsub(p, "^Note", "")) .. " " .. s)
 	end
 	return table.concat(parts, "  ")
 end
@@ -1814,6 +2013,17 @@ local function movewhendragged(self)
 		return
 	end
 	local name = Movable[b].name
+	-- turned off: nothing to see, nothing to grab
+	if not MovableIsOn(name) then
+		if Movable.hoverBorder == self then
+			Movable.hovered = nil
+			Movable.hoverBorder = nil
+		end
+		if Movable.dragKey == b then
+			Movable.dragKey = nil
+		end
+		return
+	end
 	local over = isOver(self) and not (Movable.panelOver and Movable.panelOver())
 	if over then
 		Movable.hovered = name

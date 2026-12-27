@@ -1,4 +1,5 @@
 #include "Etterna/Globals/global.h"
+#include "RageUtil/Misc/RageTimer.h"
 #include "Core/Services/Locator.hpp"
 #include "InputHandler_MacOSX_HID.h"
 #include "Etterna/Models/Misc/Foreach.h"
@@ -24,7 +25,7 @@ InputHandler_MacOSX_HID::QueueCallback(void* target,
 	// The result seems useless as you can't actually return anything...
 	// refcon is the Device number
 
-	auto now = std::chrono::steady_clock::now();
+	auto now = RageTimer::Now();
 	InputHandler_MacOSX_HID* This = (InputHandler_MacOSX_HID*)target;
 	IOHIDQueueInterface** queue = (IOHIDQueueInterface**)sender;
 	IOHIDEventStruct event;

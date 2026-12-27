@@ -179,6 +179,9 @@ ScreenNetSelectMusic::HandleScreenMessage(const ScreenMessage& SM)
 		Cancel(SM_GoToDisconnectScreen);
 	} else if (SM == SM_NoSongs) {
 		SCREENMAN->SetNewScreen(THEME->GetMetric(m_sName, "NoSongsScreen"));
+	} else if (SM == SM_RefreshWheelLocation && !m_MusicWheel.InSongsView()) {
+		// table browser: Select would open the folder the wheel is on
+		m_bAllowInput = true;
 	} else if (SM == SM_RefreshWheelLocation) {
 		m_MusicWheel.Select();
 		m_MusicWheel.Move(-1);
@@ -285,6 +288,13 @@ ScreenNetSelectMusic::SelectCurrent(bool useWheel)
 bool
 ScreenNetSelectMusic::MenuBack(const InputEventPlus& input)
 {
+	// table browser: Back goes up a folder before it leaves the room, unless
+	// the theme's room view covers the wheel (_netroom.lua)
+	const auto leave = m_bBackLeavesRoom;
+	m_bBackLeavesRoom = false;
+	if (!leave && !IsTransitioning() && m_MusicWheel.BrowseBack())
+		return true;
+
 	TweenOffScreen();
 
 	Cancel(SM_GoToPrevScreen);
@@ -355,6 +365,11 @@ class LunaScreenNetSelectMusic : public Luna<ScreenNetSelectMusic>
 		p->SelectCurrent();
 		return 1;
 	}
+	static int SetBackLeavesRoom(T* p, lua_State* L)
+	{
+		p->m_bBackLeavesRoom = BArg(1);
+		return 0;
+	}
 	static int GetSelectionState(T* p, lua_State* L)
 	{
 		lua_pushnumber(L, NSMAN->m_iSelectMode);
@@ -407,6 +422,7 @@ class LunaScreenNetSelectMusic : public Luna<ScreenNetSelectMusic>
 	{
 		ADD_METHOD(GetMusicWheel);
 		ADD_METHOD(SelectCurrent);
+		ADD_METHOD(SetBackLeavesRoom);
 		ADD_METHOD(GetSelectionState);
 		ADD_METHOD(GetUser);
 		ADD_METHOD(GetUserQty);

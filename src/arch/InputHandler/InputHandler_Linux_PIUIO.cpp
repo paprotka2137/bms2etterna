@@ -1,4 +1,5 @@
 #include "Etterna/Globals/global.h"
+#include "RageUtil/Misc/RageTimer.h"
 #include "InputHandler_Linux_PIUIO.h"
 #include "Core/Services/Locator.hpp"
 #include "RageUtil/Utils/RageUtil.h"
@@ -92,7 +93,7 @@ InputHandler_Linux_PIUIO::InputThread()
 					  ret, (int)sizeof(inputs));
 			continue;
 		}
-		auto now = std::chrono::steady_clock::now();
+		auto now = RageTimer::Now();
 
 		InputDevice id = InputDevice(DEVICE_JOY1);
 

@@ -3,6 +3,10 @@
 -- (BAD + POOR) count, sorted by EX score. The others come from the server
 -- every 250 ms (NSMAN:GetMPLeaderboard), our own row is live.
 -- Sits at the leaderboard position of the gameplay layout (LeaderboardX/Y).
+-- O2Jam play (COOL is W1, GOOD W3, BAD W4) ranks by the O2Jam score instead:
+-- COOL 100 and GOOD 99 points, shown as the running O2Jam score with its
+-- grade and the BAD / MISS counts, the same score the HUD shows.
+local o2jam = isO2JamPlay and isO2JamPlay() or false
 
 local ROWS = 8
 local W = 196
@@ -59,6 +63,20 @@ end
 
 local function entryOf(name, c)
 	local judged = c.w1 + c.w2 + c.w3 + c.w4 + c.w5 + c.miss
+	if o2jam then
+		local cool, good, bad = c.w1 + c.w2, c.w3, c.w4 + c.w5
+		return {
+			name = name,
+			-- ranks like the final O2Jam score does (same notes for everyone)
+			ex = cool * 100 + good * 99,
+			rate = judged > 0 and getO2JamScoreOf(cool, good, judged, judged) / 100 or nil,
+			bad = bad,
+			miss = c.miss,
+			bp = bad + c.miss,
+			combo = c.combo,
+			me = name == me,
+		}
+	end
 	local ex = c.w1 * 2 + c.w2
 	return {
 		name = name,
@@ -81,6 +99,9 @@ local function standings()
 	table.sort(list, function(a, b)
 		if a.ex ~= b.ex then
 			return a.ex > b.ex
+		end
+		if o2jam and a.bp ~= b.bp then
+			return a.bp < b.bp
 		end
 		return a.name:lower() < b.name:lower()
 	end)
@@ -115,6 +136,15 @@ local function row(i)
 			self:GetChild("Bg"):diffusealpha(e.me and 0.75 or 0.6)
 			self:GetChild("Rank"):settext(i):diffuse(i == 1 and GOLD or GREY)
 			self:GetChild("Name"):settext(e.name):diffuse(e.me and ACCENT or WHITE)
+			if o2jam then
+				local pct = (e.rate or 0) * 100
+				local g = e.rate and getO2JamGrade(pct) or "--"
+				self:GetChild("Ex"):settext(string.format("%.2f", pct))
+				self:GetChild("Dj"):settext(g):diffuse(e.rate and getO2JamGradeColor(g) or DIM)
+				self:GetChild("Rate"):settext("")
+				self:GetChild("Bp"):settextf("BAD %d  MISS %d   x%d", e.bad, e.miss, e.combo)
+				return
+			end
 			self:GetChild("Ex"):settext(e.ex)
 			local dj, djc = djLevel(e.rate)
 			self:GetChild("Dj"):settext(dj):diffuse(djc)

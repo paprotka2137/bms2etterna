@@ -7,6 +7,8 @@ using the [Mania] Keys: 7 section of its Skin.ini.
 - grey LN bar (Notes4K/LN.png) that reaches the LN's real end, LN head = the note
 - outlined key frame on the hit position (mania/arrows/key1b, key1Db when pressed)
 - notes are timed on their front edge like in osu!, not their centre
+- works in upscroll and downscroll; the direction is followed while playing
+  (2026-12-24 fix: before it, the LN head could end up on the far end of the LN)
 - no hit bursts, no stage hint, no column lights (all empty in the osu! skin)
 - mines: osu! has none, so they are a darkened note with an X
 

@@ -1449,65 +1449,69 @@ do
 	end
 end
 
+-- bitmap number that changes: digits slots, dim 0s in front, like Num
+local function LiveNum(file, x, y, gw, gh, digits, signed)
+	local f = Def.ActorFrame {
+		InitCommand = function(self)
+			self:xy(x, y)
+		end,
+		SetNumCommand = function(self, p)
+			local v = p.value
+			self:visible(v ~= nil)
+			if v == nil then
+				return
+			end
+			local slots = signed and digits - 1 or digits
+			local str = tostring(math.floor(math.abs(v) + 0.5))
+			if #str > slots then
+				str = str:sub(-slots)
+			end
+			local first = slots - #str + 1
+			for i = 1, slots do
+				local g = i >= first and tonumber(str:sub(i - first + 1, i - first + 1)) or 10
+				self:GetChild("d" .. i):setstate(g)
+			end
+		end,
+	}
+	local col = 0
+	if signed then
+		f[#f + 1] = Def.Sprite {
+			Texture = dir .. file,
+			InitCommand = function(self)
+				self:animate(false):setstate(11):halign(0):valign(0):zoomto(gw, gh)
+			end,
+		}
+		col = 1
+	end
+	for i = 1, signed and digits - 1 or digits do
+		local cx = (col + i - 1) * gw
+		f[#f + 1] = Def.Sprite {
+			Name = "d" .. i,
+			Texture = dir .. file,
+			InitCommand = function(self)
+				self:animate(false):setstate(10):halign(0):valign(0):x(cx):zoomto(gw, gh)
+			end,
+		}
+	end
+	return f
+end
+
+local function setNum(actor, v)
+	actor:playcommand("SetNum", {value = v})
+end
+
 -- the BMS 7k ranking site in the same place when logged in from the game
 -- (Ranking window on song select). Clicking the header switches between it
 -- and the local ranking. The game sends this play right after the song, the
 -- board is asked again once the site has it.
 if BMSRanking and BMSRanking.loggedIn() then
 	local R = BMSRanking
+	-- the site keeps O2Jam mode plays of a BMS chart on an "O" key
 	local ck = steps:GetChartKey()
+	if o2jam and not isO2JamSteps(steps) then
+		ck = "O" .. ck:sub(2)
+	end
 	local board
-
-	-- bitmap number that changes: digits slots, dim 0s in front, like Num
-	local function LiveNum(file, x, y, gw, gh, digits, signed)
-		local f = Def.ActorFrame {
-			InitCommand = function(self)
-				self:xy(x, y)
-			end,
-			SetNumCommand = function(self, p)
-				local v = p.value
-				self:visible(v ~= nil)
-				if v == nil then
-					return
-				end
-				local slots = signed and digits - 1 or digits
-				local str = tostring(math.floor(math.abs(v) + 0.5))
-				if #str > slots then
-					str = str:sub(-slots)
-				end
-				local first = slots - #str + 1
-				for i = 1, slots do
-					local g = i >= first and tonumber(str:sub(i - first + 1, i - first + 1)) or 10
-					self:GetChild("d" .. i):setstate(g)
-				end
-			end,
-		}
-		local col = 0
-		if signed then
-			f[#f + 1] = Def.Sprite {
-				Texture = dir .. file,
-				InitCommand = function(self)
-					self:animate(false):setstate(11):halign(0):valign(0):zoomto(gw, gh)
-				end,
-			}
-			col = 1
-		end
-		for i = 1, signed and digits - 1 or digits do
-			local cx = (col + i - 1) * gw
-			f[#f + 1] = Def.Sprite {
-				Name = "d" .. i,
-				Texture = dir .. file,
-				InitCommand = function(self)
-					self:animate(false):setstate(10):halign(0):valign(0):x(cx):zoomto(gw, gh)
-				end,
-			}
-		end
-		return f
-	end
-
-	local function setNum(actor, v)
-		actor:playcommand("SetNum", {value = v})
-	end
 
 	local ir = Def.ActorFrame {
 		Name = "IRRanking",
@@ -1532,7 +1536,7 @@ if BMSRanking and BMSRanking.loggedIn() then
 			if params.ok and not rebuilt then
 				R.sendUnrankedCalc(params.chartkey, params.response)
 			end
-			if params.chartkey == ck then
+			if params.chartkey == ck or params.chartkey == steps:GetChartKey() then
 				R.forget(ck)
 				board = R.chart(ck)
 				self:playcommand("Show")
@@ -1668,9 +1672,147 @@ if BMSRanking and BMSRanking.loggedIn() then
 		ir[#ir + 1] = row
 	end
 	t[#t + 1] = ir
+end
 
-	-- clicking the header switches between the two lists, IR first
-	local showIR = true
+-- multiplayer: everyone's score of this round, best first, in the same place
+-- (Themes/_fallback/Scripts/BMSRoomScores.lua). They come from the server one
+-- by one as the players finish and stay on the judge rank each player had.
+if not rebuilt then
+	BMSResultView.inRoom = Var("LoadingScreen") == "ScreenNetEvaluation"
+end
+local inRoom = BMSResultView.inRoom == true
+if inRoom then
+	local list = {}
+	-- the last row is you when you are further down
+	local function rowFor(k)
+		if k == 10 then
+			for i = k + 1, #list do
+				if list[i].me then
+					return list[i]
+				end
+			end
+		end
+		return list[k]
+	end
+	local room = Def.ActorFrame {
+		Name = "RoomRanking",
+		BeginCommand = function(self)
+			self:playcommand("Show")
+		end,
+		NewMultiScoreMessageCommand = function(self)
+			self:playcommand("Show")
+		end,
+		ShowCommand = function(self)
+			list = BMSRoomScores(score, notes)
+			if not rebuilt then
+				BMSRoomWinner(list)
+			end
+			self:playcommand("Rows")
+		end,
+	}
+	room[#room + 1] = Box(1380, 562, 200, 15, color("#1b1b24"))
+	room[#room + 1] = Text(1383, 570, 11, 0, 200, "ROOM RANKING", color("#ffd24a"), 0)
+	-- this play's place and the players
+	room[#room + 1] = LiveNum("num_judge 11x1.png", 1585, 600, 22, 20, 4) .. {
+		RowsCommand = function(self)
+			local place
+			for i, e in ipairs(list) do
+				if e.me then
+					place = i
+				end
+			end
+			setNum(self, place)
+		end,
+	}
+	room[#room + 1] = LiveNum("num_judge 11x1.png", 1764, 600, 22, 20, 4) .. {
+		RowsCommand = function(self)
+			setNum(self, #list)
+		end,
+	}
+	for k = 1, 10 do
+		local y = 663 + 35 * (k - 1)
+		local row = Def.ActorFrame {
+			RowsCommand = function(self)
+				local e = rowFor(k)
+				self:visible(e ~= nil)
+				if e then
+					self:playcommand("Row", {row = e})
+				end
+			end,
+		}
+		row[#row + 1] = Img("ir_frame.png", 1380, y, 522, 34, {
+			OnCommand = function(self)
+				fadeIn(self, 100 + 20 * k, 100)
+			end,
+		})
+		row[#row + 1] = Box(1382, y + 2, 518, 30, color("0.3,0.8,1,0.18")) .. {
+			RowCommand = function(self, p)
+				self:visible(p.row.me)
+			end,
+		}
+		row[#row + 1] = Box(1381, y + 4, 4, 26, color("#ffffff")) .. {
+			RowCommand = function(self, p)
+				self:diffuse(getBMSLampInfo(p.row.lamp, 2))
+			end,
+		}
+		row[#row + 1] = LiveNum("num_white 11x1.png", 1388, y + 7, 17, 20, 4) .. {
+			RowCommand = function(self, p)
+				setNum(self, p.row.place)
+			end,
+		}
+		row[#row + 1] = Text(1474, y + 17, 15, 0, 235, "-", color("1,1,1,0.9"), 0) .. {
+			RowCommand = function(self, p)
+				local e = p.row
+				local name = e.name
+				if math.abs(e.speed - score:GetMusicRate()) > 0.001 then
+					name = name .. " " .. getRateString(notShit.round(e.speed, 3))
+				end
+				local v = e.o2 and string.format("%.3f %s", e.ex / 1000, e.grade) or string.format("%.2f%% %s", e.rate * 100, e.grade)
+				self:settext(string.format("%s   %s   BP %d", name, v, e.bp))
+				self:diffuse(e.me and color("#9fe8ff") or color("1,1,1,0.9"))
+			end,
+		}
+		row[#row + 1] = LiveNum("num_white 11x1.png", 1717, y + 7, 18, 20, 4) .. {
+			RowCommand = function(self, p)
+				-- O2Jam: the score is in the text next to the name
+				setNum(self, not p.row.o2 and p.row.ex or nil)
+			end,
+		}
+		-- how far this score is behind #1 (#1 itself shows +0000)
+		local function gap(e)
+			if e.o2 or list.mixed then
+				return nil
+			end
+			return e.ex - list[1].ex
+		end
+		row[#row + 1] = LiveNum("num_plus 12x1.png", 1804, y + 7, 18, 20, 5, true) .. {
+			RowCommand = function(self, p)
+				local d = gap(p.row)
+				setNum(self, d and d >= 0 and d or nil)
+			end,
+		}
+		row[#row + 1] = LiveNum("num_minus 12x1.png", 1804, y + 7, 18, 20, 5, true) .. {
+			RowCommand = function(self, p)
+				local d = gap(p.row)
+				setNum(self, d and d < 0 and d or nil)
+			end,
+		}
+		room[#room + 1] = row
+	end
+	t[#t + 1] = room
+end
+
+-- clicking the header goes through the lists: the room, IR, local
+do
+	local views = {}
+	if inRoom then
+		views[#views + 1] = "RoomRanking"
+	end
+	if BMSRanking and BMSRanking.loggedIn() then
+		views[#views + 1] = "IRRanking"
+	end
+	views[#views + 1] = "LocalRanking"
+	local shown = 1
 	t[#t + 1] = UIElements.QuadButton(1, 1) .. {
 		InitCommand = function(self)
 			self:halign(0):valign(0):xy(1380, 562):zoomto(200, 15):diffusealpha(0)
@@ -1679,13 +1821,13 @@ if BMSRanking and BMSRanking.loggedIn() then
 			self:playcommand("Switch")
 		end,
 		SwitchCommand = function(self)
-			local f = self:GetParent()
-			f:GetChild("IRRanking"):visible(showIR)
-			f:GetChild("LocalRanking"):visible(not showIR)
+			for i, name in ipairs(views) do
+				self:GetParent():GetChild(name):visible(i == shown)
+			end
 		end,
 		MouseDownCommand = function(self, params)
-			if params.event == "DeviceButton_left mouse button" then
-				showIR = not showIR
+			if params.event == "DeviceButton_left mouse button" and #views > 1 then
+				shown = shown % #views + 1
 				self:playcommand("Switch")
 			end
 		end,

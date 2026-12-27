@@ -902,6 +902,7 @@ Steps::GetCNPSVector(const NoteData& nd,
 // lua start
 #include "Etterna/Models/Lua/LuaBinding.h"
 #include "Etterna/Models/BMS/O2JamCalc.h"
+#include "Etterna/Models/Songs/SongCacheIndex.h"
 #include "Etterna/Models/BMS/DPClearCalc.h"
 #include "Etterna/Models/BMS/BMSClearCalc.h"
 #include <unordered_map>
@@ -945,6 +946,14 @@ class LunaSteps : public Luna<Steps>
 		if (it == cache.end()) {
 			const auto nd = p->GetNoteData();
 			it = cache.emplace(key, O2JamCalc::Level(nd, p->GetTimingData(), rate)).first;
+		}
+		// the song cache had no level or an older calc's: keep this one, so the notes are read
+		// once and not on every start
+		if (std::lround(rate * 100) == 100) {
+			p->bmsClear.o2Level = it->second;
+			p->bmsClear.o2Version = O2JamCalc::Version();
+			if (SONGINDEX != nullptr)
+				SONGINDEX->SaveBMSClear(p);
 		}
 		if (it->second < 0)
 			lua_pushnil(L);

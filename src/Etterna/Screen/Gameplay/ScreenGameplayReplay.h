@@ -9,6 +9,7 @@ class ScreenGameplayReplay : public ScreenGameplay
 	void FillPlayerInfo(std::vector<PlayerInfo>& playerInfoOut) override;
 	ScreenGameplayReplay();
 	void Init() override;
+	void BeginScreen() override;
 	~ScreenGameplayReplay() override;
 
 	void Update(float fDeltaTime) override;

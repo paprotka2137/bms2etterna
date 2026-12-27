@@ -1,4 +1,5 @@
 #include "Etterna/Globals/global.h"
+#include "RageUtil/Misc/RageTimer.h"
 #include "Etterna/Models/Misc/PlayerState.h"
 #include "ArrowEffects.h"
 #include "NoteField.h"
@@ -294,7 +295,7 @@ PlayerSpectate::Update(float fDeltaTime)
 		Player::Update(fDeltaTime);
 		return;
 	}
-	const auto now = std::chrono::steady_clock::now();
+	const auto now = RageTimer::Now();
 	if (!m_bLoaded || GAMESTATE->m_pCurSong == nullptr)
 		return;
 
@@ -338,7 +339,7 @@ PlayerSpectate::StepLiveInputs()
 		return;
 	// the stream adds them in the order they were pressed
 	const auto& inputs = replay->GetInputDataVector();
-	const auto now = std::chrono::steady_clock::now();
+	const auto now = RageTimer::Now();
 	const auto fNow = GAMESTATE->m_Position.m_fMusicSeconds;
 	const auto cols = static_cast<int>(m_vbLiveDown.size());
 	while (m_iLiveInputsTaken < inputs.size()) {
@@ -600,7 +601,7 @@ PlayerSpectate::HandleMessage(const Message& msg)
 			MineReplayResult mrr = replay->GetMineReplayDataVector().back();
 			Step(mrr.track,
 				 mrr.row,
-				 std::chrono::steady_clock::now(),
+				 RageTimer::Now(),
 				 true,
 				 false,
 				 0,
@@ -769,7 +770,7 @@ PlayerSpectate::Step(int col,
 				   float forcedSongPositionSeconds)
 {
 	const std::chrono::duration<float> stepDelta =
-	  std::chrono::steady_clock::now() - tm;
+	  RageTimer::Now() - tm;
 	const auto fPositionSeconds = forcedSongPositionSeconds != 0.F
 									? forcedSongPositionSeconds
 									: m_Timing->GetTimeFromRowFast(steppedRow);

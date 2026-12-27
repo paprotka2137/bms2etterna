@@ -76,6 +76,13 @@ class RageSoundDriver : public RageDriver
 	 * default is 4096 frames. */
 	void SetDecodeBufferSize(int frames);
 
+	/* For a driver without a decoding thread (RageSoundDriver_Render): fill the
+	 * buffers of all playing sounds, in the calling thread. */
+	void DecodeNow();
+
+	/* Stop everything that still plays. */
+	void StopAllSounds();
+
 	/* Override this to set the priority of the decoding thread, which should be
 	 * above normal priority but not realtime. */
 	virtual void SetupDecodingThread() {}
@@ -107,6 +114,9 @@ class RageSoundDriver : public RageDriver
 						 int iFrames,
 						 int64_t iFrameNumber,
 						 int64_t iCurrentFrame);
+
+	/* Set by drivers that call DecodeNow instead of StartDecodeThread. */
+	bool m_bDecodesItself{ false };
 
   private:
 	/* This mutex is used for serializing with the decoder thread.  Locking this
@@ -220,6 +230,7 @@ class RageSoundDriver : public RageDriver
 	mutable int64_t m_iMaxHardwareFrame;
 
 	bool m_bShutdownDecodeThread;
+	int m_iFramesToBuffer{ 4096 };
 
 	static int DecodeThread_start(void* p);
 	void DecodeThread();

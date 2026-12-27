@@ -684,6 +684,38 @@ ReadChart(const std::string& block, float headerBpm, Steps& out)
 			}
 		}
 	}
+	/* One bank can hold a different backing track for each difficulty
+	 * (Lachryma <Re:Queen'M>: EX and HX start 1000, NX starts 1001, a
+	 * different take at another BPM). The song's music file is the longest
+	 * sample, so a chart that starts another one played both at once, in
+	 * gameplay and in the song select preview. Such a chart gets its own
+	 * music file: its biggest background sample started once, when that is
+	 * a backing track and not just a long keysound. */
+	if (musicIndex >= 0 && musicStarts == 0) {
+		const auto& dir = out.m_pSong->GetSongDir();
+		const auto& files = out.m_pSong->m_vsKeysoundFile;
+		const auto musicSize = GetFileSizeInBytes(dir + files[musicIndex]);
+		int best = -1;
+		int bestSize = 0;
+		for (const auto& a : autos) {
+			if (a.index < 0 || a.index >= static_cast<int>(files.size()) ||
+				std::count_if(autos.begin(), autos.end(), [&](auto& b) {
+					return b.index == a.index;
+				}) != 1)
+				continue;
+			const auto size = GetFileSizeInBytes(dir + files[a.index]);
+			if (size > bestSize) {
+				best = a.index;
+				bestSize = size;
+			}
+		}
+		if (best >= 0 && bestSize >= 256 * 1024 &&
+			bestSize >= musicSize / 4) {
+			out.SetMusicFile(files[best]);
+			musicIndex = best;
+			musicStarts = 1;
+		}
+	}
 	if (musicIndex >= 0 && musicStarts == 1) {
 		const auto it = std::find_if(autos.begin(), autos.end(), [&](auto& a) {
 			return a.index == musicIndex;

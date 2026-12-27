@@ -1,3 +1,8 @@
+-- a replay that goes into a video (src: Singletons/ReplayRender.h) has no buttons
+if ReplayRenderActive and ReplayRenderActive() then
+	return Def.ActorFrame {Name = "ReplayButtons"}
+end
+
 local allowedCustomization = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).CustomizeGameplay
 
 local buttons = {}

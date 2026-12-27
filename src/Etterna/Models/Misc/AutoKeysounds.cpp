@@ -111,10 +111,14 @@ AutoKeysounds::LoadTracks(const Song* pSong,
 	// a music file that the chart also plays as a keysound (O2Jam charts
 	// set one of their samples for the preview and song length) would
 	// play twice
+	// (an O2Jam chart can have its own backing track, see NotesLoaderOJN)
+	const auto& sMusicFile = GAMESTATE->m_pCurSteps->GetMusicFile().empty()
+							   ? pSong->m_sMusicFile
+							   : GAMESTATE->m_pCurSteps->GetMusicFile();
 	auto keysoundsOnly = false;
 	for (auto i = 0; i < static_cast<int>(pSong->m_vsKeysoundFile.size());
 		 i++) {
-		if (pSong->m_vsKeysoundFile[i] != pSong->m_sMusicFile)
+		if (pSong->m_vsKeysoundFile[i] != sMusicFile)
 			continue;
 		for (auto t = 0; t < m_ndAutoKeysoundsOnly.GetNumTracks(); t++)
 			for (auto it = m_ndAutoKeysoundsOnly.begin(t);

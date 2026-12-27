@@ -620,6 +620,18 @@ NoteRowToVisibleBeat(const PlayerState* pPlayerState, int iRow)
 	return NoteRowToBeat(iRow);
 }
 
+// "Hide Notes Past Receptors": how far past the hit line (in notefield
+// pixels, before scroll direction) a note has to be before it is hidden.
+// Half a receptor plus half a note, with both taken as one arrow (64 px),
+// scaled like the notes are: then the note has fully left the receptor, also
+// in skins whose notes sit behind the hit line (mongolskin: 38 px notes drawn
+// 19 px back, 44 px receptor, so fully past at 60 px).
+static auto
+HidePastReceptorsDistance(const PlayerState* pPlayerState) -> float
+{
+	return static_cast<float>(ARROW_SIZE) * ArrowEffects::GetZoom(pPlayerState);
+}
+
 bool
 NoteDisplay::DrawHoldsInRange(
   const NoteFieldRenderArgs& field_args,
@@ -644,13 +656,15 @@ NoteDisplay::DrawHoldsInRange(
 		if (hide_missed_holds && result.hns == HNS_LetGo)
 			continue;
 		// Advanced Options "Hide Notes Past Receptors": a long note is no
-		// longer drawn once its tail has scrolled past the receptors. Only the
-		// drawing changes, never judgment or score.
+		// longer drawn once its tail has scrolled fully past the receptors
+		// (see HidePastReceptorsDistance). Only the drawing changes, never
+		// judgment or score.
 		if (PREFSMAN->HideNotesPastReceptors &&
 			ArrowEffects::GetYOffset(
 			  m_pPlayerState,
 			  column_args.column,
-			  NoteRowToVisibleBeat(m_pPlayerState, end_row)) < 0.F)
+			  NoteRowToVisibleBeat(m_pPlayerState, end_row)) <
+			  -HidePastReceptorsDistance(m_pPlayerState))
 			continue;
 
 		// TRICKY: If boomerang is on, then all notes in the range
@@ -741,12 +755,14 @@ NoteDisplay::DrawTapsInRange(
 		}
 
 		// Advanced Options "Hide Notes Past Receptors": a note that has
-		// scrolled past the receptors is no longer drawn (only the drawing).
+		// scrolled fully past the receptors is no longer drawn (only the
+		// drawing; see HidePastReceptorsDistance).
 		if (PREFSMAN->HideNotesPastReceptors &&
 			ArrowEffects::GetYOffset(
 			  m_pPlayerState,
 			  column_args.column,
-			  NoteRowToVisibleBeat(m_pPlayerState, tap_row)) < 0.F) {
+			  NoteRowToVisibleBeat(m_pPlayerState, tap_row)) <
+			  -HidePastReceptorsDistance(m_pPlayerState)) {
 			continue;
 		}
 

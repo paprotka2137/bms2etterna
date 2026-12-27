@@ -1,4 +1,5 @@
 #include "Etterna/Globals/global.h"
+#include "RageUtil/Misc/RageTimer.h"
 #include "InputHandler_Win32_Pump.h"
 
 #include "Etterna/Singletons/PrefsManager.h"
@@ -72,7 +73,7 @@ InputHandler_Win32_Pump::HandleInput(int iDevice, int iEvent)
 
 		/* If we're in a thread, our timestamp is accurate. */
 		if (InputThread.IsCreated())
-			di.ts = std::chrono::steady_clock::now();
+			di.ts = RageTimer::Now();
 
 		ButtonPressed(di);
 	}

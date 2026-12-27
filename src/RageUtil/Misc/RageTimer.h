@@ -23,7 +23,7 @@ class RageTimer
 
 	/* Time ago this RageTimer represents. */
 	[[nodiscard]] auto Ago() const -> float;
-	void Touch() { tm = std::chrono::steady_clock::now(); }
+	void Touch() { tm = Now(); }
 	[[nodiscard]] auto IsZero() const -> bool
 	{
 		return tm == std::chrono::steady_clock::time_point();
@@ -39,6 +39,18 @@ class RageTimer
 	  -> float; // seconds since the program was started
 
 	static auto GetTimeSinceStart64() -> double;
+
+	/* The game's clock. It is the system's steady clock, except while a replay
+	 * is rendered to a video (ReplayRender): then it stands still until
+	 * SetManualNow moves it, so every frame of the video gets its exact time
+	 * no matter how long it takes to draw. Anything that is compared with
+	 * input, song or screen times has to use this and not steady_clock::now().
+	 */
+	static auto Now() -> std::chrono::steady_clock::time_point;
+	static void StartManualClock();
+	static void SetManualNow(std::chrono::steady_clock::time_point now);
+	/* The clock runs on from where it was moved to: it never jumps. */
+	static void StopManualClock();
 
 	/* Add (or subtract) a duration from a timestamp.  The result is another
 	 * timestamp. */

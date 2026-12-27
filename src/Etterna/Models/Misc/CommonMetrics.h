@@ -47,6 +47,11 @@ namespace CommonMetrics {
 extern ThemeMetric<std::string> OPERATOR_MENU_SCREEN;
 /** @brief The default modifiers to apply. */
 extern ThemeMetric<std::string> DEFAULT_MODIFIERS;
+/** @brief res extensa: more default modifiers ([Common]
+ * ResExtensaDefaultModifiers, "reverse" = downscroll), applied after
+ * DEFAULT_MODIFIERS. A metric of its own so an older program, which does not
+ * reset Reverse before a profile's saved modifiers go on, never reads it. */
+extern ThemeMetric<std::string> RX_DEFAULT_MODIFIERS;
 /** @brief The caption on the title bar. */
 extern LocalizedString WINDOW_TITLE;
 /** @brief Adjusts the assist tick sound's playback time. */

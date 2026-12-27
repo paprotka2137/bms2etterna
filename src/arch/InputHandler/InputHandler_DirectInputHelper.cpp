@@ -362,7 +362,10 @@ ConvertScancodeToKey(int scancode)
 		case DIK_BACKSLASH:
 			return KEY_BACKSLASH;
 		case DIK_OEM_102:
-			return KEY_BACKSLASH;
+			// res extensa: the key next to left Shift on ISO keyboards (< > |
+			// on Finnish/German/Nordic layouts) is its own key, not backslash
+			// (DIK_BACKSLASH types ' on a Finnish layout: both were one button)
+			return KEY_OTHER_0 + DIK_OEM_102;
 		case DIK_Z:
 			return KEY_Cz;
 		case DIK_X:
@@ -496,7 +499,9 @@ ConvertScancodeToKey(int scancode)
 		case DIK_APPS:
 			return KEY_MENU;
 		default:
-			return '?';
+			// res extensa: every other key by its scancode (all of them were
+			// '?', one button for all, e.g. the Brazilian /? key and Yen)
+			return KEY_OTHER_0 + scancode;
 	};
 }
 

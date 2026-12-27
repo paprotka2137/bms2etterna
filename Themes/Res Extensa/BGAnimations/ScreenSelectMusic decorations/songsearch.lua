@@ -53,7 +53,8 @@ local function searchInput(event)
 		elseif event.DeviceInput.button == "DeviceButton_space" then -- add space to the string
 			searchstring = searchstring .. " "
 		elseif event.DeviceInput.button == "DeviceButton_backspace" then
-			searchstring = searchstring:sub(1, -2) -- remove the last element of the string
+			-- remove the last character, a whole one when it is UTF-8 (ö, ä)
+			searchstring = searchstring:gsub("[%z\1-\127\194-\244][\128-\191]*$", "")
 		elseif event.DeviceInput.button == "DeviceButton_delete" then
 			searchstring = ""
 		else
@@ -62,7 +63,8 @@ local function searchInput(event)
 				searchstring = searchstring .. Arch.getClipboard()
 			elseif
 			--if not nil and (not a number or (ctrl pressed and not online))
-				event.char and event.char:match('[%%%+%-%!%@%#%$%^%&%*%(%)%=%_%.%,%:%;%\'%"%>%<%?%/%~%|%w%[%]%{%}%`%\\]') and
+				event.char and (event.char:match('[%%%+%-%!%@%#%$%^%&%*%(%)%=%_%.%,%:%;%\'%"%>%<%?%/%~%|%w%[%]%{%}%`%\\]') or
+					event.char:match("^[\194-\244][\128-\191]+$")) and
 					(not tonumber(event.char) or CtrlPressed or IgnoreTabInput > 1)
 			 then
 				searchstring = searchstring .. event.char

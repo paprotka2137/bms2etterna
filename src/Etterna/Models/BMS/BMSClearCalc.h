@@ -8,6 +8,8 @@
 #include <string>
 #include <vector>
 
+#include <cstdint>
+
 struct NoteInfo;
 
 struct BMSClearResult
@@ -26,6 +28,8 @@ struct BMSClearResult
 	// res extensa: numbers of the DP calc (DPClearCalc.h) on a DP 14K chart, version is then the
 	// DP calc's; kept as "D<version>;e,g,h" (no label weights, no O2Jam level)
 	bool dp = false;
+	// res extensa: the chart's row in the song cache's steps table, -1: not read from the cache
+	int64_t cacheRow = -1;
 };
 
 namespace BMSClearCalc {

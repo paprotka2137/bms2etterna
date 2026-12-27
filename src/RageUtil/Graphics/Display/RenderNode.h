@@ -33,6 +33,9 @@ struct RenderNode
 	intptr_t RenderTarget = 0;
 	bool PreserveRenderTarget = false;
 	std::vector<DrawCall> DrawCalls;
+	// Copy the screen for the video before this draw call (ReplayRender).
+	// Draw calls from here on are only seen in the window.
+	size_t CaptureBefore = SIZE_MAX;
 };
 
 }

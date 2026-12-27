@@ -14,6 +14,7 @@ local pad = 6
 local rowH = 11
 local headerH = 16
 local textZoom = 0.36
+local switchW = 30	-- the ON / OFF at the right end of a row
 local maxRows = 56
 
 local panelX = SCREEN_WIDTH - W - 10
@@ -36,12 +37,16 @@ local colors = {
 	mode = color("0.85,0.85,0.85,1"),
 	hint = color("0.6,0.6,0.6,1"),
 	note = color("1,0.5,0.4,1"),
+	hidden = color("0.5,0.5,0.5,1"),	-- an element that is off
+	on = color("0.55,0.9,0.5,1"),
+	off = color("1,0.5,0.4,1"),
 }
 
 local function hintLines()
 	return {
-		trans("PanelHint1", "Click / Tab: pick element, drag it to move"),
-		trans("PanelHint2", "Arrows: change   Shift: fine   Ctrl: size"),
+		trans("PanelHint1", "Click / Space: pick element, drag it to move"),
+		trans("PanelHint2", "Arrows: change   Tab: faster   Shift: fine   Ctrl: size"),
+		trans("PanelHint6", "Delete, or click ON / OFF: show or hide the element"),
 		trans("PanelHint3", "PgUp/PgDn: position / size / ...   Wheel: size"),
 		trans("PanelHint4", "Backspace: default (Shift: all)   Ctrl+Z: undo"),
 		trans("PanelHint5", "Right click: drop pick   H: hide panel"),
@@ -114,6 +119,17 @@ local function layout(full)
 				text:settext(info.text or "")
 			end
 			local c = colors[info.kind] or colors.element
+			local switch = row:GetChild("Switch")
+			local switchable = info.kind == "element" and MovableSwitches[info.name] ~= nil
+			switch:visible(switchable)
+			if switchable then
+				local on = MovableIsOn(info.name)
+				switch:settext(on and trans("SwitchOn", "ON") or trans("SwitchOff", "OFF"))
+				switch:diffuse(on and colors.on or colors.off)
+				if not on then
+					c = colors.hidden
+				end
+			end
 			if selected then
 				c = colors.selected
 			end
@@ -148,6 +164,9 @@ local function panelClick()
 		if hl:GetVisible() and isOver(hl) then
 			if info.kind == "element" then
 				MovableSelect(info.name)
+				if INPUTFILTER:GetMouseX() - panelX > W - switchW then
+					MovableToggle(info.name)
+				end
 			elseif info.kind == "mode" then
 				MovableSelect(Movable.selName, info.index)
 			end
@@ -195,7 +214,11 @@ local t = Def.ActorFrame {
 		frame = self
 		self:xy(panelX, panelY)
 	end,
+	SwitchesCommand = function(self)
+		MovableApplySwitches()
+	end,
 	OnCommand = function(self)
+		self:queuecommand("Switches")
 		if SCREENMAN:GetTopScreen():GetName() == "ScreenGameplaySyncMachine" then
 			self:visible(false)
 			return
@@ -208,6 +231,7 @@ local t = Def.ActorFrame {
 		self:sleep(0.1):queuecommand("Build")
 	end,
 	BuildCommand = function(self)
+		MovableApplySwitches()
 		layout(true)
 	end,
 	OffCommand = function(self)
@@ -259,6 +283,13 @@ for i = 1, maxRows do
 			Font = "Common Normal",
 			InitCommand = function(self)
 				self:halign(0):valign(0.5):xy(pad, rowH / 2):zoom(textZoom):maxwidth((W - 2 * pad) / textZoom)
+			end
+		},
+		Def.BitmapText {
+			Name = "Switch",
+			Font = "Common Normal",
+			InitCommand = function(self)
+				self:halign(1):valign(0.5):xy(W - pad, rowH / 2):zoom(textZoom):visible(false)
 			end
 		},
 	}

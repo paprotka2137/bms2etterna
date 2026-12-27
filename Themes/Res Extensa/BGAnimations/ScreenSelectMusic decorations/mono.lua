@@ -533,6 +533,19 @@ local t = Def.ActorFrame {
 	},
 }
 
+-- the O2Jam levels the wheel's rows wait for (Scripts/RXWheelO2.lua)
+-- (a game that was already running when this script came doesn't have it)
+if rxO2Wait == nil then
+	dofile(THEME:GetCurrentThemeDirectory() .. "Scripts/RXWheelO2.lua")
+end
+t[#t + 1] = Def.ActorFrame {
+	Name = "WheelO2",
+	InitCommand = function(self)
+		rxO2Clear()
+		self:SetUpdateFunction(rxO2Work)
+	end,
+}
+
 -- the wheel's scroll position: a 1px rail at the right edge and its thumb
 do
 	local top, h = 80, 820
@@ -540,7 +553,7 @@ do
 	local f = Def.ActorFrame {
 		InitCommand = function(self)
 			self:xy(ecfnOX(), ecfnOY()):zoom(scale)
-			self:SetUpdateFunction(function(af)
+			self:SetUpdateFunction(function(af, delta)
 				local scr = SCREENMAN:GetTopScreen()
 				local wheel = scr and scr.GetMusicWheel and scr:GetMusicWheel()
 				local thumb = af:GetChild("Thumb")
@@ -549,9 +562,19 @@ do
 				end
 				local n = wheel:GetNumItems()
 				local pos = n > 1 and wheel:GetCurrentIndex() / (n - 1) or 0
-				thumb:y(top + (h - 48) * math.max(0, math.min(1, pos)))
+				local want = top + (h - 48) * math.max(0, math.min(1, pos))
+				-- glides to the wheel's place every frame instead of jumping
+				-- there 20 times a second
+				local y = af.thumbY or want
+				local d = want - y
+				if math.abs(d) < 0.5 then
+					y = want
+				else
+					y = y + d * math.min(1, (delta or 0.016) * 18)
+				end
+				af.thumbY = y
+				thumb:y(y)
 			end)
-			self:SetUpdateFunctionInterval(0.05)
 		end,
 	}
 	f[#f + 1] = rxVLine(1912, top, h, rxColor("white", 0.1))
@@ -787,6 +810,19 @@ p[#p + 1] = LoadFont("RX SemiBold") .. {
 		if sub ~= "" then
 			a = a .. "    " .. sub
 		end
+		-- O2Jam charts: who made the chart (the OJN header's noter field)
+		if data.steps and isO2JamSteps and isO2JamSteps(data.steps) then
+			local who = data.steps:GetAuthorCredit() or ""
+			if who == "" then
+				who = data.song:GetOrTryAtLeastToGetSimfileAuthor() or ""
+				if who == "Author Unknown" then
+					who = ""
+				end
+			end
+			if who ~= "" then
+				a = a .. "    chart by " .. who
+			end
+		end
 		local z = rxZoom("RX SemiBold", 22)
 		local _, n = chartChips()
 		local room = n > 0 and HW - n * (CHIP_W + CHIP_GAP) - 24 or HW
@@ -1018,7 +1054,7 @@ do
 	end, noTab)
 
 	-- the best score as a rate (DMJam score on O2Jam). A chart you have not
-	-- played shows the site's best in gray.
+	-- played shows a dash (the site's best used to stand here, it read as yours).
 	p[#p + 1] = rxText(rxFont.heavy, COL[3], y, BIG, 0, TEXT_W, stepsOnly(function()
 		if data.bestEx then
 			if data.o2jam then
@@ -1026,8 +1062,7 @@ do
 			end
 			return string.format("%.2f%%", math.max(data.bestEx, 0) / data.maxEx * 100)
 		end
-		local b = site.board()
-		return b and site.rate(b.rows[1]) or "–"
+		return "–"
 	end), function()
 		return data.bestEx and rxColor("white") or rxColor("#7a7a7a")
 	end)
@@ -1035,8 +1070,7 @@ do
 	local djNames = {"AAA", "AA", "A", "B", "C", "D", "E", "F"}
 	p[#p + 1] = rxText(rxFont.heavy, COL[3], labelY, LABEL, 0, TEXT_W, stepsOnly(function()
 		if not data.bestEx then
-			local b = site.board()
-			return b and "BEST ON THE SITE, " .. b.rows[1].name or "NO SCORE YET"
+			return "NO SCORE YET"
 		end
 		if data.o2jam then
 			return "GRADE " .. (data.grade or "")

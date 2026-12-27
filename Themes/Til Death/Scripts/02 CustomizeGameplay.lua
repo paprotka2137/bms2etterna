@@ -39,6 +39,9 @@ local function loadValuesTable()
 	MovableValues.NotefieldSpacing = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).GameplaySizes[keymode].NotefieldSpacing
 	-- DP / 10K: gap between the 1P and 2P halves, pixels (see NotefieldLayout)
 	MovableValues.NotefieldGap = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).GameplaySizes[keymode].NotefieldGap or 0
+	-- the notes' own size, on top of the notefield's (see NotefieldApplyNoteSize)
+	MovableValues.NotefieldNoteWidth = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).GameplaySizes[keymode].NotefieldNoteWidth or 1
+	MovableValues.NotefieldNoteHeight = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).GameplaySizes[keymode].NotefieldNoteHeight or 1
 	MovableValues.JudgeCounterX = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).GameplayXYCoordinates[keymode].JudgeCounterX
 	MovableValues.JudgeCounterY = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).GameplayXYCoordinates[keymode].JudgeCounterY
 	MovableValues.ReplayButtonsX = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).GameplayXYCoordinates[keymode].ReplayButtonsX
@@ -926,6 +929,20 @@ Movable = {
 		DeviceButton_up = {property = "Gap", inc = 4, min = 0},
 		DeviceButton_down = {property = "Gap", inc = -4, min = 0},
 	},
+	-- the size of the notes, receptors and hit effects: the lanes follow the
+	-- width, the scroll speed stays (key =); NotefieldApplyNoteSize draws it
+	["DeviceButton_="] = {
+		name = "Notefield",
+		textHeader = "Note Size:",
+		properties = {"NoteWidth", "NoteHeight"},
+		elementTree = "GameplaySizes",
+		noBorder = true,
+		condition = false,
+		DeviceButton_up = {property = "NoteHeight", inc = 0.01, min = 0.1},
+		DeviceButton_down = {property = "NoteHeight", inc = -0.01, min = 0.1},
+		DeviceButton_left = {property = "NoteWidth", inc = -0.01, min = 0.1},
+		DeviceButton_right = {property = "NoteWidth", inc = 0.01, min = 0.1}
+	},
 	DeviceButton_m = {
 		name = "DisplayMean",
 		textHeader = "Current Mean Position:",
@@ -1077,7 +1094,8 @@ function NotefieldLayout()
 	local style = GAMESTATE:GetCurrentStyle()
 	local cols = style:ColumnsPerPlayer()
 	local mv = MovableValues or {}
-	local w = mv.NotefieldWidth or 1
+	-- the lanes are as wide as the notes (Note Size), so no gaps or overlaps
+	local w = (mv.NotefieldWidth or 1) * (mv.NotefieldNoteWidth or 1)
 	local sp = mv.NotefieldSpacing or 0
 	local double = isBMSDoubleStyle ~= nil and isBMSDoubleStyle(style)
 	local gap = double and math.max(0, mv.NotefieldGap or 0) or 0
@@ -1155,13 +1173,159 @@ function NotefieldApplyLayout(columns)
 	end
 end
 
+-- the notes' own size (Customize Gameplay, Notefield > Note Size, saved as
+-- GameplaySizes NotefieldNoteWidth / NotefieldNoteHeight, 1 = the skin's).
+-- The width goes to the columns' zoom, so the lanes get narrower or wider with
+-- the notes (NotefieldLayout counts it in). The columns' zoom would stretch the
+-- scroll with the height, so that goes through each column's zoom spline: the
+-- engine adds it to the zoom of the notes, receptors and hit effects only.
+function NotefieldApplyNoteSize(columns)
+	columns = columns or nfLayoutColumns
+	if columns == nil then
+		return
+	end
+	local mv = MovableValues or {}
+	local w = (mv.NotefieldWidth or 1) * (mv.NotefieldNoteWidth or 1)
+	local h = mv.NotefieldNoteHeight or 1
+	for _, col in ipairs(columns) do
+		col:zoomtowidth(w)
+		local handler = col:get_zoom_handler()
+		if h == 1 then
+			handler:set_spline_mode("NoteColumnSplineMode_Disabled")
+		else
+			local spline = handler:get_spline()
+			spline:set_size(1)
+			spline:set_point(1, {0, h - 1, 0})
+			spline:solve()
+			handler:set_spline_mode("NoteColumnSplineMode_Offset")
+		end
+	end
+end
+
 -- after a change: the columns follow the layout, and the board, lane cover
 -- and the rest placed by the notefield are told
 local function notefieldChanged(current, keyProperty)
-	if current.name == "Notefield" and (keyProperty == "Width" or keyProperty == "Gap") then
-		NotefieldApplyLayout()
+	local prop = string.gsub(keyProperty, "Add", "")
+	if current.name == "Notefield" then
+		if prop == "Width" or prop == "NoteWidth" or prop == "NoteHeight" then
+			NotefieldApplyNoteSize()
+		end
+		if prop == "Width" or prop == "NoteWidth" or prop == "Gap" then
+			NotefieldApplyLayout()
+		end
+		if prop == "NoteWidth" then
+			prop = "Width" -- the lanes' width: the board and lane cover follow it
+		end
 	end
-	MESSAGEMAN:Broadcast("MovableChanged", {name = current.name, prop = (string.gsub(keyProperty, "Add", ""))})
+	MESSAGEMAN:Broadcast("MovableChanged", {name = current.name, prop = prop})
+end
+
+-- Turning elements on and off (res extensa): the player option that shows
+-- each element, the same ones Player Options changes where it has them. The
+-- elements that are not here (the notefield) are always on. In Customize
+-- Gameplay an element that is off is loaded too, only hidden, so it can be
+-- turned on without leaving the screen.
+MovableSwitches = {
+	Judge = "JudgmentText",
+	Combo = "ComboText",
+	ErrorBar = "ErrorBar",
+	JudgeCounter = "JudgeCounter",
+	LifeP1 = "ShowLifeBar",
+	FullProgressBar = "FullProgressBar",
+	MiniProgressBar = "MiniProgressBar",
+	BMSProgress = "ShowBMSProgress",
+	BMSSongInfo = "ShowBMSSongInfo",
+	DisplayPercent = "DisplayPercent",
+	DisplayMean = "DisplayMean",
+	TargetTracker = "TargetTracker",
+	NPSDisplay = "NPSDisplay",
+	NPSGraph = "NPSGraph",
+	BPMText = "ShowBPM",
+	MusicRate = "ShowMusicRate",
+	Leaderboard = "leaderboardEnabled",
+	PlayerInfo = "PlayerInfo",
+	LaneOrder = "ShowLaneOrder",
+	Pacemaker = "PacemakerGraph",
+	O2JamPills = "ShowO2JamPills",
+}
+
+-- actors of elements that can only be turned on and off, not moved
+MovableSwitchActors = {}
+
+function MovableIsOn(name)
+	local option = MovableSwitches[name]
+	if option == nil then
+		return true
+	end
+	local v = playerConfig:get_data(pn_to_profile_slot(PLAYER_1))[option]
+	return v ~= false and v ~= 0
+end
+
+-- the actor that holds all of an element, nil when it is not on this screen
+local function switchActor(name)
+	if MovableSwitchActors[name] then
+		return MovableSwitchActors[name]
+	end
+	for _, v in pairs(Movable) do
+		if type(v) == "table" and v.name == name and v.condition and v.element then
+			if v.element.GetName then
+				return v.element
+			elseif v.element.Border then
+				-- the element is a list of children: they are all in one frame
+				return v.element.Border:GetParent()
+			end
+		end
+	end
+	return nil
+end
+
+local function applySwitch(name)
+	local actor = switchActor(name)
+	if actor then
+		actor:visible(MovableIsOn(name))
+	end
+end
+
+-- hide what is off, once every element is there (messagebox.lua)
+function MovableApplySwitches()
+	for name in pairs(MovableSwitches) do
+		applySwitch(name)
+	end
+end
+
+-- the error bar's option is its style (0 = off): turned on again it gets the
+-- style it had
+local errorBarStyle = 1
+
+function MovableSetOn(name, on)
+	local option = MovableSwitches[name]
+	if option == nil then
+		return
+	end
+	local config = playerConfig:get_data(pn_to_profile_slot(PLAYER_1))
+	if option == "ErrorBar" then
+		if on then
+			config.ErrorBar = errorBarStyle
+		elseif config.ErrorBar ~= 0 then
+			errorBarStyle = config.ErrorBar
+			config.ErrorBar = 0
+		end
+	else
+		config[option] = on
+	end
+	playerConfig:set_dirty(pn_to_profile_slot(PLAYER_1))
+	applySwitch(name)
+end
+
+-- a new screen: the overlay's elements say again that they are there, the
+-- last screen's actors are gone (the judgment and combo load with the player)
+function MovableForget()
+	MovableSwitchActors = {}
+	for _, v in pairs(Movable) do
+		if type(v) == "table" and v.name ~= nil and v.name ~= "Judge" and v.name ~= "Combo" then
+			v.condition = false
+		end
+	end
 end
 
 local function updatetext(button)
@@ -1169,6 +1333,9 @@ local function updatetext(button)
 	for _, prop in ipairs(Movable[button].properties) do
 		local fullProp = Movable[button].name .. prop
 		text[#text + 1] = prop .. ": " .. MovableValues[fullProp]
+	end
+	if not MovableIsOn(Movable[button].name) then
+		text[#text + 1] = THEME:GetString("CustomizeGameplay", "SwitchedOff")
 	end
 	Movable.message:settext(table.concat(text, "\n"))
 	Movable.message:visible(Movable.pressed)
@@ -1213,6 +1380,12 @@ end
 
 local function shiftHeld()
 	return INPUTFILTER:IsBeingPressed("left shift") or INPUTFILTER:IsBeingPressed("right shift")
+end
+
+-- Tab held: the steps are this many times bigger (moving, rotating, resizing)
+local fastSteps = 5
+local function fastHeld()
+	return INPUTFILTER:IsBeingPressed("tab")
 end
 
 local function selectMovable(key)
@@ -1296,6 +1469,15 @@ function MovableInput(event)
 			end
 			return false
 		end
+		-- Delete: show or hide the picked element
+		if button == "DeviceButton_delete" then
+			local picked = Movable.pressed and Movable[Movable.current]
+			if event.type == "InputEventType_FirstPress" and picked and MovableSwitches[picked.name] then
+				MovableSetOn(picked.name, not MovableIsOn(picked.name))
+				updatetext(Movable.current)
+			end
+			return false
+		end
 		event.hellothisismouse = event.hellothisismouse and true or false -- so that's why bools kept getting set to nil -mina
 		local notReleased = not (event.type == "InputEventType_Release")
 		-- changed to toggle rather than hold down -mina
@@ -1339,6 +1521,8 @@ function MovableInput(event)
 					Zoom = true,
 					Spacing = true,
 					Gap = true,
+					NoteWidth = true,
+					NoteHeight = true,
 				}
 				local posvals = {
 					X = true,
@@ -1379,8 +1563,8 @@ function MovableInput(event)
 							for _, elem in ipairs(current.element) do
 								propsFunctions[keyProperty](elem, newVal)
 							end
-						elseif keyProperty == "Gap" then
-							-- notefieldChanged moves the columns
+						elseif keyProperty == "Gap" or keyProperty == "NoteWidth" or keyProperty == "NoteHeight" then
+							-- notefieldChanged moves the columns / resizes the notes
 						elseif keyProperty == "AddX" or keyProperty == "AddY" then
 							if keyProperty == "AddY" then
 								diff = -diff -- sigh
@@ -1416,12 +1600,13 @@ function MovableInput(event)
 			local keyProperty = curKey.property
 			local prop = current.name .. string.gsub(keyProperty, "Add", "")
 			local newVal
+			local inc = curKey.inc * (fastHeld() and fastSteps or 1)
 
 			-- directly set newval if we're using the mouse -mina
 			if event.hellothisismouse then
 				newVal = event.val
 			else
-				newVal = MovableValues[prop] + (curKey.inc * ((curKey.notefieldY and not usingReverse) and -1 or 1))
+				newVal = MovableValues[prop] + (inc * ((curKey.notefieldY and not usingReverse) and -1 or 1))
 			end
 			if curKey.min then
 				newVal = math.max(curKey.min, newVal)
@@ -1430,7 +1615,7 @@ function MovableInput(event)
 			MovableValues[prop] = newVal
 			if curKey.arbitraryFunction then
 				if curKey.arbitraryInc then
-					curKey.arbitraryFunction(curKey.inc)
+					curKey.arbitraryFunction(inc)
 				else
 					curKey.arbitraryFunction(newVal)
 				end
@@ -1442,10 +1627,10 @@ function MovableInput(event)
 				for _, elem in ipairs(current.element) do
 					propsFunctions[keyProperty](elem, newVal)
 				end
-			elseif keyProperty == "Gap" then
-				-- notefieldChanged moves the columns
+			elseif keyProperty == "Gap" or keyProperty == "NoteWidth" or keyProperty == "NoteHeight" then
+				-- notefieldChanged moves the columns / resizes the notes
 			elseif keyProperty == "AddX" or keyProperty == "AddY" then
-				propsFunctions[keyProperty](current.element, curKey.inc)
+				propsFunctions[keyProperty](current.element, inc)
 			else
 				propsFunctions[keyProperty](current.element, newVal)
 			end
@@ -1508,6 +1693,17 @@ local function movewhendragged(self)
 	end
 	-- this is a somewhat dangerous hierarchical assumption but it should help us get organied in the short term -mina
 	local b = elementtobutton(self:GetParent():GetParent():GetName())
+	-- turned off: nothing to see, nothing to grab
+	if not MovableIsOn(b and Movable[b].name) then
+		if Movable.hoverBorder == self then
+			Movable.hovered = nil
+			Movable.hoverBorder = nil
+		end
+		if Movable.dragKey == b then
+			Movable.dragKey = nil
+		end
+		return
+	end
 	-- the element under the mouse, for the wheel
 	if isOver(self) and b then
 		Movable.hovered = Movable[b].name

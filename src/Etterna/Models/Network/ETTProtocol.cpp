@@ -311,7 +311,15 @@ ETTProtocol::FindJsonChart(NetworkSyncManager* n, rapidjson::Value& ch)
 		auto song = SONGMAN->GetSongByChartkey(n->chartkey);
 		if (song == nullptr)
 			return;
-		if ((n->m_sArtist.empty() ||
+		// the chartkey is the notes themselves: the same chart from another
+		// copy of the pack can still differ in title spelling, file hash
+		// (any byte of the file), meter or difficulty slot, so a matching
+		// chartkey is enough
+		if (auto steps = SONGMAN->GetStepsByChartkey(n->chartkey);
+			steps != nullptr) {
+			n->song = song;
+			n->steps = steps;
+		} else if ((n->m_sArtist.empty() ||
 			 n->m_sArtist == song->GetTranslitArtist()) &&
 			(n->m_sMainTitle.empty() ||
 			 n->m_sMainTitle == song->GetTranslitMainTitle()) &&

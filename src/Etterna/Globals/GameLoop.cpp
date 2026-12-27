@@ -1,4 +1,6 @@
 #include "global.h"
+#include "Etterna/Singletons/ReplayRender.h"
+#include "RageUtil/Misc/RageTimer.h"
 #include "GameLoop.h"
 #include "HitchProfiler.h"
 #include "Etterna/Singletons/PrefsManager.h"
@@ -35,7 +37,7 @@ static bool hasFocus = true;
 static bool userQuit = false;
 static std::string g_NewTheme;
 static std::string g_NewGame;
-static auto g_AccurateGameplayTimer = std::chrono::steady_clock::now();
+static auto g_AccurateGameplayTimer = RageTimer::Now();
 static float g_fUpdateRate = 1;
 static Preference<bool> g_bNeverBoostAppPriority("NeverBoostAppPriority",false);
 /* experimental: force a specific update rate. This prevents big  animation jumps on frame skips. 0 to disable. */
@@ -334,7 +336,10 @@ namespace GameLoop {
             }
 
             // Update
-            auto now = std::chrono::steady_clock::now();
+            // res extensa: while a replay is rendered to a video, this moves
+            // the clock
+            ReplayRender::BeginStep();
+            auto now = RageTimer::Now();
             std::chrono::duration<float> frameStart = now - g_AccurateGameplayTimer;
             float fDeltaTime = frameStart.count();
             g_AccurateGameplayTimer = now;
@@ -391,17 +396,21 @@ namespace GameLoop {
             }
 
             // Render
-            SCREENMAN->Draw();
+            if (ReplayRender::DrawsThisStep())
+                SCREENMAN->Draw();
             HitchProf::EndPhase("draw");
+            ReplayRender::EndStep();
+            ReplayRender::Update();
 
 			// Don't burn CPU while unfocused
-			if (!GameLoop::isGameFocused() &&
+			if (!GameLoop::isGameFocused() && !ReplayRender::IsRendering() &&
 				PREFSMAN->m_UnfocusedSleepMillisecs > 0)
 				std::this_thread::sleep_for(std::chrono::milliseconds(
 				  PREFSMAN->m_UnfocusedSleepMillisecs));
             HitchProf::EndFrame();
         }
 
+        ReplayRender::Shutdown();
     	Core::Platform::unboostPriority();
     }
 

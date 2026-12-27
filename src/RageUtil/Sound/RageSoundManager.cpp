@@ -19,7 +19,9 @@
 #include "RageSoundReader_PostBuffering.h"
 #include "RageUtil/Misc/RageTimer.h"
 #include "RageUtil/Utils/RageUtil.h"
+#include "RageSoundReader_ThreadedBuffer.h"
 #include "arch/Sound/RageSoundDriver.h"
+#include "arch/Sound/RageSoundDriver_Render.h"
 
 #include <algorithm>
 
@@ -61,6 +63,9 @@ RageSoundManager::~RageSoundManager()
 	/* Don't lock while deleting the driver (the decoder thread might deadlock).
 	 */
 	delete m_pDriver;
+	delete m_pRender.load();
+	for (auto* p : m_vOldRender)
+		delete p;
 	for (auto& s : m_mapPreloadedSounds) {
 		delete s.second;
 	}
@@ -90,13 +95,18 @@ RageSoundManager::Shutdown()
 void
 RageSoundManager::StartMixing(RageSoundBase* pSound)
 {
-	if (m_pDriver != nullptr)
+	if (auto* pRender = m_pRender.load())
+		pRender->StartMixing(pSound);
+	else if (m_pDriver != nullptr)
 		m_pDriver->StartMixing(pSound);
 }
 
 void
 RageSoundManager::StopMixing(RageSoundBase* pSound)
 {
+	// it may have been started before the rendering
+	if (auto* pRender = m_pRender.load())
+		pRender->StopMixing(pSound);
 	if (m_pDriver != nullptr)
 		m_pDriver->StopMixing(pSound);
 }
@@ -104,6 +114,9 @@ RageSoundManager::StopMixing(RageSoundBase* pSound)
 bool
 RageSoundManager::Pause(RageSoundBase* pSound, bool bPause)
 {
+	auto* pRender = m_pRender.load();
+	if (pRender != nullptr && pRender->PauseMixing(pSound, bPause))
+		return true;
 	if (m_pDriver == nullptr)
 		return false;
 
@@ -113,6 +126,8 @@ RageSoundManager::Pause(RageSoundBase* pSound, bool bPause)
 int64_t
 RageSoundManager::GetPosition(RageTimer* pTimer) const
 {
+	if (auto* pRender = m_pRender.load())
+		return pRender->GetHardwareFrame(pTimer);
 	if (m_pDriver == nullptr)
 		return 0;
 	return m_pDriver->GetHardwareFrame(pTimer);
@@ -146,12 +161,47 @@ RageSoundManager::Update()
 
 	if (m_pDriver != nullptr)
 		m_pDriver->Update();
+	if (auto* pRender = m_pRender.load())
+		pRender->Update();
+}
+
+void
+RageSoundManager::StartRendering()
+{
+	if (m_pRender.load() != nullptr)
+		return;
+	RageSoundReader_ThreadedBuffer::SetWaitForData(true);
+	m_pRender = new RageSoundDriver_Render(
+	  GetDriverSampleRate(),
+	  m_pDriver != nullptr ? m_pDriver->GetHardwareFrame(nullptr) : 0);
+}
+
+const std::vector<float>&
+RageSoundManager::MixRendered(double fSeconds)
+{
+	static const std::vector<float> none;
+	auto* pRender = m_pRender.load();
+	return pRender != nullptr ? pRender->MixUntil(fSeconds) : none;
+}
+
+void
+RageSoundManager::StopRendering()
+{
+	auto* pRender = m_pRender.load();
+	if (pRender == nullptr)
+		return;
+	pRender->StopEverything();
+	m_pRender = nullptr;
+	// a sound that another thread started just now
+	pRender->StopEverything();
+	m_vOldRender.push_back(pRender);
+	RageSoundReader_ThreadedBuffer::SetWaitForData(false);
 }
 
 float
 RageSoundManager::GetPlayLatency() const
 {
-	if (m_pDriver == nullptr)
+	if (m_pDriver == nullptr || m_pRender.load() != nullptr)
 		return 0;
 
 	return m_pDriver->GetPlayLatency();

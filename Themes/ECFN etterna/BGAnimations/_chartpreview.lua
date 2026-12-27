@@ -67,7 +67,7 @@ local function previewShifts(steps, cols)
 	pcall(function()
 		local sizes = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).GameplaySizes[km]
 		-- gameplay zooms the lanes by the Width but not the gap: the same share here
-		gap = math.max(0, sizes.NotefieldGap or 0) / math.max(0.1, sizes.NotefieldWidth or 1)
+		gap = math.max(0, sizes.NotefieldGap or 0) / math.max(0.1, (sizes.NotefieldWidth or 1) * (sizes.NotefieldNoteWidth or 1))
 	end)
 	if gap > 0 then
 		local h = math.floor(cols / 2)

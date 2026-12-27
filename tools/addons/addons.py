@@ -6,9 +6,12 @@
   python tools/addons/addons.py upload    # upload new/changed zips to R2 (addons/<file>)
   python tools/addons/addons.py all       # all three
   python tools/addons/addons.py stamp     # only write each addon's addon.json (the release CI does this)
+  python tools/addons/addons.py all wired-theme   # any of these for the named addons only: the others'
+                                          # zips and their entries in addons.json stay as they are
 
 Each zip unpacks into the game folder: Themes/ECFN etterna/..., NoteSkins/kb7/<skin>/...
-Only files git tracks go in, so the *.przed-* backups and other leftovers stay out.
+Only files git tracks go in, so the *.przed-* backups and other leftovers stay out (an addon git
+doesn't track at all goes in whole, without those). "extra" folders are packed along with an addon.
 An addon can be shipped under another name ("rename"): its folder in the zip gets that name.
 
 The game's Updates & Addons screen (Themes/Res Extensa/BGAnimations/ScreenBMSAddons overlay.lua)
@@ -68,6 +71,15 @@ ADDONS = [
         "how": "Unzip into the game folder, then pick \"ECFN etterna\" in Options > Appearance > Theme.",
     },
     {
+        "id": "wired-theme", "kind": "theme", "name": "wired-theme", "src": "Themes/wired-theme",
+        "extra": ["NoteSkins/kb7/wired"],
+        "desc": "A cold, late-90s computer look in the spirit of Serial Experiments Lain: a console song "
+                "select, its own song start and finish animations, three result screens to choose from in "
+                "Theme Options, and its own noteskin (wired).",
+        "how": "Needs game 0.2.9 and the Res Extensa theme that comes with it. Unzip into the game folder, "
+               "then pick \"wired-theme\" in Options > Appearance > Theme.",
+    },
+    {
         "id": "bms_epic_skin", "kind": "noteskin", "name": "bms_epic_skin", "src": "NoteSkins/kb7/bms_epic_skin",
         "colors": ["mania-note1", "mania-note2", "mania-note1", "mania-noteS", "mania-note1", "mania-note2", "mania-note1"],
         "desc": "Thin bars with osu!mania column widths and its own screen filter (turn off the theme's "
@@ -101,9 +113,13 @@ def dest_dir(a):
 
 
 def files(a):
-    out = subprocess.run(["git", "-C", str(ROOT), "ls-files", "-z", "--", a["src"]],
-                         capture_output=True, check=True).stdout.decode().split("\0")
-    for rel in sorted(f for f in out if f):
+    srcs = [a["src"], *a.get("extra", [])]
+    out = []
+    for src in srcs:
+        tracked = subprocess.run(["git", "-C", str(ROOT), "ls-files", "-z", "--", src],
+                                 capture_output=True, check=True).stdout.decode().split("\0")
+        out += [f for f in tracked if f] or [p.relative_to(ROOT).as_posix() for p in (ROOT / src).rglob("*")]
+    for rel in sorted(out):
         p = ROOT / rel
         if not p.is_file() or p.name in SKIP_NAMES or p.suffix.lower() in SKIP_EXT or ".przed" in p.name \
                 or ".bak-" in p.name or (p.name == STAMP and p.parent == ROOT / a["src"]):
@@ -141,23 +157,28 @@ def stamp(a, version):
 
 def entries_version(a):
     src, dest = ROOT / a["src"], dest_dir(a)
-    entries = [(dest + "/" + p.relative_to(src).as_posix(), p, file_data(a, p)) for p in files(a)]
+    # (an "extra" folder keeps its own path)
+    entries = [(dest + "/" + p.relative_to(src).as_posix() if src in p.parents else p.relative_to(ROOT).as_posix(),
+                p, file_data(a, p)) for p in files(a)]
     h = hashlib.sha256()
     for arc, _, data in entries:
         h.update(arc.encode() + b"\0" + hashlib.sha256(data).digest())
     return entries, h.hexdigest()[:12]
 
 
-def cmd_stamp():
-    for a in ADDONS:
+def cmd_stamp(addons):
+    for a in addons:
+        if not (ROOT / a["src"]).is_dir():
+            print(f"{a['id']}: not in this copy, skipping")
+            continue
         _, version = entries_version(a)
         (ROOT / a["src"] / STAMP).write_text(stamp(a, version), encoding="utf-8")
         print(f"{a['id']}: version {version}")
 
 
-def cmd_zip():
+def cmd_zip(addons):
     OUT.mkdir(exist_ok=True)
-    for a in ADDONS:
+    for a in addons:
         z, tmp = OUT / zip_name(a), OUT / (zip_name(a) + ".part")
         src, dest = ROOT / a["src"], dest_dir(a)
         entries, version = entries_version(a)
@@ -232,9 +253,16 @@ def sha256(path):
     return h.hexdigest()
 
 
-def cmd_manifest():
+def cmd_manifest(addons):
     items = []
+    old = {}
+    if len(addons) < len(ADDONS):
+        old = {i["id"]: i for i in json.loads((SITE / "addons.json").read_text(encoding="utf-8"))["addons"]}
     for a in ADDONS:
+        if a not in addons:
+            if a["id"] in old:
+                items.append(old[a["id"]])
+            continue
         z = OUT / zip_name(a)
         if not z.exists():
             print("no zip yet, skipping", a["id"])
@@ -265,12 +293,14 @@ def md5(path):
     return h.hexdigest()
 
 
-def upload_wrangler(bucket):
+def upload_wrangler(bucket, ids):
     # every addon is far below wrangler's 300 MB limit, so the account wrangler is logged in
     # with (the one that deploys the site) can upload them without R2 API keys
     site = ROOT / "leaderboard" / "site"
     npx = "npx.cmd" if os.name == "nt" else "npx"
     for a in json.loads((SITE / "addons.json").read_text(encoding="utf-8"))["addons"]:
+        if a["id"] not in ids:
+            continue
         z = OUT / a["file"]
         if z.stat().st_size >= 300 * 2**20:
             sys.exit(f"{a['file']} is over 300 MB: set the R2_* keys (top of tools/convertpacks/packs.py)")
@@ -280,11 +310,12 @@ def upload_wrangler(bucket):
     print("done: deploy the site so addons.json and the previews go live")
 
 
-def cmd_upload():
+def cmd_upload(addons):
+    ids = {a["id"] for a in addons}
     bucket = os.environ.get("R2_BUCKET", "bms7k-packs")
     if not all(os.environ.get(v, "").strip(". ") for v in ("R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY")):
         print("no R2_* keys set: uploading with wrangler (run `npx wrangler login` once if it asks)")
-        return upload_wrangler(bucket)
+        return upload_wrangler(bucket, ids)
     try:
         import boto3
     except ImportError:
@@ -294,6 +325,8 @@ def cmd_upload():
                       aws_access_key_id=os.environ["R2_ACCESS_KEY_ID"],
                       aws_secret_access_key=os.environ["R2_SECRET_ACCESS_KEY"], region_name="auto")
     for a in json.loads((SITE / "addons.json").read_text(encoding="utf-8"))["addons"]:
+        if a["id"] not in ids:
+            continue
         z, key = OUT / a["file"], "addons/" + a["file"]
         local = md5(z)
         try:
@@ -311,7 +344,12 @@ def cmd_upload():
 if __name__ == "__main__":
     cmds = {"zip": [cmd_zip], "manifest": [cmd_manifest], "upload": [cmd_upload], "stamp": [cmd_stamp],
             "all": [cmd_zip, cmd_manifest, cmd_upload]}
-    if len(sys.argv) != 2 or sys.argv[1] not in cmds:
+    if len(sys.argv) < 2 or sys.argv[1] not in cmds:
         sys.exit(__doc__)
+    names = sys.argv[2:]
+    unknown = set(names) - {a["id"] for a in ADDONS}
+    if unknown:
+        sys.exit("no such addon: " + ", ".join(sorted(unknown)))
+    chosen = [a for a in ADDONS if not names or a["id"] in names]
     for c in cmds[sys.argv[1]]:
-        c()
+        c(chosen)

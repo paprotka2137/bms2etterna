@@ -2,6 +2,9 @@
 	Basically rewriting the c++ code to not be total shit so this can also not be total shit.
 ]]
 local allowedCustomization = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).CustomizeGameplay
+if allowedCustomization then
+	MovableForget()
+end
 local practiceMode = GAMESTATE:IsPracticeMode()
 local jcKeys = tableKeys(colorConfig:get_data().judgment)
 local jcT = {} -- A "T" following a variable name will designate an object of type table.
@@ -177,15 +180,20 @@ local noteColumns
 local usingReverse
 
 --guess checking if things are enabled before changing them is good for not having a log full of errors
+-- Customize Gameplay loads the ones that are off too and hides them, so they
+-- can be turned on there (Scripts/02 CustomizeGameplay.lua)
 local enabledErrorBar = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).ErrorBar
+if allowedCustomization and enabledErrorBar == 0 then
+	enabledErrorBar = 1
+end
 -- 7k: Progress Style = BMS shows bmsprogress.lua instead of these two
 local bmsProgressStyle = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).ProgressBarStyle == 1
-local enabledMiniBar = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).MiniProgressBar and not bmsProgressStyle
-local enabledFullBar = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).FullProgressBar and not bmsProgressStyle
-local enabledTargetTracker = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).TargetTracker
-local enabledDisplayPercent = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).DisplayPercent
-local enabledDisplayMean = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).DisplayMean
-local enabledJudgeCounter = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).JudgeCounter
+local enabledMiniBar = (playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).MiniProgressBar or allowedCustomization) and not bmsProgressStyle
+local enabledFullBar = (playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).FullProgressBar or allowedCustomization) and not bmsProgressStyle
+local enabledTargetTracker = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).TargetTracker or allowedCustomization
+local enabledDisplayPercent = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).DisplayPercent or allowedCustomization
+local enabledDisplayMean = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).DisplayMean or allowedCustomization
+local enabledJudgeCounter = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).JudgeCounter or allowedCustomization
 local leaderboardEnabled = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).leaderboardEnabled and DLMAN:IsLoggedIn()
 local isReplay = GAMESTATE:GetPlayerState():GetPlayerController() == "PlayerController_Replay"
 
@@ -246,6 +254,7 @@ local t =
 			Movable.DeviceButton_l.element = lifebar
 			Movable.DeviceButton_l.condition = true
 			Movable.DeviceButton_n.condition = true
+			Movable["DeviceButton_="].condition = true
 			Movable.DeviceButton_n.DeviceButton_up.arbitraryFunction = spaceNotefieldCols
 			Movable.DeviceButton_n.DeviceButton_down.arbitraryFunction = spaceNotefieldCols
 		end
@@ -255,6 +264,7 @@ local t =
 			lifebar:zoomtoheight(MovableValues.LifeP1Height)
 			lifebar:xy(MovableValues.LifeP1X, MovableValues.LifeP1Y)
 			lifebar:rotationz(MovableValues.LifeP1Rotation)
+			lifebar:visible(MovableIsOn("LifeP1"))
 		end
 
 		for i, actor in ipairs(noteColumns) do
@@ -265,6 +275,8 @@ local t =
 		spaceNotefieldCols(MovableValues.NotefieldSpacing)
 		-- DP gap and the noteskin's scratch width (Scripts/02 CustomizeGameplay.lua)
 		NotefieldApplyLayout(noteColumns)
+		-- the notes' own size (same file)
+		NotefieldApplyNoteSize(noteColumns)
 	end,
 	DoneLoadingNextSongMessageCommand = function(self)
 		-- put notefield y pos back on doneloadingnextsong because playlist courses reset this for w.e reason -mina
@@ -799,7 +811,15 @@ end
 
 	Avatar and such, now you can turn it off. Planning to have player mods etc exported similarly to the nowplaying, and an avatar only option
 ]]
-if playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).PlayerInfo then
+if allowedCustomization then
+	t[#t + 1] = Def.ActorFrame {
+		Name = "PlayerInfoSwitch",
+		InitCommand = function(self)
+			MovableSwitchActors.PlayerInfo = self
+		end,
+		LoadActor("playerinfo")
+	}
+elseif playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).PlayerInfo then
 	t[#t + 1] = LoadActor("playerinfo")
 end
 
@@ -998,6 +1018,7 @@ t[#t + 1] =
 			Movable.DeviceButton_b.Border = self:GetChild("Border")
 		end
 		self:xy(MovableValues.MusicRateX, MovableValues.MusicRateY):zoom(MovableValues.MusicRateZoom)
+		self:visible(MovableIsOn("MusicRate"))
 	end,
 	LoadFont("Common Normal") ..
 	{
@@ -1058,6 +1079,7 @@ t[#t + 1] =
 			Movable.DeviceButton_c.Border = self:GetChild("Border")
 		end
 		self:x(MovableValues.BPMTextX):y(MovableValues.BPMTextY):zoom(MovableValues.BPMTextZoom)
+		self:visible(MovableIsOn("BPMText"))
 		BPM = self:GetChild("BPM")
 		if #GAMESTATE:GetCurrentSteps():GetTimingData():GetBPMs() > 1 then -- dont bother updating for single bpm files
 			self:SetUpdateFunction(UpdateBPM)
@@ -1555,6 +1577,7 @@ if o2jamPlay then
 				MovableValues.O2JamPillsZoom = 1
 			end
 			self:zoom(MovableValues.O2JamPillsZoom)
+			self:visible(MovableIsOn("O2JamPills"))
 		end,
 		O2JamPillsMessageCommand = function(self, msg)
 			local slots = self:GetChild("Slots")

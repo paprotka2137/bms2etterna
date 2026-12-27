@@ -8,16 +8,28 @@ if hideMSD() then
 	local BW, BH = 640, 76
 
 	local function songLamp(song)
+		-- lamps go by the play mode and rate picked now: another one starts
+		-- the wheel's lamp cache over (like the bars do)
+		if ecfnLampCache and getBMSViewKey then
+			local v = getBMSViewKey()
+			if ecfnLampCacheView ~= v then
+				for k in pairs(ecfnLampCache) do
+					ecfnLampCache[k] = nil
+				end
+				ecfnLampCacheView = v
+			end
+		end
 		local key = song:GetSongDir()
 		local frame = ecfnLampCache and ecfnLampCache[key]
 		if frame ~= nil then
 			return frame
 		end
 		frame = 0
-		for _, st in ipairs(song:GetAllSteps()) do
-			if isBMSStepsType(st:GetStepsType()) then
-				frame = math.max(frame, getBestBMSLampFrame(st:GetChartKey()))
-			end
+		for _, st in ipairs(getBMSRowCharts(song)) do
+			frame = math.max(frame, getBestBMSLampFrame(st:GetChartKey()))
+		end
+		if ecfnLampCache then
+			ecfnLampCache[key] = frame
 		end
 		return frame
 	end
@@ -61,10 +73,14 @@ if hideMSD() then
 		BeginCommand = paint,
 		CurrentSongChangedMessageCommand = paint,
 		CurrentStepsChangedMessageCommand = paint,
+		-- another rate or play mode: the song's lamp there (none without a score)
+		CurrentRateChangedMessageCommand = paint,
+		BMSOptionChangedMessageCommand = paint,
 		Def.Quad {
 			Name = "Fill",
 			InitCommand = function(self)
-				self:halign(0):zoomto(BW * s, BH * s):diffuse(rxColor("white"))
+				-- from the white rule on the wheel's left edge (x 1240-1242)
+				self:halign(0):x(-2 * s):zoomto((BW + 2) * s, BH * s):diffuse(rxColor("white"))
 			end,
 		},
 		Def.Quad {

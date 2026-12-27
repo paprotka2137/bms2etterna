@@ -1,4 +1,5 @@
 #include "Etterna/Globals/global.h"
+#include "Etterna/Singletons/ReplayRender.h"
 #include "RageDisplay_OGL.h"
 #include "RageDisplay_OGL_Helpers.h"
 
@@ -927,6 +928,22 @@ RageDisplay_Legacy::EndFrame()
 		  static_cast<float>(GetActualVideoModeParams()->height) / 2.f);
 		fullscreenSprite.Draw();
 		CameraPopMatrix();
+	}
+
+	if (ReplayRender::WantsFrame()) {
+		const auto* mode = GetActualVideoModeParams();
+		const int width = mode->windowWidth;
+		const int height = mode->windowHeight;
+		if (auto* target =
+			  ReplayRender::GetFrameBuffer(width, height, width * 4)) {
+			glPixelStorei(GL_PACK_ROW_LENGTH, 0);
+			glPixelStorei(GL_PACK_ALIGNMENT, 4);
+			glReadBuffer(GL_BACK);
+			glReadPixels(
+			  0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, target);
+			ReplayRender::FrameDone(false, true);
+		}
+		ReplayRender::DrawOverlay();
 	}
 
 	FrameLimitBeforeVsync();

@@ -13,6 +13,8 @@
 #include "Etterna/Models/NoteLoaders/NotesLoaderOJN.h"
 #include "Etterna/Models/BMS/O2JamCalc.h"
 #include "GameState.h"
+#include "NoteSkinManager.h"
+#include "Etterna/Models/Misc/CommonMetrics.h"
 #include "ScoreManager.h"
 #include "Etterna/Models/Misc/GamePreferences.h"
 #include "Etterna/Screen/Network/ScreenNetSelectMusic.h"
@@ -6740,9 +6742,49 @@ BMSSiteKeyMode(const Steps* steps)
 
 // which client sent a play, kept by the site with the score: the res extensa
 // game files version (ResExtensaVersion, raised by every release), the
-// program's own version and commit, the theme and the system
+// program's own version and commit, the theme and the system, plus the
+// noteskin the play was played with
+// ("Res Extensa 0.3.0 (game 0.3.0 <commit>; theme Res Extensa; noteskin
+// res-extensa; Linux)"; the site reads the version from the start, see
+// clientVersionOf in leaderboard/site/src/worker.js)
 static std::string
-BMSClientInfo()
+BMSClientText(std::string s)
+{
+	// keep the parts of the client text apart
+	for (auto& c : s)
+		if (c == ';' || c == '(' || c == ')' || c == '\n' || c == '\r' ||
+			c == '\t')
+			c = '_';
+	Trim(s);
+	return s.empty() ? std::string("?") : s;
+}
+
+// the noteskin a score was played with: its modifiers name it (PlayerOptions
+// GetMods), unless it was the default noteskin, which they leave out. Read
+// from the score, not the noteskin picked now, so a play sent later from
+// "Upload chart / folder" still names its own.
+static std::string
+BMSScoreNoteSkin(const HighScore& hs)
+{
+	if (NOTESKIN == nullptr)
+		return "?";
+	std::vector<std::string> skins;
+	NOTESKIN->GetNoteSkinNames(skins);
+	std::vector<std::string> parts;
+	split(hs.GetModifiers(), ",", parts, true);
+	for (auto part : parts) {
+		Trim(part);
+		for (const auto& skin : skins)
+			if (!skin.empty() && CompareNoCase(part, skin) == 0)
+				return skin;
+	}
+	// not named: the default noteskin, unless the play's one is gone now
+	// (a name no installed noteskin has is not told from a modifier)
+	return CommonMetrics::DEFAULT_NOTESKIN_NAME.GetValue();
+}
+
+static std::string
+BMSClientInfo(const HighScore& hs)
 {
 	std::string files = "?";
 	if (LUA != nullptr) {
@@ -6755,12 +6797,14 @@ BMSClientInfo()
 	}
 	const std::string theme =
 	  THEME != nullptr ? THEME->GetCurThemeName() : std::string("?");
-	return fmt::format("Res Extensa {} (game {} {}; theme {}; {})",
-					   files,
-					   Core::AppInfo::APP_VERSION,
-					   Core::AppInfo::GIT_HASH,
-					   theme,
-					   Core::Platform::getSystem());
+	return fmt::format(
+	  "Res Extensa {} (game {} {}; theme {}; noteskin {}; {})",
+	  files,
+	  Core::AppInfo::APP_VERSION,
+	  Core::AppInfo::GIT_HASH,
+	  BMSClientText(theme),
+	  BMSClientText(BMSScoreNoteSkin(hs)),
+	  Core::Platform::getSystem());
 }
 
 void
@@ -6871,7 +6915,7 @@ DownloadManager::BMSUploadScore(
 		// res extensa: 7k, 9k, 10k or dp (14K with scratch), the site keeps a
 		// ranking per key mode
 		{ "keymode", BMSSiteKeyMode(steps) },
-		{ "client", BMSClientInfo() },
+		{ "client", BMSClientInfo(hs) },
 	};
 	if (bO2Jam) {
 		// every note plus every long note tail (judged twice in O2Jam), so a

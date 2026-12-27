@@ -15,8 +15,9 @@ source_group("Arch Specific\\\\Threads" FILES ${SMDATA_ARCH_THREADS_SRC} ${SMDAT
 list(APPEND SMDATA_ARCH_SOUND_SRC
   "Sound/RageSoundDriver.cpp"
   "Sound/RageSoundDriver_Generic_Software.cpp"
-  "Sound/RageSoundDriver_Null.cpp")
-list(APPEND SMDATA_ARCH_SOUND_HPP "Sound/RageSoundDriver.h" "Sound/RageSoundDriver_Null.h")
+  "Sound/RageSoundDriver_Null.cpp"
+  "Sound/RageSoundDriver_Render.cpp")
+list(APPEND SMDATA_ARCH_SOUND_HPP "Sound/RageSoundDriver.h" "Sound/RageSoundDriver_Null.h" "Sound/RageSoundDriver_Render.h")
 
 if(WIN32)
   list(APPEND SMDATA_ARCH_SOUND_SRC
@@ -74,16 +75,19 @@ list(APPEND SMDATA_ARCH_MOVIE_TEXTURE_HPP
   "MovieTexture/MovieTexture_Null.h")
 
 if(APPLE)
-  list(APPEND SMDATA_ARCH_MOVIE_TEXTURE_SRC "MovieTexture/MovieTexture_FFMpeg.cpp")
-  list(APPEND SMDATA_ARCH_MOVIE_TEXTURE_HPP "MovieTexture/MovieTexture_FFMpeg.h")
+  list(APPEND SMDATA_ARCH_MOVIE_TEXTURE_SRC "MovieTexture/MovieTexture_FFMpeg.cpp" "MovieTexture/VideoWriter_FFMpeg.cpp")
+  list(APPEND SMDATA_ARCH_MOVIE_TEXTURE_HPP "MovieTexture/MovieTexture_FFMpeg.h" "MovieTexture/VideoWriter_FFMpeg.h")
+  target_compile_definitions(Etterna PRIVATE RX_VIDEO_WRITER)
   
 elseif(MSVC)
-  list(APPEND SMDATA_ARCH_MOVIE_TEXTURE_SRC "MovieTexture/MovieTexture_FFMpeg.cpp")
-  list(APPEND SMDATA_ARCH_MOVIE_TEXTURE_HPP "MovieTexture/MovieTexture_FFMpeg.h")
+  list(APPEND SMDATA_ARCH_MOVIE_TEXTURE_SRC "MovieTexture/MovieTexture_FFMpeg.cpp" "MovieTexture/VideoWriter_FFMpeg.cpp")
+  list(APPEND SMDATA_ARCH_MOVIE_TEXTURE_HPP "MovieTexture/MovieTexture_FFMpeg.h" "MovieTexture/VideoWriter_FFMpeg.h")
+  target_compile_definitions(Etterna PRIVATE RX_VIDEO_WRITER)
 
 elseif(${CMAKE_SYSTEM_PROCESSOR} STREQUAL "x86_64") # Unix
-    list(APPEND SMDATA_ARCH_MOVIE_TEXTURE_SRC "MovieTexture/MovieTexture_FFMpeg.cpp")
-    list(APPEND SMDATA_ARCH_MOVIE_TEXTURE_HPP "MovieTexture/MovieTexture_FFMpeg.h")
+    list(APPEND SMDATA_ARCH_MOVIE_TEXTURE_SRC "MovieTexture/MovieTexture_FFMpeg.cpp" "MovieTexture/VideoWriter_FFMpeg.cpp")
+    list(APPEND SMDATA_ARCH_MOVIE_TEXTURE_HPP "MovieTexture/MovieTexture_FFMpeg.h" "MovieTexture/VideoWriter_FFMpeg.h")
+    target_compile_definitions(Etterna PRIVATE RX_VIDEO_WRITER)
   
 endif()
 source_group("Arch Specific\\\\Movie Texture" FILES ${SMDATA_ARCH_MOVIE_TEXTURE_SRC} ${SMDATA_ARCH_MOVIE_TEXTURE_HPP})

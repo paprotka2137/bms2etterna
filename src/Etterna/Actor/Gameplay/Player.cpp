@@ -1,4 +1,5 @@
 #include "Etterna/Globals/global.h"
+#include "RageUtil/Misc/RageTimer.h"
 #include "Etterna/Actor/Base/ActorUtil.h"
 #include "Etterna/Models/Misc/AdjustSync.h"
 #include "ArrowEffects.h"
@@ -1169,7 +1170,7 @@ void
 Player::Update(float fDeltaTime)
 {
 	// const RageTimer now;
-	const auto now = std::chrono::steady_clock::now();
+	const auto now = RageTimer::Now();
 	// Don't update if we haven't been loaded yet.
 	if (!m_bLoaded) {
 		return;

@@ -1,4 +1,5 @@
--- BMS dan courses (段位認定, e.g. GENOSIDE 2018) for 7k.
+-- BMS dan courses (段位認定, e.g. GENOSIDE 2018) for 7k, and DP (14K) for
+-- course files with "keymode": "dp" (GENOSIDE 2018 DP, DP Satellite).
 -- Courses come from the json files in Assets/BMSCourses/ (format 1, see
 -- genoside2018.json). Charts are found among the loaded 7k songs by title:
 -- converted charts have no bms md5, so each course chart lists the titles it
@@ -153,7 +154,7 @@ function D.load(force)
 		local text = readFile(COURSE_DIR .. f)
 		local ok, data = pcall(jsonDecode, text or "")
 		if ok and type(data) == "table" and type(data.courses) == "table" then
-			D.sets[#D.sets + 1] = {name = data.set or f, file = f, courses = data.courses}
+			D.sets[#D.sets + 1] = {name = data.set or f, file = f, courses = data.courses, keymode = data.keymode}
 		else
 			Trace("BMS dan: could not read " .. f .. ": " .. tostring(data))
 		end
@@ -166,6 +167,7 @@ function D.allCourses()
 	for _, set in ipairs(D.load()) do
 		for _, c in ipairs(set.courses) do
 			c.set = set.name
+			c.keymode = set.keymode
 			out[#out + 1] = c
 		end
 	end
@@ -193,12 +195,18 @@ end
 local packTables = {
 	sp = "insane", overjoy = "overjoy", oj = "overjoy", sl = "satellite", st = "stella",
 	dl = "delayjoy", ["3slash"] = "delay", dy = "dystopia", ude = "ude", gachi = "gachimijoy",
+	-- DP packs: "BMS2SM - DPDelta05", "DPInsane03", "DPOverjoy02", "DPsl4", "DPst1"
+	dpdelta = "dpdelta", dpinsane = "dpinsane", dpoverjoy = "dpoverjoy", dpsl = "dpsl", dpst = "dpst",
 }
 local tablePrefix = {
 	insane = "\226\152\133", overjoy = "\226\152\133\226\152\133", satellite = "sl", stella = "st",
 	delayjoy = "dl", delay = "///", dystopia = "dy", ude = "Ude", gachimijoy = "\229\143\140",
+	dpdelta = "\206\180", dpinsane = "\226\152\133", dpoverjoy = "\226\152\133\226\152\133", dpsl = "sl", dpst = "st",
 }
-local tableOrder = {insane = 1, overjoy = 2, satellite = 3, stella = 4, delayjoy = 5, delay = 6, dystopia = 7, ude = 8, gachimijoy = 9}
+local tableOrder = {
+	insane = 1, overjoy = 2, satellite = 3, stella = 4, delayjoy = 5, delay = 6, dystopia = 7, ude = 8, gachimijoy = 9,
+	dpdelta = 10, dpinsane = 11, dpoverjoy = 12, dpsl = 13, dpst = 14,
+}
 local oddLevels = {delayjoy = {BEGINNER = "BEG", DELAYMASTER = "MASTER"}}
 
 -- "BMS2SM - OVERJOY5" -> "overjoy", 5, "★★5"; nil for other packs
@@ -221,9 +229,19 @@ local function packTable(group)
 	return tbl, lvl, tablePrefix[tbl] .. shown
 end
 
--- a course chart's "level" ("★★5", "★12", "sl3", "st0") -> table, level
+-- a course chart's "level" ("★★5", "★12", "sl3", "st0"; DP: "δ5", "DP★3",
+-- "DP★★1", "DPsl4", "DPst0") -> table, level
 local function levelTable(level)
 	level = level or ""
+	for tbl, pre in pairs({
+		dpoverjoy = "DP\226\152\133\226\152\133", dpinsane = "DP\226\152\133", dpdelta = "\206\180",
+		dpsl = "DPsl", dpst = "DPst",
+	}) do
+		local m = level:match("^" .. pre .. "(%-?%d+)$")
+		if m then
+			return tbl, tonumber(m)
+		end
+	end
 	local n = level:match("^\226\152\133\226\152\133(%-?%d+)$")
 	if n then
 		return "overjoy", tonumber(n)
@@ -240,17 +258,41 @@ local function levelTable(level)
 	end
 end
 
--- norm(title) -> {{song, steps, chartkey}, ...} (one per chart: the same
--- chart sits in several packs with one chart key), and chart key -> every
--- pack (group name) it is in
-local songIndex, packsOf
-local function index()
-	if songIndex then
-		return songIndex
+-- the steps type of a course's key mode ("keymode" of its file)
+local keymodeSteps = {sp = "StepsType_Kb7_Single", dp = "StepsType_Kb7_Double14"}
+function D.stepsType(course)
+	return keymodeSteps[course and course.keymode or "sp"] or "StepsType_Kb7_Single"
+end
+
+-- the hardest chart of a steps type in a song (getBMSSongSteps for 7k)
+local diffOrder
+local function songSteps(song, stt)
+	if stt == "StepsType_Kb7_Single" then
+		return getBMSSongSteps(song)
 	end
-	songIndex, packsOf = {}, {}
+	diffOrder = diffOrder or Enum.Reverse(Difficulty)
+	local best
+	for _, st in ipairs(song:GetAllSteps()) do
+		if st:GetStepsType() == stt and (best == nil or diffOrder[st:GetDifficulty()] > diffOrder[best:GetDifficulty()]) then
+			best = st
+		end
+	end
+	return best
+end
+
+-- per steps type: norm(title) -> {{song, steps, chartkey}, ...} (one per
+-- chart: the same chart sits in several packs with one chart key), and chart
+-- key -> every pack (group name) it is in (all steps types)
+local songIndexes, packsOf = {}, {}
+local function index(stt)
+	stt = stt or "StepsType_Kb7_Single"
+	if songIndexes[stt] then
+		return songIndexes[stt]
+	end
+	local songIndex = {}
+	songIndexes[stt] = songIndex
 	for _, song in ipairs(SONGMAN:GetAllSongs()) do
-		local st = getBMSSongSteps(song)
+		local st = songSteps(song, stt)
 		if st then
 			local ck = st:GetChartKey()
 			local groups = packsOf[ck]
@@ -258,7 +300,14 @@ local function index()
 				groups = {}
 				packsOf[ck] = groups
 			end
-			groups[#groups + 1] = song:GetGroupName()
+			local g = song:GetGroupName()
+			local have = false
+			for _, x in ipairs(groups) do
+				have = have or x == g
+			end
+			if not have then
+				groups[#groups + 1] = g
+			end
 			local keys = {
 				norm(song:GetDisplayMainTitle() .. song:GetDisplaySubTitle()),
 				norm(song:GetTranslitMainTitle() .. song:GetTranslitSubTitle()),
@@ -291,13 +340,16 @@ end
 
 -- songs added or reloaded: look again
 function D.reindex()
-	songIndex, packsOf = nil, nil
+	songIndexes, packsOf = {}, {}
 end
 
 -- every table pack a chart is in, as short text ("★★5  ·  dl9"); packs that
 -- are not a table go by their folder name
 function D.tablesText(chartkey)
-	index()
+	if not packsOf[chartkey] then
+		index("StepsType_Kb7_Single")
+		index("StepsType_Kb7_Double14")
+	end
 	local seen, list = {}, {}
 	for _, g in ipairs(packsOf[chartkey] or {}) do
 		local tbl, lvl, label = packTable(g)
@@ -355,7 +407,7 @@ end
 -- hash, written by tools/dan_chartkeys.py) is exactly that chart or missing:
 -- a title can also match another chart, which then got played instead.
 function D.resolve(course)
-	local idx = index()
+	local idx = index(D.stepsType(course))
 	local out, found = {}, 0
 	for i, ch in ipairs(course.charts or {}) do
 		local hit
@@ -395,8 +447,19 @@ function D.start(course)
 	if not top or not top.StartBMSCourse then
 		return false, "this build of the game has no dan courses"
 	end
+	-- the wheel goes to the first song and chart first: a DP course picks the
+	-- DP key mode (the wheel only has the songs of the picked mode), and a
+	-- search or a filter that hides the song is dropped
+	if ECFNWindow and ECFNWindow.pickSong then
+		ECFNWindow.pickSong(res[1].song, res[1].steps)
+	end
+	-- grade_random (GENOSIDE DP 初段-六段): lane random is allowed
+	local random = false
+	for _, x in ipairs(course.constraint or {}) do
+		random = random or x == "grade_random"
+	end
 	D.course = {id = course.id, songs = {}}
-	return top:StartBMSCourse(course.id, course.name, keys)
+	return top:StartBMSCourse(course.id, course.name, keys, random)
 end
 
 ---------------------------------------------------------------------------

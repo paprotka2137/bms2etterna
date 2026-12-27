@@ -147,6 +147,14 @@ class RendererVK : public DisplayAdapter::Renderer
 						const DisplayAdapter::CommandBatcher& batcher);
 	void SetBlendMode(BlendMode mode, vk::raii::CommandBuffer& buffer);
 
+	// The picture for ReplayRender: copied by the GPU before the overlay is
+	// drawn, read once the frame is finished.
+	PersistentBuffer m_CaptureBuffer;
+	vk::DeviceSize m_CaptureSize = 0;
+	bool PrepareCapture(const DisplayAdapter::CommandBatcher& batcher);
+	void RecordCapture(vk::Image image, vk::raii::CommandBuffer& buffer);
+	void ReadCapture();
+
 	std::array<PersistentBuffer, FramesInFlight> m_VertexBuffer;
 	std::array<PersistentBuffer, FramesInFlight> m_IndexBuffer;
 	std::array<PersistentBuffer, FramesInFlight> m_MatrixStateBuffer;

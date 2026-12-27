@@ -36,6 +36,7 @@ class CommandBatcher
 						   int indexCount,
 						   const RenderState& renderState);
 	void InsertClearDepthCommand();
+	void InsertCaptureCommand();
 	void Clear();
 	void FixRenderNodeOrder();
 

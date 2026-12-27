@@ -4,11 +4,14 @@
 #ifndef RAGE_SOUND_MANAGER_H
 #define RAGE_SOUND_MANAGER_H
 
+#include <atomic>
 #include <map>
+#include <vector>
 
 class RageSound;
 class RageSoundBase;
 class RageSoundDriver;
+class RageSoundDriver_Render;
 struct RageSoundParams;
 class RageSoundReader;
 class RageSoundReader_Preload;
@@ -54,10 +57,22 @@ class RageSoundManager
 
 	void fix_bogus_sound_driver_pref(std::string const& valid_setting);
 
+	/* While rendering (ReplayRender), new sounds go into the video and not to
+	 * the sound card. Sounds that already play go on; the caller stops the
+	 * music first. */
+	void StartRendering();
+	/* The sound of the video from the last call up to fSeconds. */
+	const std::vector<float>& MixRendered(double fSeconds);
+	void StopRendering();
+
   private:
 	std::map<std::string, RageSoundReader_Preload*> m_mapPreloadedSounds;
 
 	RageSoundDriver* m_pDriver;
+	/* Takes the place of m_pDriver while rendering. Sounds are started from
+	 * more than one thread, so it is only deleted with the manager. */
+	std::atomic<RageSoundDriver_Render*> m_pRender{ nullptr };
+	std::vector<RageSoundDriver_Render*> m_vOldRender;
 
 	/* Prefs: */
 	float m_fVolumeOfNonCriticalSounds{ 1.0f };

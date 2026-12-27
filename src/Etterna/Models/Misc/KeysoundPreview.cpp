@@ -135,15 +135,20 @@ KeysoundPreview::Prepare(const Song* pSong,
 					 });
 
 	// #MUSIC only if the chart doesn't already play it as a keysound
-	// (O2Jam charts point it at their longest sample)
-	if (pSong->HasMusic()) {
+	// (O2Jam charts point it at their longest sample). The chart's own music
+	// file wins over the song's: an O2Jam bank can hold a backing track for
+	// each difficulty, and the song's one would play on top of this chart's.
+	const auto& sMusicFile = pSteps->GetMusicFile().empty()
+							   ? pSong->m_sMusicFile
+							   : pSteps->GetMusicFile();
+	if (!sMusicFile.empty() && IsAFile(pSteps->GetMusicPath())) {
 		auto bKeysound = false;
 		for (auto i = 0; i < iNumFiles; i++)
 			if (usedAsKeysound[i] &&
-				EqualsNoCase(pSong->m_vsKeysoundFile[i], pSong->m_sMusicFile))
+				EqualsNoCase(pSong->m_vsKeysoundFile[i], sMusicFile))
 				bKeysound = true;
 		if (!bKeysound)
-			job->sMusic = pSong->GetMusicPath();
+			job->sMusic = pSteps->GetMusicPath();
 	}
 
 	if (job->vEvents.empty() && job->sMusic.empty())

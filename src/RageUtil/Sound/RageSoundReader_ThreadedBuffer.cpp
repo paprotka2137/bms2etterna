@@ -3,6 +3,7 @@
 #include "RageUtil/Misc/RageTimer.h"
 
 #include <algorithm>
+#include <atomic>
 
 #if defined(HAVE_UNISTD_H)
 #include <unistd.h> /* correct place with correct definitions */
@@ -26,6 +27,14 @@ static const int g_iStreamingBufferFrames = 1024 * 32;
 /* When a sound has fewer than g_iMinFillFrames buffered, buffer at maximum
  * speed. Once beyond that, fill at a limited rate. */
 static const int g_iMinFillFrames = 1024 * 4;
+
+static std::atomic<bool> g_bWaitForData{ false };
+
+void
+RageSoundReader_ThreadedBuffer::SetWaitForData(bool bWait)
+{
+	g_bWaitForData = bWait;
+}
 
 RageSoundReader_ThreadedBuffer::RageSoundReader_ThreadedBuffer(
   RageSoundReader* pSource)
@@ -331,6 +340,11 @@ RageSoundReader_ThreadedBuffer::Read(float* pBuffer, int iFrames)
 		EnableBuffering();
 
 	m_Event.Lock();
+
+	// m_bEnabled goes off at the end of the file and on errors
+	while (g_bWaitForData && m_DataBuffer.num_readable() == 0 && !m_bEOF &&
+		   m_bEnabled)
+		m_Event.Wait();
 
 	{
 		/* Delete any empty mappings from the beginning, but don't empty the

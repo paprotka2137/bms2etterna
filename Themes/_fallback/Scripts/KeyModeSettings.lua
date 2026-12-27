@@ -3,8 +3,10 @@
 -- keeps in its own playerConfig (Scripts/01 player_config.lua) are swapped here: the fields in
 -- KM_SETTINGS hold the current key mode's values, playerConfig's KeyModeSettings the others.
 -- A theme calls syncKeyModeSettings(pn) where it reads or changes them.
-local KM_SETTINGS = {"ReceptorSize", "LaneCover", "LaneCoverHeight"}
--- puts the current key mode's ReceptorSize / LaneCover / LaneCoverHeight in place (after keeping
+-- JudgmentSkin and ComboSkin too (since the DP defaults: LR2 judgment and combo on DP only); a
+-- key mode's entry may leave a field out, it then keeps the value of the key mode played before
+local KM_SETTINGS = {"ReceptorSize", "LaneCover", "LaneCoverHeight", "JudgmentSkin", "ComboSkin"}
+-- puts the current key mode's KM_SETTINGS (ReceptorSize, LaneCover, judgment skin...) in place (after keeping
 -- the ones in place under the key mode they belong to); called where they are read or changed
 function syncKeyModeSettings(pn)
 	pn = pn or PLAYER_1

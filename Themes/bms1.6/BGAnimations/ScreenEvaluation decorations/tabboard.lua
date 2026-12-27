@@ -20,11 +20,21 @@ local TX, TY, TW, TH = 280, 230, 1360, 440
 local ROWS, PITCH = 8, 50
 local cols = {name = 292, lamp = 652, ex = 832, rate = 992, grade = 1122, bp = 1232, combo = 1322, date = 1442}
 
-local ck = steps:GetChartKey()
+-- O2Jam plays: ex is the O2Jam score in thousandths, like on the site, which
+-- keeps O2Jam mode plays of a BMS chart on an "O" key
+local o2jam = isO2JamScore(score)
+local siteKey = steps:GetChartKey()
+local ck = siteKey
+if o2jam and not isO2JamSteps(steps) then
+	siteKey = "O" .. ck:sub(2)
+end
 local function tns(sc, x)
 	return sc:GetTapNoteScore("TapNoteScore_" .. x)
 end
 local function exOf(sc)
+	if o2jam then
+		return math.floor(getO2JamScore(sc) * 1000 + 0.5)
+	end
 	return tns(sc, "W1") * 2 + tns(sc, "W2")
 end
 local function bpOf(sc)
@@ -36,6 +46,9 @@ for _, j in ipairs({"W1", "W2", "W3", "W4", "W5", "Miss"}) do
 end
 
 local function rateOf(ex, n)
+	if o2jam then
+		return ex / 100000
+	end
 	n = (n and n > 0) and n or notes
 	if n <= 0 then
 		return 0
@@ -43,9 +56,18 @@ local function rateOf(ex, n)
 	return ex / (n * 2)
 end
 local function grade(r)
+	if o2jam then
+		return getO2JamGrade(r * 100)
+	end
 	local levels = {"F", "F", "E", "D", "C", "B", "A", "AA", "AAA"}
 	return levels[math.max(1, math.min(9, math.floor(r * 9) + 1))]
 end
+
+-- a score or a difference of two, as shown
+local function exText(v)
+	return o2jam and string.format("%.3f", v / 1000) or tostring(v)
+end
+local unit = o2jam and "points" or "EX"
 
 local function fromScore(sc, label, kind, date)
 	return {
@@ -130,7 +152,7 @@ local function rebuild()
 	local parts = {}
 	if before then
 		local d = mine.ex - before.ex
-		parts[#parts + 1] = d > 0 and string.format("+%d EX over your best", d) or d == 0 and "the same EX as your best" or string.format("%d EX under your best", d)
+		parts[#parts + 1] = d > 0 and string.format("+%s %s over your best", exText(d), unit) or d == 0 and "the same score as your best" or string.format("%s %s under your best", exText(d), unit)
 		if before.bestLamp and mine.lamp < before.bestLamp then
 			parts[#parts + 1] = "new lamp: " .. getBMSLampInfo(mine.lamp, 0)
 		end
@@ -144,7 +166,7 @@ local function rebuild()
 		end
 	end
 	if ahead then
-		parts[#parts + 1] = string.format("rival %s is %d EX ahead", ahead.plain, ahead.ex - mine.ex)
+		parts[#parts + 1] = string.format("rival %s is %s %s ahead", ahead.plain, exText(ahead.ex - mine.ex), unit)
 	elseif next(rivalSet) and #online > 0 then
 		parts[#parts + 1] = "ahead of every rival here"
 	end
@@ -163,9 +185,9 @@ local f = Def.ActorFrame {
 	OnCommand = function(self)
 		local R = BMSRanking
 		if R and R.loggedIn and R.loggedIn() then
-			board = R.cache and R.cache[ck] and R.cache[ck].board or nil
+			board = R.cache and R.cache[siteKey] and R.cache[siteKey].board or nil
 			if not board then
-				board = R.chart(ck)
+				board = R.chart(siteKey)
 			end
 		end
 		rebuild()
@@ -192,8 +214,8 @@ local f = Def.ActorFrame {
 		end
 	end,
 	BMSBoardLoadedMessageCommand = function(self, params)
-		if params.chartkey == ck and BMSRanking and BMSRanking.cache[ck] then
-			board = BMSRanking.cache[ck].board
+		if params.chartkey == siteKey and BMSRanking and BMSRanking.cache[siteKey] then
+			board = BMSRanking.cache[siteKey].board
 			rebuild()
 		end
 	end,
@@ -226,7 +248,7 @@ local f = Def.ActorFrame {
 	},
 }
 -- the table's header
-local heads = {{"name", "Player"}, {"lamp", "Lamp"}, {"ex", "EX"}, {"rate", "Rate"}, {"grade", "Grade"}, {"bp", "BP"}, {"combo", "Combo"}, {"date", "Date"}}
+local heads = {{"name", "Player"}, {"lamp", "Lamp"}, {"ex", o2jam and "Score" or "EX"}, {"rate", "Rate"}, {"grade", "Grade"}, {"bp", "BP"}, {"combo", "Combo"}, {"date", "Date"}}
 for _, h in ipairs(heads) do
 	f[#f + 1] = rxLabel(rxFont.normal, cols[h[1]], TY + 17, 15, 0, h[2], rxColor("muted"))
 end
@@ -287,7 +309,7 @@ for k = 1, ROWS do
 				self:diffuse(r and r.kind == "now" and rxColor("white") or r and r.rival and rxColor("accent") or rxColor("text"))
 			end,
 		},
-		rxText(rxFont.semibold, cols.ex, y, 20, 0, 140, get(function(r) return tostring(r.ex) end), rxColor("white")),
+		rxText(rxFont.semibold, cols.ex, y, 20, 0, 140, get(function(r) return exText(r.ex) end), rxColor("white")),
 		rxText(rxFont.normal, cols.rate, y, 17, 0, 120, get(function(r) return string.format("%.2f%%", math.floor(rateOf(r.ex, r.n) * 10000) / 100) end), rxColor("text")),
 		rxText(rxFont.normal, cols.grade, y, 17, 0, 100, get(function(r) return grade(rateOf(r.ex, r.n)) end), rxColor("text")),
 		rxText(rxFont.normal, cols.bp, y, 17, 0, 80, get(function(r) return tostring(r.bp or "-") end), rxColor("text")),
@@ -298,7 +320,8 @@ for k = 1, ROWS do
 end
 
 -- this play's judgments
-local judges = {{"PGREAT", "W1", "pg"}, {"GREAT", "W2", "gr"}, {"GOOD", "W3", "gd"}, {"BAD", "W4", "bd"}, {"POOR", "Miss", "pr"}}
+local judges = o2jam and {{"COOL", "W1", "pg"}, {"GOOD", "W3", "gd"}, {"BAD", "W4", "bd"}, {"MISS", "Miss", "pr"}} or
+	{{"PGREAT", "W1", "pg"}, {"GREAT", "W2", "gr"}, {"GOOD", "W3", "gd"}, {"BAD", "W4", "bd"}, {"POOR", "Miss", "pr"}}
 for i, j in ipairs(judges) do
 	local x = 300 + (i - 1) * 220
 	local n = tns(score, j[2])

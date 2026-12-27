@@ -81,7 +81,7 @@ class MusicWheel : public WheelBase
 	// list) and "Tables" (tables -> one table's levels -> charts). The path
 	// is {} at the root, {"Songs"}, {"Tables"} or {"Tables", table id}.
 	static auto GetBrowsePath() -> const std::vector<std::string>&;
-	auto IsBrowsing() const -> bool; // the browser is on (group sort, solo)
+	auto IsBrowsing() const -> bool; // the browser is on (group sort)
 	auto InSongsView() const -> bool; // showing the normal wheel
 	// one level up; false when there is nothing above (at the root, or the
 	// browser is off), so Back can leave the screen

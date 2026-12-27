@@ -688,6 +688,17 @@ t[#t + 1] = W.drop(0.1, {
 			refresh()
 		end,
 	},
+	-- the game plays the replay frame by frame into Videos/: the full picture
+	-- and a copy small enough for Discord (src: Singletons/ReplayRender.h)
+	W.button {
+		x = 552, y = BUTTONS_Y, w = 220, h = 38, label = "RENDER VIDEO",
+		shown = function()
+			return hasButtons() and ReplayRenderAvailable ~= nil and ReplayRenderAvailable()
+		end,
+		click = function()
+			SCREENMAN:GetTopScreen():RenderReplay(buttonScore(), {discord = true})
+		end,
+	},
 	W.button {x = 780, y = BUTTONS_Y, w = 190, h = 38, label = "VIEW EVAL", shown = hasButtons, click = function()
 		SCREENMAN:GetTopScreen():ShowEvalScreenForScore(buttonScore())
 	end},

@@ -5,6 +5,7 @@
 #define ScreenStatsOverlay_H
 
 #include "Etterna/Actor/Base/BitmapText.h"
+#include "RageUtil/Misc/RageTimer.h"
 #include "Etterna/Actor/Base/Quad.h"
 #include "Screen.h"
 #include <chrono>
@@ -27,7 +28,7 @@ class ScreenStatsOverlay : public Screen
 	Quad m_quadSkipBackground;
 	BitmapText m_textSkips[NUM_SKIPS_TO_SHOW];
 	std::chrono::steady_clock::time_point g_AccurateSkipTimer =
-	  std::chrono::steady_clock::now();
+	  RageTimer::Now();
 	int m_LastSkip = 0;
 
 	ThemeMetric<float> SKIP_X;

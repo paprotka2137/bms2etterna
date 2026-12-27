@@ -18,7 +18,12 @@ local function transStr(line)
 end
 
 return Def.ActorFrame {
+	-- hide the elements that are off, once they are all there
+	SwitchesCommand = function(self)
+		MovableApplySwitches()
+	end,
 	OnCommand = function(self)
+		self:queuecommand("Switches")
 		if SCREENMAN:GetTopScreen():GetName() == "ScreenGameplaySyncMachine" then 
 			self:visible(false)
 		end
@@ -66,6 +71,7 @@ return Def.ActorFrame {
 				"e: "..transStr("DisplayPercentSize"),
 				"r: "..transStr("NotefieldPosition"),
 				"t: "..transStr("NotefieldSize"),
+				"=: "..transStr("NoteSize"),
 				"y: "..transStr("NPSDisplayPosition"),
 				"u: "..transStr("NPSDisplaySize"),
 				"i: "..transStr("NPSGraphPosition"),
@@ -92,10 +98,8 @@ return Def.ActorFrame {
 			if hideMSD and hideMSD() then
 				table.insert(text, ".: "..transStr("LaneOrderPosition"))
 				table.insert(text, ";: "..transStr("LaneOrderSize"))
-				if playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).PacemakerGraph then
-					table.insert(text, "/: "..transStr("PacemakerPosition"))
-					table.insert(text, "': "..transStr("PacemakerSize"))
-				end
+				table.insert(text, "/: "..transStr("PacemakerPosition"))
+				table.insert(text, "': "..transStr("PacemakerSize"))
 			end
 			if isBMSDoubleStyle(GAMESTATE:GetCurrentStyle()) then
 				table.insert(text, "-: "..transStr("NotefieldGap"))
@@ -112,6 +116,8 @@ return Def.ActorFrame {
 				table.insert(text, "z: "..transStr("DensityGraphPosition"))
 			end
 			self:settext(table.concat(text, "\n"))
+			-- the whole list fits on the screen
+			self:zoom(math.min(0.375, (SCREEN_HEIGHT - 26) / self:GetHeight()))
 		end
 	}
 }

@@ -93,6 +93,10 @@ end
 
 -- the skin the player picked, nil for the text or when the folder is gone
 function getPlayerComboSkin(pn)
+	-- per key mode (DP has its own): the current key mode's in place first
+	if syncKeyModeSettings then
+		syncKeyModeSettings(pn or PLAYER_1)
+	end
 	local name = playerConfig:get_data(pn_to_profile_slot(pn or PLAYER_1)).ComboSkin
 	if type(name) ~= "string" or name == "" then
 		return nil

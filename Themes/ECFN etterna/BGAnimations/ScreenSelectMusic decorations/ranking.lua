@@ -800,6 +800,12 @@ end)
 p[#p + 1] = playButton(80, "WATCH REPLAY", function(sc)
 	SCREENMAN:GetTopScreen():PlayReplay(sc)
 end)
+-- into a video file in Videos/, and a copy small enough for Discord
+if ReplayRenderAvailable and ReplayRenderAvailable() then
+	p[#p + 1] = playButton(172, "RENDER VIDEO", function(sc)
+		SCREENMAN:GetTopScreen():RenderReplay(sc, {discord = true})
+	end)
+end
 p[#p + 1] = text(frameWidth - 8, graphY + graphH + 46, 0.28, 1) .. {
 	PanelCommand = function(self)
 		local s = ""
@@ -858,6 +864,11 @@ end)
 t[#t + 1] = textButton(175, 0, "WATCH REPLAY", hasReplay, function()
 	SCREENMAN:GetTopScreen():PlayReplay(selected.score)
 end)
+if ReplayRenderAvailable and ReplayRenderAvailable() then
+	t[#t + 1] = textButton(262, 0, "RENDER VIDEO", hasReplay, function()
+		SCREENMAN:GetTopScreen():RenderReplay(selected.score, {discord = true})
+	end)
+end
 t[#t + 1] = Def.Actor {
 	BeginCommand = function()
 		netScreen = SCREENMAN:GetTopScreen():GetName() == "ScreenNetSelectMusic"

@@ -10,7 +10,8 @@
 -- EX score the goal tracker paces with. Customize Gameplay moves it (key /)
 -- and sizes it (key ').
 
-if not hideMSD() or not playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).PacemakerGraph then
+if not hideMSD() or not (playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).PacemakerGraph or
+		playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).CustomizeGameplay) then
 	return Def.ActorFrame {}
 end
 

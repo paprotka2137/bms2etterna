@@ -1,4 +1,5 @@
 #include "Etterna/Globals/global.h"
+#include "RageUtil/Misc/RageTimer.h"
 #include "Etterna/Models/Misc/PlayerState.h"
 #include "ArrowEffects.h"
 #include "NoteField.h"
@@ -161,7 +162,7 @@ PlayerReplay::SkipLiveInputsBefore(float fSeconds)
 void
 PlayerReplay::StepLiveInputs()
 {
-	const auto now = std::chrono::steady_clock::now();
+	const auto now = RageTimer::Now();
 	const auto fNow = GAMESTATE->m_Position.m_fMusicSeconds;
 	const auto cols = static_cast<int>(m_vbLiveDown.size());
 	while (m_iLiveInputsTaken < m_vLiveInputs.size()) {
@@ -369,7 +370,7 @@ PlayerReplay::UpdateHoldsAndRolls(
 void
 PlayerReplay::Update(float fDeltaTime)
 {
-	const auto now = std::chrono::steady_clock::now();
+	const auto now = RageTimer::Now();
 	if (!m_bLoaded || GAMESTATE->m_pCurSong == nullptr)
 		return;
 
@@ -784,7 +785,7 @@ PlayerReplay::Step(int col,
 				   float forcedSongPositionSeconds)
 {
 	const std::chrono::duration<float> stepDelta =
-	  std::chrono::steady_clock::now() - tm;
+	  RageTimer::Now() - tm;
 	const auto fPositionSeconds = forcedSongPositionSeconds != 0.F
 									? forcedSongPositionSeconds
 									: m_Timing->GetTimeFromRowFast(steppedRow);

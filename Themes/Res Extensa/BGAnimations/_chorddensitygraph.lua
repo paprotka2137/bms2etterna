@@ -73,7 +73,9 @@ local function updateGraphMultiVertex(parent, realgraph, minegraph)
 		end
 		
 		local npsVector = graphVectors[1] -- refers to the cps vector for 1 (tap notes)
-		local mineVector = steps:GetCDGraphVectors(rate, "TapNoteType_Mine")
+		-- (each call copies the chart's notes: not for a chart without mines)
+		local hasMines = steps:GetRadarValues(PLAYER_1):GetValue("RadarCategory_Mines") > 0
+		local mineVector = hasMines and steps:GetCDGraphVectors(rate, "TapNoteType_Mine") or nil
 		parent.npsVector = npsVector
 		local numberOfColumns = #npsVector
 		local columnWidth = wodth/numberOfColumns
@@ -99,10 +101,11 @@ local function updateGraphMultiVertex(parent, realgraph, minegraph)
 		local yOffset = 0 -- completely unnecessary, just a Y offset from the graph
 		local lastIndex = 1
 		for density = 1,ncol do
+			-- one color for the whole layer: it was made again for every bar
+			local barColor = getColorForDensity(density, ncol)
 			for column = 1,numberOfColumns do
 				local val = graphVectors[density][column]
 				if val > 0 then
-					local barColor = getColorForDensity(density, ncol)
 					makeABar(verts, math.min(column * columnWidth, wodth), yOffset, columnWidth, val * 2 * hodth, barColor)
 					if column > lastIndex then
 						lastIndex = column
@@ -110,7 +113,7 @@ local function updateGraphMultiVertex(parent, realgraph, minegraph)
 				end
 			end
 		end
-		for column = 1, numberOfColumns do
+		for column = 1, mineVector and numberOfColumns or 0 do
 			local val = mineVector[column]
 			if val > 0 then
 				local barColor = getColorForMine()

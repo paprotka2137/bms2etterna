@@ -1,4 +1,5 @@
 #include "Etterna/Globals/global.h"
+#include "RageUtil/Misc/RageTimer.h"
 #include "Etterna/Models/Misc/InputEventPlus.h"
 #include "InputMapper.h"
 #include "InputQueue.h"
@@ -83,7 +84,7 @@ InputQueueCode::EnteredCode(GameController controller) const
 		/* If the buttons are too old, stop searching because we're not going to
 		 * find a match. */
 		std::chrono::duration<float> timeDelta =
-		  std::chrono::steady_clock::now() - aQueue[iQueueIndex].DeviceI.ts;
+		  RageTimer::Now() - aQueue[iQueueIndex].DeviceI.ts;
 		float inputDelta = timeDelta.count();
 		if (m_fMaxSecondsBack != -1 && inputDelta > m_fMaxSecondsBack)
 			return false;

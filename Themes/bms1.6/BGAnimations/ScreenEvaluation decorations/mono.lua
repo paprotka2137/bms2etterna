@@ -1260,6 +1260,13 @@ local function rowY(k)
 	return rowY0 + rowH * (k - 1)
 end
 
+-- the result of a multiplayer round: the room's scores get a tab of their own
+if not rebuilt then
+	BMSResultView.inRoom = Var("LoadingScreen") == "ScreenNetEvaluation"
+end
+local inRoom = BMSResultView.inRoom == true
+local summaryW = inRoom and 230 or 330 -- three tabs leave less room beside them
+
 -- local ranking: every local score on this chart by EX score
 do
 	local outer = t
@@ -1281,7 +1288,7 @@ do
 	if bestPos then
 		summary = "best #" .. bestPos .. "   ·   " .. summary
 	end
-	t[#t + 1] = Text(rxFont.normal, RX1, RY, 14, 1, 330, summary, rxColor("muted"))
+	t[#t + 1] = Text(rxFont.normal, RX1, RY, 14, 1, summaryW, summary, rxColor("muted"))
 
 	for k = 1, math.min(10, #localScores) do
 		local s = localScores[k]
@@ -1324,7 +1331,7 @@ local function RankTab(label, x, isOn)
 			self:halign(0):xy(x, RY):zoom(rxZoom(rxFont.normal, 16)):settext(label)
 		end,
 		SwitchMessageCommand = function(self, p)
-			self:diffuse(isOn(p.ir) and rxColor("white") or rxColor("muted"))
+			self:diffuse(isOn(p.view) and rxColor("white") or rxColor("muted"))
 		end,
 	}
 end
@@ -1334,7 +1341,11 @@ end
 local hasIR = BMSRanking and BMSRanking.loggedIn()
 if hasIR then
 	local R = BMSRanking
+	-- the site keeps O2Jam mode plays of a BMS chart on an "O" key
 	local ck = steps:GetChartKey()
+	if o2jam and not isO2JamSteps(steps) then
+		ck = "O" .. ck:sub(2)
+	end
 	local board
 
 	local ir = Def.ActorFrame {
@@ -1360,7 +1371,7 @@ if hasIR then
 			if params.ok and not rebuilt then
 				R.sendUnrankedCalc(params.chartkey, params.response)
 			end
-			if params.chartkey == ck then
+			if params.chartkey == ck or params.chartkey == steps:GetChartKey() then
 				R.forget(ck)
 				board = R.chart(ck)
 				self:playcommand("Show")
@@ -1384,7 +1395,7 @@ if hasIR then
 
 	ir[#ir + 1] = LoadFont(rxFont.normal) .. {
 		InitCommand = function(self)
-			self:halign(1):xy(RX1, RY):zoom(rxZoom(rxFont.normal, 14)):maxwidth(330 / rxZoom(rxFont.normal, 14)):diffuse(rxColor("muted"))
+			self:halign(1):xy(RX1, RY):zoom(rxZoom(rxFont.normal, 14)):maxwidth(summaryW / rxZoom(rxFont.normal, 14)):diffuse(rxColor("muted"))
 		end,
 		ShowCommand = function(self)
 			if not board or board.err then
@@ -1488,42 +1499,201 @@ if hasIR then
 	t[#t + 1] = ir
 end
 
+-- multiplayer: everyone's score of this round, best first
+-- (Themes/_fallback/Scripts/BMSRoomScores.lua). They come from the server one
+-- by one as the players finish and stay on the judge rank each player had.
+if inRoom then
+	local ROOM_ROWS = 10
+	local list = {}
+	-- the last row is you when you are further down
+	local function rowFor(k)
+		if k == ROOM_ROWS then
+			for i = k + 1, #list do
+				if list[i].me then
+					return list[i]
+				end
+			end
+		end
+		return list[k]
+	end
+	local room = Def.ActorFrame {
+		Name = "RoomRanking",
+		BeginCommand = function(self)
+			self:playcommand("Show")
+		end,
+		NewMultiScoreMessageCommand = function(self)
+			self:playcommand("Show")
+		end,
+		ShowCommand = function(self)
+			list = BMSRoomScores(score, notes)
+			if not rebuilt then
+				BMSRoomWinner(list)
+			end
+			self:playcommand("Rows")
+		end,
+	}
+	room[#room + 1] = Text(rxFont.normal, RX1, RY, 14, 1, summaryW, "", rxColor("muted")) .. {
+		RowsCommand = function(self)
+			local place
+			for i, e in ipairs(list) do
+				if e.me then
+					place = i
+				end
+			end
+			local text = string.format("#%d of %d", place or 0, #list)
+			if viewRank ~= playedRank then
+				text = text .. "   ·   as played"
+			end
+			self:settext(text)
+		end,
+	}
+	for k = 1, ROOM_ROWS do
+		local y = rowY(k)
+		local row = Def.ActorFrame {
+			RowsCommand = function(self)
+				local e = rowFor(k)
+				self:visible(e ~= nil)
+				if e then
+					self:playcommand("Row", {row = e})
+				end
+			end,
+			OnCommand = function(self)
+				fadeIn(self, 100 + 20 * k, 100)
+			end,
+		}
+		row[#row + 1] = Box(RX0, y - rowH / 2 + 2, RX1 - RX0, rowH - 4, rxColor("white", 0.08)) .. {
+			RowCommand = function(self, p)
+				self:visible(p.row.me)
+			end,
+		}
+		row[#row + 1] = Box(RX0, y + rowH / 2 - 1, RX1 - RX0, 1, rxColor("white", 0.06))
+		row[#row + 1] = Text(rxFont.semibold, RX0 + 30, y, 17, 1, 40, "") .. {
+			RowCommand = function(self, p)
+				local r = p.row.place
+				self:settext(tostring(r))
+				self:diffuse(r == 1 and rxColor("gold") or r == 2 and rxColor("silver") or r == 3 and rxColor("bronze") or rxColor("muted"))
+			end,
+		}
+		row[#row + 1] = Box(RX0 + 42, y - 12, 6, 24, rxColor("noplay")) .. {
+			RowCommand = function(self, p)
+				self:diffuse(rxSiteLampColor(p.row.lamp))
+			end,
+		}
+		row[#row + 1] = Text(rxFont.normal, RX0 + 64, y, 16, 0, 140, "") .. {
+			RowCommand = function(self, p)
+				local e = p.row
+				local name = e.name
+				if math.abs(e.speed - score:GetMusicRate()) > 0.001 then
+					name = name .. "  " .. getRateString(notShit.round(e.speed, 3))
+				end
+				self:settext(name):diffuse(e.me and rxColor("white") or rxColor("text"))
+			end,
+		}
+		row[#row + 1] = Text(rxFont.normal, RX0 + 262, y, 14, 1, 52, "", rxColor("muted")) .. {
+			RowCommand = function(self, p)
+				self:settext("BP " .. p.row.bp)
+			end,
+		}
+		row[#row + 1] = Text(rxFont.normal, RX0 + 336, y, 14, 1, 68, "") .. {
+			RowCommand = function(self, p)
+				local e = p.row
+				self:settext(e.o2 and e.grade or string.format("%.2f%% %s", e.rate * 100, e.grade))
+			end,
+		}
+		row[#row + 1] = Text(rxFont.semibold, RX0 + 402, y, 18, 1, 62, "", rxColor("white")) .. {
+			RowCommand = function(self, p)
+				local e = p.row
+				self:settext(e.o2 and string.format("%.3f", e.ex / 1000) or tostring(e.ex))
+			end,
+		}
+		-- behind the first
+		row[#row + 1] = Text(rxFont.normal, RX1, y, 14, 1, 52, "", rxColor("muted")) .. {
+			RowCommand = function(self, p)
+				local e = p.row
+				local d = list[1].ex - e.ex
+				if e.place == 1 or list.mixed or d == 0 then
+					self:settext("")
+				elseif e.o2 then
+					self:settext(string.format("−%.3f", d / 1000))
+				else
+					self:settext(signed(-d))
+				end
+			end,
+		}
+		room[#room + 1] = row
+	end
+	t[#t + 1] = room
+end
+
+-- the tabs: {view, label, x}; the room first in multiplayer
+local rankTabs = {}
+if inRoom then
+	rankTabs = {{"room", "Room", RX0}, {"ir", "Online", RX0 + 70}, {"local", "Local", RX0 + 150}}
+else
+	rankTabs = {{"ir", "Online", RX0}, {"local", "Local", RX0 + 90}}
+end
 t[#t + 1] = Box(RX0, RY + 22, RX1 - RX0, 1, rxColor("line"))
-t[#t + 1] = RankTab("Online", RX0, function(isIR) return isIR end)
-t[#t + 1] = RankTab("Local", RX0 + 90, function(isIR) return not isIR end)
+for _, tab in ipairs(rankTabs) do
+	t[#t + 1] = RankTab(tab[2], tab[3], function(view) return view == tab[1] end)
+end
 do
-	local showIR = hasIR and true or false
+	local showView = inRoom and "room" or hasIR and "ir" or "local"
+	-- the picked tab stays when the result is built on another judge rank
+	if rebuilt and BMSResultView.tab then
+		showView = BMSResultView.tab
+	end
+	t[#t + 1] = Def.ActorFrame {
+		BeginCommand = function(self)
+			MESSAGEMAN:Broadcast("Switch", {view = showView})
+		end,
+		SwitchMessageCommand = function(self, p)
+			showView = p.view
+			BMSResultView.tab = p.view
+			local f = self:GetParent()
+			for name, view in pairs({RoomRanking = "room", IRRanking = "ir", LocalRanking = "local"}) do
+				local c = f:GetChild(name)
+				if c then
+					c:visible(view == showView)
+				end
+			end
+		end,
+	}
 	t[#t + 1] = Def.Quad {
 		Name = "TabLine",
 		InitCommand = function(self)
 			self:halign(0):valign(0):y(RY + 21):zoomto(60, 2):diffuse(rxColor("white"))
 		end,
 		SwitchMessageCommand = function(self, p)
-			self:x(p.ir and RX0 or RX0 + 90)
-		end,
-	}
-	t[#t + 1] = UIElements.QuadButton(1, 1) .. {
-		InitCommand = function(self)
-			self:halign(0):valign(0):xy(RX0 - 8, RY - 20):zoomto(180, 40):diffusealpha(0)
-		end,
-		BeginCommand = function(self)
-			self:playcommand("Switch")
-		end,
-		SwitchCommand = function(self)
-			local f = self:GetParent()
-			if f:GetChild("IRRanking") then
-				f:GetChild("IRRanking"):visible(showIR)
-			end
-			f:GetChild("LocalRanking"):visible(not showIR)
-			MESSAGEMAN:Broadcast("Switch", {ir = showIR})
-		end,
-		MouseDownCommand = function(self, params)
-			if params.event == "DeviceButton_left mouse button" and hasIR then
-				showIR = not showIR
-				self:playcommand("Switch")
+			for _, tab in ipairs(rankTabs) do
+				if tab[1] == p.view then
+					self:x(tab[3])
+				end
 			end
 		end,
 	}
+	for i, tab in ipairs(rankTabs) do
+		local x1 = tab[3] - 8
+		local x2 = rankTabs[i + 1] and rankTabs[i + 1][3] - 8 or tab[3] + 92
+		t[#t + 1] = UIElements.QuadButton(1, 1) .. {
+			InitCommand = function(self)
+				self:halign(0):valign(0):xy(x1, RY - 20):zoomto(x2 - x1, 40):diffusealpha(0)
+			end,
+			MouseDownCommand = function(self, params)
+				if params.event ~= "DeviceButton_left mouse button" then
+					return
+				end
+				local view = tab[1]
+				if not inRoom then
+					-- two tabs: a click anywhere on them switches
+					view = showView == "ir" and "local" or "ir"
+				end
+				if view == showView or (view == "ir" and not hasIR) then
+					return
+				end
+				MESSAGEMAN:Broadcast("Switch", {view = view})
+			end,
+		}
+	end
 end
 
 ---------------------------------------------------------------------------

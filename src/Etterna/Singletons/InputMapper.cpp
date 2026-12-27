@@ -6,6 +6,8 @@
 #include "Etterna/Models/Misc/LocalizedString.h"
 #include "Etterna/Singletons/MessageManager.h"
 #include "Etterna/Singletons/PrefsManager.h"
+#include "Etterna/Singletons/ScreenManager.h"
+#include "Etterna/Screen/Others/Screen.h"
 #include "RageUtil/Misc/RageInput.h"
 #include "Core/Services/Locator.hpp"
 #include "RageUtil/File/RageFileManager.h"
@@ -27,11 +29,17 @@ namespace {
 // This is repopulated every time m_PItoDI changes by calling
 // UpdateTempDItoPI().
 //
-// res extensa DP: in the kb7 scheme the 14K buttons (DPKey1-7, DPScratch) and
-// the 10K buttons (TenKey1-5, TenScratch) are separate key groups. A key can be bound once in each
-// group, so S can be 7K Key1 and also 14K DPKey2. Lookups try the group of the
-// current style first and then group 0 (the 7K keys and the menu buttons).
-constexpr int NUM_KEY_GROUPS = 4; // res extensa: 7K, 14K, 10K, 9K
+// res extensa: in the kb7 scheme the menu buttons (Start, Back, EffectUp,
+// Operator...) and the lanes of each key mode (7K Key1-7, 14K DPKey1-7 and
+// DPScratch, 10K TenKey1-5 and TenScratch, 9K NineKey1-9) are separate key
+// groups. A key can be bound once in each group, so S can be 7K Key1 and also
+// 14K DPKey2, and R can be a 14K lane and EffectUp: binding a key only takes it
+// away from the other buttons of the same group. A lookup tries the lanes of
+// the current key mode first during gameplay and the menu buttons first on
+// every other screen, then the other one.
+constexpr int NUM_KEY_GROUPS = 5; // res extensa: menu, 7K, 14K, 10K, 9K
+constexpr int MENU_KEY_GROUP = 0;
+constexpr int KB7_KEY_GROUP = 1;
 std::map<DeviceInput, GameInput> g_tempDItoGI[NUM_KEY_GROUPS];
 bool g_bKB7KeyGroups = false;
 int g_iActiveKeyGroup = 0;
@@ -40,16 +48,29 @@ int
 KeyGroupOf(GameButton gb)
 {
 	if (!g_bKB7KeyGroups)
-		return 0;
+		return MENU_KEY_GROUP;
+	if (gb >= KB7_BUTTON_KEY1 && gb <= KB7_BUTTON_KEY7)
+		return KB7_KEY_GROUP;
 	if ((gb >= KB7_BUTTON_DPKEY1 && gb <= KB7_BUTTON_DPKEY7) ||
 		gb == KB7_BUTTON_DPSCRATCH)
-		return 1;
+		return 2;
 	if ((gb >= KB7_BUTTON_TENKEY1 && gb <= KB7_BUTTON_TENKEY5) ||
 		gb == KB7_BUTTON_TENSCRATCH)
-		return 2;
-	if (gb >= KB7_BUTTON_NINEKEY1 && gb <= KB7_BUTTON_NINEKEY9)
 		return 3;
-	return 0;
+	if (gb >= KB7_BUTTON_NINEKEY1 && gb <= KB7_BUTTON_NINEKEY9)
+		return 4;
+	return MENU_KEY_GROUP;
+}
+
+// lanes win over menu buttons on the gameplay screens (the sync machine too)
+bool
+LanesFirst()
+{
+	if (SCREENMAN == nullptr)
+		return false;
+	const auto* top = SCREENMAN->GetTopScreen();
+	return top != nullptr && (top->GetScreenType() == gameplay ||
+							  BeginsWith(top->GetName(), "ScreenGameplay"));
 }
 
 PlayerNumber g_JoinControllers;
@@ -137,8 +158,18 @@ InputMapper::AddDefaultMappingsForCurrentGameIfUnmapped()
 		GameInput GameI(m->m_bSecondController ? GameController_2
 											   : GameController_1,
 						m->m_gb);
-		// dont remap a button that is already being used (in its key group)
-		if (!IsMapped(DeviceI, KeyGroupOf(m->m_gb)))
+		// dont remap a button that is already being used (in its key group;
+		// the menu buttons and the 7K lanes were one group before 0.2.9 and
+		// still count as one here, so no default comes back on a key that
+		// was moved between them)
+		const auto group = KeyGroupOf(m->m_gb);
+		const auto used =
+		  IsMapped(DeviceI, group) ||
+		  (g_bKB7KeyGroups && group == MENU_KEY_GROUP &&
+		   IsMapped(DeviceI, KB7_KEY_GROUP)) ||
+		  (g_bKB7KeyGroups && group == KB7_KEY_GROUP &&
+		   IsMapped(DeviceI, MENU_KEY_GROUP));
+		if (!used)
 		{
 			if (!GameI.IsValid())
 				ClearFromInputMap(DeviceI);
@@ -803,16 +834,20 @@ InputMapper::CheckButtonAndAddToReason(GameButton menu,
 	// unmapped and do not exist on some keyboard models. -Kyz
 	GetInputScheme()->MenuButtonToGameInputs(menu, PLAYER_1, inputs);
 	if (!inputs.empty()) {
-		std::vector<DeviceInput> device_inputs;
+		// res extensa: with the group of the button it is bound to (a key
+		// may be bound once in each key group)
+		std::vector<std::pair<DeviceInput, int>> device_inputs;
 		FOREACH(GameInput, inputs, inp)
 		{
 			for (int slot = 0; slot < NUM_GAME_TO_DEVICE_SLOTS; ++slot) {
-				device_inputs.push_back(
-				  m_mappings.m_GItoDI[inp->controller][inp->button][slot]);
+				device_inputs.emplace_back(
+				  m_mappings.m_GItoDI[inp->controller][inp->button][slot],
+				  KeyGroupOf(inp->button));
 			}
 		}
-		FOREACH(DeviceInput, device_inputs, inp)
+		for (const auto& [di, group] : device_inputs)
 		{
+			const auto* inp = &di;
 			if (!inp->IsValid()) {
 				continue;
 			}
@@ -821,6 +856,8 @@ InputMapper::CheckButtonAndAddToReason(GameButton menu,
 			{
 				FOREACH_GameButtonInScheme(GetInputScheme(), gb)
 				{
+					if (KeyGroupOf(gb) != group)
+						continue;
 					for (int slot = 0; slot < NUM_GAME_TO_DEVICE_SLOTS;
 						 ++slot) {
 						use_count +=
@@ -970,14 +1007,16 @@ InputMapper::IsMapped(const DeviceInput& DeviceI, int iKeyGroup) const
 void
 InputMapper::SetActiveKeyGroupForStepsType(StepsType st)
 {
-	if (st == StepsType_kb7_double14)
-		g_iActiveKeyGroup = 1;
-	else if (st == StepsType_kb7_double10)
+	if (!g_bKB7KeyGroups)
+		g_iActiveKeyGroup = MENU_KEY_GROUP;
+	else if (st == StepsType_kb7_double14)
 		g_iActiveKeyGroup = 2;
-	else if (st == StepsType_kb7_nine)
+	else if (st == StepsType_kb7_double10)
 		g_iActiveKeyGroup = 3;
-	else
-		g_iActiveKeyGroup = 0;
+	else if (st == StepsType_kb7_nine)
+		g_iActiveKeyGroup = 4;
+	else // 7K, and no style yet (the lanes move the menu cursor)
+		g_iActiveKeyGroup = KB7_KEY_GROUP;
 }
 
 void
@@ -1005,18 +1044,21 @@ InputMapper::UpdateTempDItoGI()
 bool
 InputMapper::DeviceToGame(const DeviceInput& DeviceI, GameInput& GameI) const
 {
-	if (g_iActiveKeyGroup != 0) {
-		const auto& active = g_tempDItoGI[g_iActiveKeyGroup];
-		const auto it = active.find(DeviceI);
-		if (it != active.end()) {
+	// the 7K lanes come last in other modes, so their menu functions (Key2/3/
+	// 5/6 = left/down/up/right) still work in song select as they did before
+	int order[3] = { MENU_KEY_GROUP, g_iActiveKeyGroup, KB7_KEY_GROUP };
+	if (LanesFirst())
+		std::swap(order[0], order[1]);
+	for (const auto group : order) {
+		const auto& m = g_tempDItoGI[group];
+		const auto it = m.find(DeviceI);
+		if (it != m.end()) {
 			GameI = it->second;
 			return GameI.controller != GameController_Invalid;
 		}
 	}
-	const auto& base = g_tempDItoGI[0];
-	const auto it = base.find(DeviceI);
-	GameI = it != base.end() ? it->second : GameInput();
-	return GameI.controller != GameController_Invalid;
+	GameI = GameInput();
+	return false;
 }
 
 // return true if there is a mapping from pad to device

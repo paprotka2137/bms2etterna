@@ -38,7 +38,13 @@ local function Update(self)
 	end
 end
 
+-- 7k scores go by the EX score or the O2Jam score, not by wife
+-- (Themes/_fallback/Scripts/BMSRoomScores.lua)
+local is7k = hideMSD()
 local sortFunction = function(first, second)
+	if is7k then
+		return first.bms.place < second.bms.place
+	end
 	return first.highscore:GetWifeScore() > second.highscore:GetWifeScore()
 end
 
@@ -60,6 +66,16 @@ local function updateScoreBoard(self)
 	-- Since we sort we need to store the originall indexes
 	for i = 1, #multiscores do
 		multiscores[i].idx = i
+	end
+	if is7k then
+		local ss = STATSMAN:GetCurStageStats():GetPlayerStageStats()
+		local notes = ss:GetRadarPossible():GetValue("RadarCategory_Notes") or 0
+		if isO2JamPlay() then
+			notes = notes + (ss:GetRadarPossible():GetValue("RadarCategory_Holds") or 0)
+		end
+		for _, e in ipairs(BMSRoomScores(nil, notes)) do
+			multiscores[e.idx].bms = e
+		end
 	end
 	table.sort(multiscores, sortFunction)
 	for i = 1, #multiscores do
@@ -139,7 +155,7 @@ local function scoreitem(pn, i)
 		Def.Quad {
 			UpdateNetScoreCommand = function(self)
 				self:xy(framex, framey + ((i - 1) * spacing) - 4):zoomto(8, 30):halign(0):valign(0):diffuse(
-					getClearTypeFromScore(pn, hs, 2)
+					getClearTypeFromScore(pn, multiscores[i] and multiscores[i].highscore, 2)
 				)
 			end
 		},
@@ -166,6 +182,16 @@ local function scoreitem(pn, i)
 				self:xy(framex + 10, framey + 11 + ((i - 1) * spacing)):zoom(0.35):halign(0):maxwidth((frameWidth - 15) / 0.3)
 			end,
 			UpdateNetScoreCommand = function(self)
+				if is7k then
+					local e = multiscores[i].bms
+					local speed = string.format("%.2f", e.speed):gsub("%.?0+$", "")
+					if e.o2 then
+						self:settextf("%.3f (O2Jam) - %sx", e.ex / 1000, speed)
+					else
+						self:settextf("%.2f%%  EX %d - %sx", e.rate * 100, e.ex, speed)
+					end
+					return
+				end
 				local perc = multiscores[i].highscore:GetWifeScore() * 100
 				if perc > 99.65 then
 					self:settextf("%05.4f%% (%s) - %sx", notShit.floor(perc, 4), "Wife", string.format("%.2f", multiscores[i].highscore:GetMusicRate()):gsub("%.?0+$", ""))
@@ -181,7 +207,7 @@ local function scoreitem(pn, i)
 			end,
 			UpdateNetScoreCommand = function(self)
 				self:settextf(multiscores[i].user)
-				if Grade:Reverse()[GetGradeFromPercent(multiscores[i].highscore:GetWifeScore())] < 2 then -- this seeems right -mina
+				if not is7k and Grade:Reverse()[GetGradeFromPercent(multiscores[i].highscore:GetWifeScore())] < 2 then -- this seeems right -mina
 					self:rainbowscroll(true)
 				end
 			end
@@ -204,6 +230,11 @@ local function scoreitem(pn, i)
 				)
 			end,
 			UpdateNetScoreCommand = function(self)
+				if is7k then
+					local e = multiscores[i].bms
+					self:settext(e.grade):diffuse(e.o2 and getO2JamGradeColor(e.grade) or color("#ffffff"))
+					return
+				end
 				self:settext(getGradeStrings(multiscores[i].highscore:GetWifeGrade()))
 				self:diffuse(getGradeColor(multiscores[i].highscore:GetWifeGrade()))
 			end
@@ -237,6 +268,11 @@ local function scoreitem(pn, i)
 				self:xy(framex + 10, framey + 20 + ((i - 1) * spacing)):zoom(0.35):halign(0):maxwidth((frameWidth - 15) / 0.35)
 			end,
 			UpdateNetScoreCommand = function(self)
+				if is7k and multiscores[i].bms.o2 then
+					local cool, good, bad, miss = getO2JamCounts(multiscores[i].highscore)
+					self:settextf("%d | %d | %d | %d", cool, good, bad, miss)
+					return
+				end
 				self:settextf(
 					"%d | %d | %d | %d | %d | %d",
 					multiscores[i].highscore:GetTapNoteScore("TapNoteScore_W1"),

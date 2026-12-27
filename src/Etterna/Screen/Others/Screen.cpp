@@ -1,4 +1,5 @@
 #include "Etterna/Globals/global.h"
+#include "RageUtil/Misc/RageTimer.h"
 #include "Etterna/Actor/Base/ActorUtil.h"
 #include "Etterna/Models/Misc/InputEventPlus.h"
 #include "Etterna/Singletons/InputMapper.h"
@@ -400,7 +401,7 @@ Screen::PassInputToLua(const InputEventPlus& input)
 	Lua* L = LUA->Get();
 
 	std::chrono::duration<float> timeDelta =
-	  std::chrono::steady_clock::now() - input.DeviceI.ts;
+	  RageTimer::Now() - input.DeviceI.ts;
 	float inputAgo = timeDelta.count();
 
 	// Construct the table once, and reuse it.
@@ -433,13 +434,12 @@ Screen::PassInputToLua(const InputEventPlus& input)
 	lua_setfield(L, -2, "button");
 	Enum::Push(L, input.type);
 	lua_setfield(L, -2, "type");
-	char s[MB_LEN_MAX];
-	wctomb(s, INPUTMAN->DeviceInputToChar(input.DeviceI, true));
-	LuaHelpers::Push(L, std::string(1, s[0]));
+	// UTF-8, so keys like ö ä reach Lua whole (wctomb gave one broken byte)
+	LuaHelpers::Push(
+	  L, WcharToUTF8(INPUTMAN->DeviceInputToChar(input.DeviceI, true)));
 	lua_setfield(L, -2, "char");
-	char snm[MB_LEN_MAX];
-	wctomb(snm, INPUTMAN->DeviceInputToChar(input.DeviceI, false));
-	LuaHelpers::Push(L, std::string(1, snm[0]));
+	LuaHelpers::Push(
+	  L, WcharToUTF8(INPUTMAN->DeviceInputToChar(input.DeviceI, false)));
 	lua_setfield(L, -2, "charNoModifiers");
 	LuaHelpers::Push(
 	  L, GameButtonToString(INPUTMAPPER->GetInputScheme(), input.MenuI));

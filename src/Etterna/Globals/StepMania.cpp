@@ -10,6 +10,7 @@
 #include "Core/Platform/Platform.hpp"
 
 #include "Etterna/Singletons/GameSoundManager.h"
+#include "Etterna/Singletons/ReplayRender.h"
 #include "Etterna/Models/Misc/LocalizedString.h"
 #include "RageUtil/Graphics/RageDisplay.h"
 #include "RageUtil/Misc/RageInput.h"
@@ -1484,6 +1485,11 @@ void StepMania::HandleInputEvents(float fDeltaTime) {
 			  INPUTMAPPER->GameButtonToMenuButton(input.GameI.button);
 			input.pn =
 			  INPUTMAPPER->ControllerToPlayerNumber(input.GameI.controller);
+		}
+
+		if (ReplayRender::IsRendering()) {
+			ReplayRender::Input(input);
+			continue;
 		}
 
 		INPUTQUEUE->RememberInput(input);

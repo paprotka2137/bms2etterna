@@ -1,4 +1,5 @@
 #include "Etterna/Globals/global.h"
+#include "Etterna/Singletons/ReplayRender.h"
 #include "Etterna/Models/Misc/DisplaySpec.h"
 #include "Etterna/Models/Misc/EnumHelper.h"
 #include "Etterna/Models/Misc/LocalizedString.h"
@@ -170,8 +171,24 @@ IDirect3DSurface9* defaultDepthBuffer = nullptr;
 // of this application though.
 const D3DFORMAT g_DefaultAdapterFormat = D3DFMT_X8R8G8B8;
 
-static std::map<intptr_t, RenderTarget*> g_mapRenderTargets;
+/* Render targets live in D3DPOOL_DEFAULT, so their D3D objects must be
+ * released before IDirect3DDevice9::Reset() and created again after it, or
+ * Reset() fails with D3DERR_INVALIDCALL. Because the texture is recreated, the
+ * handle given out to RageTextureRenderTarget is the render target object
+ * itself, not its IDirect3DTexture9; ResolveTexture() maps a handle to the
+ * texture to bind. */
+class D3DRenderTarget_FramebufferObject;
+static std::map<intptr_t, D3DRenderTarget_FramebufferObject*>
+  g_mapRenderTargets;
 static RenderTarget* g_pCurrentRenderTarget = nullptr;
+static void
+ReleaseRenderTargetResources();
+static void
+RestoreRenderTargetResources();
+static auto
+ResolveTexture(intptr_t iTexHandle) -> IDirect3DTexture9*;
+static auto
+DeleteRenderTarget(intptr_t iTexHandle) -> bool;
 
 static bool g_bInvertY = false;
 
@@ -497,12 +514,6 @@ FindBackBufferType(bool bWindowed, int iBPP) -> D3DFORMAT
 auto
 SetD3DParams(bool& bNewDeviceOut) -> std::string
 {
-	// wipe old render targets
-	for (auto& rt : g_mapRenderTargets) {
-		delete rt.second;
-	}
-	g_mapRenderTargets.clear();
-
 	if (g_pd3dDevice == nullptr)
 	// device is not yet created. We need to create it
 	{
@@ -523,7 +534,17 @@ SetD3DParams(bool& bNewDeviceOut) -> std::string
 	} else {
 		bNewDeviceOut = false;
 		// LOG->Warn( "Resetting D3D device" );
+
+		/* Reset() fails with D3DERR_INVALIDCALL while any D3DPOOL_DEFAULT
+		 * resource or extra reference to the back buffer exists. Let go of
+		 * them first; render targets are recreated below, and again on the
+		 * next successful Reset() if this one fails. */
+		ReleaseRenderTargetResources();
+
 		const auto hr = g_pd3dDevice->Reset(&g_d3dpp);
+		if (SUCCEEDED(hr)) {
+			RestoreRenderTargetResources();
+		}
 		if (FAILED(hr)) {
 			// Likely D3D_ERR_INVALIDCALL.  The driver probably doesn't support
 			// this video mode.
@@ -808,10 +829,98 @@ RageDisplay_D3D::BeginFrame() -> bool
 	return RageDisplay::BeginFrame();
 }
 
+/* The picture for ReplayRender. The back buffer itself can't be read, so it is
+ * copied to a surface in normal memory, which is kept for the next frame. */
+static void
+CaptureFrame()
+{
+	static IDirect3DSurface9* pMemory = nullptr;
+	static D3DSURFACE_DESC memoryDesc = {};
+
+	IDirect3DSurface9* pBack = nullptr;
+	if (FAILED(g_pd3dDevice->GetBackBuffer(
+		  0, 0, D3DBACKBUFFER_TYPE_MONO, &pBack))) {
+		return;
+	}
+	D3DSURFACE_DESC desc;
+	pBack->GetDesc(&desc);
+	if (desc.Format != D3DFMT_X8R8G8B8 && desc.Format != D3DFMT_A8R8G8B8) {
+		pBack->Release();
+		ReplayRender::Cancel("Rendering needs 32 bit color");
+		return;
+	}
+
+	if (desc.MultiSampleType != D3DMULTISAMPLE_NONE) {
+		// only a surface without multisampling can be copied to memory
+		IDirect3DSurface9* pResolved = nullptr;
+		if (SUCCEEDED(g_pd3dDevice->CreateRenderTarget(desc.Width,
+													   desc.Height,
+													   desc.Format,
+													   D3DMULTISAMPLE_NONE,
+													   0,
+													   FALSE,
+													   &pResolved,
+													   nullptr))) {
+			g_pd3dDevice->StretchRect(
+			  pBack, nullptr, pResolved, nullptr, D3DTEXF_NONE);
+		}
+		pBack->Release();
+		pBack = pResolved;
+		if (pBack == nullptr) {
+			return;
+		}
+	}
+
+	if (pMemory == nullptr || memoryDesc.Width != desc.Width ||
+		memoryDesc.Height != desc.Height || memoryDesc.Format != desc.Format) {
+		if (pMemory != nullptr) {
+			pMemory->Release();
+			pMemory = nullptr;
+		}
+		if (FAILED(g_pd3dDevice->CreateOffscreenPlainSurface(desc.Width,
+															 desc.Height,
+															 desc.Format,
+															 D3DPOOL_SYSTEMMEM,
+															 &pMemory,
+															 nullptr))) {
+			pMemory = nullptr;
+			pBack->Release();
+			return;
+		}
+		memoryDesc = desc;
+	}
+
+	D3DLOCKED_RECT locked;
+	if (SUCCEEDED(g_pd3dDevice->GetRenderTargetData(pBack, pMemory)) &&
+		SUCCEEDED(pMemory->LockRect(&locked, nullptr, D3DLOCK_READONLY))) {
+		const int width = static_cast<int>(desc.Width);
+		const int height = static_cast<int>(desc.Height);
+		if (auto* target =
+			  ReplayRender::GetFrameBuffer(width, height, width * 4)) {
+			const auto* source = static_cast<const uint8_t*>(locked.pBits);
+			for (int y = 0; y < height; ++y) {
+				memcpy(target + static_cast<size_t>(y) * width * 4,
+					   source + static_cast<size_t>(y) * locked.Pitch,
+					   static_cast<size_t>(width) * 4);
+			}
+			ReplayRender::FrameDone(true, false);
+		}
+		pMemory->UnlockRect();
+	}
+	pBack->Release();
+}
+
 void
 RageDisplay_D3D::EndFrame()
 {
 	g_pd3dDevice->EndScene();
+
+	if (ReplayRender::WantsFrame()) {
+		CaptureFrame();
+		g_pd3dDevice->BeginScene();
+		ReplayRender::DrawOverlay();
+		g_pd3dDevice->EndScene();
+	}
 
 	FrameLimitBeforeVsync();
 
@@ -1425,8 +1534,7 @@ RageDisplay_D3D::SetTexture(TextureUnit tu, intptr_t iTexture)
 		// g_pd3dDevice->SetTextureStageState( tu, D3DTSS_COLOROP,
 		// D3DTOP_DISABLE );
 	} else {
-		auto* pTex = reinterpret_cast<IDirect3DTexture9*>(iTexture);
-		g_pd3dDevice->SetTexture(tu, pTex);
+		g_pd3dDevice->SetTexture(tu, ResolveTexture(iTexture));
 
 		/* Intentionally commented out. Don't mess with texture stage state
 		 * when just setting the texture. Model sets its texture modes before
@@ -1769,15 +1877,13 @@ RageDisplay_D3D::DeleteTexture(intptr_t iTexHandle)
 		return;
 	}
 
-	auto* pTex = reinterpret_cast<IDirect3DTexture9*>(iTexHandle);
-	pTex->Release();
-
-	// Delete render target (if any)
-	if (g_mapRenderTargets.find(iTexHandle) != g_mapRenderTargets.end()) {
-		delete g_mapRenderTargets[iTexHandle];
-		g_mapRenderTargets.erase(iTexHandle);
+	// Delete render target (if any). Its destructor releases its texture.
+	if (DeleteRenderTarget(iTexHandle)) {
 		return;
 	}
+
+	auto* pTex = reinterpret_cast<IDirect3DTexture9*>(iTexHandle);
+	pTex->Release();
 
 	// Delete palette (if any)
 	if (g_TexResourceToPaletteIndex.find(iTexHandle) !=
@@ -1917,43 +2023,58 @@ RageDisplay_D3D::GetOrthoMatrix(float l,
 class D3DRenderTarget_FramebufferObject : public RenderTarget
 {
   public:
-	D3DRenderTarget_FramebufferObject();
+	D3DRenderTarget_FramebufferObject() = default;
 	~D3DRenderTarget_FramebufferObject() override;
 	void Create(const RenderTargetParam& param,
 				int& iTextureWidthOut,
 				int& iTextureHeightOut) override;
+	/* The handle is this object, which stays the same when the D3D texture
+	 * is recreated after a device Reset(). */
 	[[nodiscard]] auto GetTexture() const -> intptr_t override
 	{
-		return reinterpret_cast<intptr_t>(m_uTexHandle);
+		return reinterpret_cast<intptr_t>(this);
+	}
+	[[nodiscard]] auto GetD3DTexture() const -> IDirect3DTexture9*
+	{
+		return m_uTexHandle;
 	}
 	void StartRenderingTo() override;
 	void FinishRenderingTo() override;
 
+	/* Free the D3DPOOL_DEFAULT objects before a device Reset(), and make them
+	 * again afterwards. The contents of the target are lost. */
+	void ReleaseResources();
+	void CreateResources();
+
 	[[nodiscard]] auto InvertY() const -> bool override { return true; }
 
   private:
-	IDirect3DSurface9* m_iFrameBufferHandle;
-	IDirect3DTexture9* m_uTexHandle;
-	IDirect3DSurface9* m_iDepthBufferHandle;
+	IDirect3DSurface9* m_iFrameBufferHandle = nullptr;
+	IDirect3DTexture9* m_uTexHandle = nullptr;
+	IDirect3DSurface9* m_iDepthBufferHandle = nullptr;
+	int m_iTextureWidth = 0;
+	int m_iTextureHeight = 0;
 };
-
-D3DRenderTarget_FramebufferObject::D3DRenderTarget_FramebufferObject()
-{
-	m_iFrameBufferHandle = nullptr;
-	m_uTexHandle = nullptr;
-	m_iDepthBufferHandle = nullptr;
-}
 
 D3DRenderTarget_FramebufferObject::~D3DRenderTarget_FramebufferObject()
 {
-	if (m_iDepthBufferHandle != nullptr) {
-		m_iDepthBufferHandle->Release();
-	}
+	ReleaseResources();
+}
+
+void
+D3DRenderTarget_FramebufferObject::ReleaseResources()
+{
 	if (m_iFrameBufferHandle != nullptr) {
 		m_iFrameBufferHandle->Release();
+		m_iFrameBufferHandle = nullptr;
+	}
+	if (m_iDepthBufferHandle != nullptr) {
+		m_iDepthBufferHandle->Release();
+		m_iDepthBufferHandle = nullptr;
 	}
 	if (m_uTexHandle != nullptr) {
 		m_uTexHandle->Release();
+		m_uTexHandle = nullptr;
 	}
 }
 
@@ -1964,21 +2085,29 @@ D3DRenderTarget_FramebufferObject::Create(const RenderTargetParam& param,
 {
 	m_Param = param;
 
-	const auto iTextureWidth = power_of_two(param.iWidth);
-	const auto iTextureHeight = power_of_two(param.iHeight);
+	m_iTextureWidth = power_of_two(param.iWidth);
+	m_iTextureHeight = power_of_two(param.iHeight);
 
-	iTextureWidthOut = iTextureWidth;
-	iTextureHeightOut = iTextureHeight;
+	iTextureWidthOut = m_iTextureWidth;
+	iTextureHeightOut = m_iTextureHeight;
+
+	CreateResources();
+}
+
+void
+D3DRenderTarget_FramebufferObject::CreateResources()
+{
+	ReleaseResources();
 
 	D3DFORMAT textureFormat;
-	if (param.bWithAlpha) {
+	if (m_Param.bWithAlpha) {
 		textureFormat = D3DFMT_A8R8G8B8;
 	} else {
 		textureFormat = D3DFMT_X8R8G8B8;
 	}
 
-	if (!SUCCEEDED(g_pd3dDevice->CreateTexture(iTextureWidth,
-											   iTextureHeight,
+	if (!SUCCEEDED(g_pd3dDevice->CreateTexture(m_iTextureWidth,
+											   m_iTextureHeight,
 											   1,
 											   D3DUSAGE_RENDERTARGET,
 											   textureFormat,
@@ -1986,34 +2115,55 @@ D3DRenderTarget_FramebufferObject::Create(const RenderTargetParam& param,
 											   &m_uTexHandle,
 											   nullptr))) {
 		Locator::getLogger()->warn("FAILED: CreateTexture failed");
+		m_uTexHandle = nullptr;
+		return;
 	}
 
-	// Unlike OpenGL, D3D must use a depth stencil when using render targets
+	if (!SUCCEEDED(m_uTexHandle->GetSurfaceLevel(0, &m_iFrameBufferHandle))) {
+		Locator::getLogger()->warn("FAILED: GetSurfaceLevel failed");
+		m_iFrameBufferHandle = nullptr;
+	}
+
+	/* Unlike OpenGL, D3D must use a depth stencil when using render targets.
+	 * It has to match the (never multisampled) colour surface above, not the
+	 * back buffer, or the two can't be bound together. */
 	if (!SUCCEEDED(g_pd3dDevice->CreateDepthStencilSurface(
-		  iTextureWidth,
-		  iTextureHeight,
+		  m_iTextureWidth,
+		  m_iTextureHeight,
 		  g_d3dpp.AutoDepthStencilFormat,
-		  g_d3dpp.MultiSampleType,
-		  g_d3dpp.MultiSampleQuality,
+		  D3DMULTISAMPLE_NONE,
+		  0,
 		  true,
 		  &m_iDepthBufferHandle,
 		  nullptr))) {
 		Locator::getLogger()->warn("FAILED: Didn't make depth stencil.");
+		m_iDepthBufferHandle = nullptr;
 	}
 }
 
 void
 D3DRenderTarget_FramebufferObject::StartRenderingTo()
 {
-	// Save default color and depth buffer
-	if (!SUCCEEDED(g_pd3dDevice->GetRenderTarget(0, &defaultColorBuffer)))
-		Locator::getLogger()->warn("Failed to get default color buffer");
+	if (m_iFrameBufferHandle == nullptr) {
+		return; // lost with the device, or never created
+	}
 
-	if (!SUCCEEDED(g_pd3dDevice->GetDepthStencilSurface(&defaultDepthBuffer)))
+	/* Save default color and depth buffer. Get*() adds a reference to each,
+	 * which FinishRenderingTo() drops again. A reference that is kept makes
+	 * every later device Reset() fail with D3DERR_INVALIDCALL. */
+	if (defaultColorBuffer == nullptr &&
+		!SUCCEEDED(g_pd3dDevice->GetRenderTarget(0, &defaultColorBuffer))) {
+		Locator::getLogger()->warn("Failed to get default color buffer");
+		defaultColorBuffer = nullptr;
+	}
+
+	if (defaultDepthBuffer == nullptr &&
+		!SUCCEEDED(g_pd3dDevice->GetDepthStencilSurface(&defaultDepthBuffer))) {
 		Locator::getLogger()->warn("Failed to get default depth buffer");
+		defaultDepthBuffer = nullptr;
+	}
 
 	// Set the render target to our RenderTarget texture
-	m_uTexHandle->GetSurfaceLevel(0, &m_iFrameBufferHandle);
 	if (!SUCCEEDED(g_pd3dDevice->SetRenderTarget(0, m_iFrameBufferHandle)))
 		Locator::getLogger()->warn("Failed to set target to RenderTarget");
 
@@ -2024,12 +2174,87 @@ D3DRenderTarget_FramebufferObject::StartRenderingTo()
 void
 D3DRenderTarget_FramebufferObject::FinishRenderingTo()
 {
-	// Restore the original color and depth buffers
-	if (!SUCCEEDED(g_pd3dDevice->SetRenderTarget(0, defaultColorBuffer)))
-		Locator::getLogger()->warn("Failed to set target to BackBuffer");
+	// Restore the original color and depth buffers, then drop our references
+	if (defaultColorBuffer != nullptr) {
+		if (!SUCCEEDED(g_pd3dDevice->SetRenderTarget(0, defaultColorBuffer)))
+			Locator::getLogger()->warn("Failed to set target to BackBuffer");
+		defaultColorBuffer->Release();
+		defaultColorBuffer = nullptr;
+	}
 
-	if (!SUCCEEDED(g_pd3dDevice->SetDepthStencilSurface(defaultDepthBuffer)))
-		Locator::getLogger()->warn("Failed to set targetDepth to BackBufferDepth");
+	if (defaultDepthBuffer != nullptr) {
+		if (!SUCCEEDED(g_pd3dDevice->SetDepthStencilSurface(defaultDepthBuffer)))
+			Locator::getLogger()->warn(
+			  "Failed to set targetDepth to BackBufferDepth");
+		defaultDepthBuffer->Release();
+		defaultDepthBuffer = nullptr;
+	}
+}
+
+static void
+ReleaseRenderTargetResources()
+{
+	if (g_pCurrentRenderTarget != nullptr) {
+		g_pCurrentRenderTarget->FinishRenderingTo();
+		g_pCurrentRenderTarget = nullptr;
+	}
+
+	if (defaultColorBuffer != nullptr) {
+		defaultColorBuffer->Release();
+		defaultColorBuffer = nullptr;
+	}
+	if (defaultDepthBuffer != nullptr) {
+		defaultDepthBuffer->Release();
+		defaultDepthBuffer = nullptr;
+	}
+
+	/* Unbind everything so the device holds no references to our surfaces
+	 * or textures either. */
+	if (g_pd3dDevice != nullptr) {
+		for (DWORD tu = 0; tu < g_DeviceCaps.MaxSimultaneousTextures; ++tu) {
+			g_pd3dDevice->SetTexture(tu, nullptr);
+		}
+	}
+
+	for (auto& rt : g_mapRenderTargets) {
+		rt.second->ReleaseResources();
+	}
+}
+
+static void
+RestoreRenderTargetResources()
+{
+	for (auto& rt : g_mapRenderTargets) {
+		rt.second->CreateResources();
+	}
+}
+
+static auto
+DeleteRenderTarget(intptr_t iTexHandle) -> bool
+{
+	const auto rt = g_mapRenderTargets.find(iTexHandle);
+	if (rt == g_mapRenderTargets.end()) {
+		return false;
+	}
+	if (g_pCurrentRenderTarget == rt->second) {
+		g_pCurrentRenderTarget->FinishRenderingTo();
+		g_pCurrentRenderTarget = nullptr;
+	}
+	delete rt->second;
+	g_mapRenderTargets.erase(rt);
+	return true;
+}
+
+static auto
+ResolveTexture(intptr_t iTexHandle) -> IDirect3DTexture9*
+{
+	if (!g_mapRenderTargets.empty()) {
+		const auto rt = g_mapRenderTargets.find(iTexHandle);
+		if (rt != g_mapRenderTargets.end()) {
+			return rt->second->GetD3DTexture();
+		}
+	}
+	return reinterpret_cast<IDirect3DTexture9*>(iTexHandle);
 }
 
 auto

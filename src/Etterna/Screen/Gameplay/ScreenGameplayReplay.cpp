@@ -18,6 +18,7 @@
 #include "Etterna/Singletons/GameSoundManager.h"
 #include "Core/Services/Locator.hpp"
 #include "Etterna/Singletons/ReplayManager.h"
+#include "Etterna/Singletons/ReplayRender.h"
 #include "Etterna/Models/ScoreKeepers/ScoreKeeperNormal.h"
 
 #include "Etterna/Models/Lua/LuaBinding.h"
@@ -127,6 +128,14 @@ ScreenGameplayReplay::Init()
 	ScreenGameplay::Init();
 
 	m_fReplayBookmarkSeconds = 0.F;
+}
+
+void
+ScreenGameplayReplay::BeginScreen()
+{
+	// before the music is started: it has to go into the video
+	ReplayRender::OnReplayBegins();
+	ScreenGameplay::BeginScreen();
 }
 
 void
