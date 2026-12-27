@@ -844,14 +844,13 @@ CaptureFrame()
 	}
 	D3DSURFACE_DESC desc;
 	pBack->GetDesc(&desc);
-	if (desc.Format != D3DFMT_X8R8G8B8 && desc.Format != D3DFMT_A8R8G8B8) {
-		pBack->Release();
-		ReplayRender::Cancel("Rendering needs 32 bit color");
-		return;
-	}
-
-	if (desc.MultiSampleType != D3DMULTISAMPLE_NONE) {
-		// only a surface without multisampling can be copied to memory
+	if (desc.MultiSampleType != D3DMULTISAMPLE_NONE ||
+		(desc.Format != D3DFMT_X8R8G8B8 && desc.Format != D3DFMT_A8R8G8B8)) {
+		/* Only a surface without multisampling can be copied to memory, and
+		 * the video wants 4 bytes per pixel (16 bit color, or Wine, which
+		 * gives a 24 bit back buffer). */
+		desc.Format = D3DFMT_X8R8G8B8;
+		HRESULT hr = D3DERR_INVALIDCALL;
 		IDirect3DSurface9* pResolved = nullptr;
 		if (SUCCEEDED(g_pd3dDevice->CreateRenderTarget(desc.Width,
 													   desc.Height,
@@ -861,12 +860,16 @@ CaptureFrame()
 													   FALSE,
 													   &pResolved,
 													   nullptr))) {
-			g_pd3dDevice->StretchRect(
+			hr = g_pd3dDevice->StretchRect(
 			  pBack, nullptr, pResolved, nullptr, D3DTEXF_NONE);
 		}
 		pBack->Release();
 		pBack = pResolved;
-		if (pBack == nullptr) {
+		if (FAILED(hr)) {
+			if (pBack != nullptr) {
+				pBack->Release();
+			}
+			ReplayRender::Cancel("Can't read the picture from Direct3D");
 			return;
 		}
 	}
