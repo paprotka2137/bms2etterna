@@ -12,6 +12,7 @@ namespace avcodec {
 extern "C" {
 #include <libavcodec/avcodec.h>
 #include <libavformat/avformat.h>
+#include <libavutil/cpu.h>
 #include <libavutil/opt.h>
 #include <libswscale/swscale.h>
 }
@@ -265,11 +266,19 @@ struct VideoWriter::Encoder
 			avcodec::av_opt_set(c->priv_data, "profile", "high", 0);
 			/* This FFmpeg does not tell x264 about the colors. Players guess
 			 * the same for a big picture, but not all of them for a small one. */
+			std::string sOptions =
+			  "colorprim=bt709:transfer=bt709:colormatrix=bt709:fullrange=off";
+			/* Above 51 x264 blurs the picture to save bits, and its AVX2 code
+			 * for that crashes in our Windows DLL (memory not aligned to 32
+			 * bytes). */
+			sOptions += ":qpmax=51";
+#ifdef _WIN32
+			// the same could wait in other AVX2 functions of that DLL
+			if (avcodec::av_get_cpu_flags() & AV_CPU_FLAG_AVX)
+				sOptions += ":asm=AVX";
+#endif
 			avcodec::av_opt_set(
-			  c->priv_data,
-			  "x264opts",
-			  "colorprim=bt709:transfer=bt709:colormatrix=bt709:fullrange=off",
-			  0);
+			  c->priv_data, "x264opts", sOptions.c_str(), 0);
 			if (m_Output.iVideoBitrate <= 0)
 				avcodec::av_opt_set(c->priv_data,
 									"crf",
