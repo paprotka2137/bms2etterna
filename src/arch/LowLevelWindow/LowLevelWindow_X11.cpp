@@ -51,6 +51,10 @@ calcRandRRefresh(unsigned long iPixelClock, int iHTotal, int iVTotal)
 {
 	// Pixel Clock divided by total pixels in mode,
 	// not just those onscreen!
+	// a virtual display (Xvfb, some VNC servers) has modes without timings:
+	// 0 is an unknown rate
+	if (iHTotal <= 0 || iVTotal <= 0)
+		return 0;
 	return (iPixelClock) / (iHTotal * iVTotal);
 }
 
@@ -486,7 +490,7 @@ LowLevelWindow_X11::TryVideoMode(const VideoModeParams& p, bool& bNewDeviceOut)
 					if ((p.rate != REFRESH_DEFAULT &&
 						 fTempDiff < fRefreshDiff) ||
 						(p.rate == REFRESH_DEFAULT &&
-						 fTempRefresh > fRefreshRate)) {
+						 (mode == None || fTempRefresh > fRefreshRate))) {
 						int j;
 						// Ensure that the output supports the mode
 						for (j = 0; j < tgtOutInfo->nmode; j++)
@@ -502,7 +506,9 @@ LowLevelWindow_X11::TryVideoMode(const VideoModeParams& p, bool& bNewDeviceOut)
 					}
 				}
 			}
-			rate = roundf(fRefreshRate);
+			// an unknown rate leaves the 60 from above
+			if (fRefreshRate >= 1)
+				rate = roundf(fRefreshRate);
 
 			g_usedCrtc = tgtOutCrtc;
 			g_originalRandRMode = oldConf->mode;
