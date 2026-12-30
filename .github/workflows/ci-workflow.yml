@@ -143,6 +143,9 @@ jobs:
           repository: etternagame/CrashpadTools
           path: tools
 
+      - name: Check the shuffles
+        run: clang++ -std=c++20 -O2 main/.ci/shuffle_check.cpp -o shuffle_check && ./shuffle_check
+
       - name: Install Vulkan SDK
         shell: bash
         run: |
@@ -172,7 +175,7 @@ jobs:
       - name: Update CPack Environment
         if: ${{matrix.cfg.dist}}
         run: |
-          echo "ETT_MAC_SYS_NAME=M1" >> $GITHUB_ENV
+          echo "ETT_MAC_SYS_NAME=Apple-Silicon-M1" >> $GITHUB_ENV
 
       - name: Generate CMake
         run: mkdir main/build && cd main/build && cmake -DCMAKE_BUILD_TYPE=RelWithDebInfo -DWITH_CRASHPAD=OFF -DWITH_VULKAN=OFF -DBUILD_TESTS=FALSE -DBUILD_EXAMPLES=FALSE -G Ninja ..
@@ -190,6 +193,18 @@ jobs:
         with:
           name: "Etterna - macOS aarch64"
           path: '${{github.workspace}}/main/build/*.dmg'
+
+      - name: Check the package
+        if: ${{matrix.cfg.dist}}
+        run: main/.ci/mac_check_package.sh main/build/*.dmg arm64 mac_check
+
+      - name: Upload the package check
+        if: ${{always() && matrix.cfg.dist}}
+        uses: actions/upload-artifact@v4
+        with:
+          name: "Mac package check - aarch64"
+          path: mac_check
+          if-no-files-found: ignore
 
       - name: Update Environment Variables
         if: ${{matrix.cfg.dist}}
@@ -260,6 +275,9 @@ jobs:
           repository: etternagame/CrashpadTools
           path: tools
 
+      - name: Check the shuffles
+        run: clang++ -std=c++20 -O2 main/.ci/shuffle_check.cpp -o shuffle_check && ./shuffle_check
+
       - name: Setup Crashpad
         shell: bash
         run: |
@@ -280,7 +298,7 @@ jobs:
       - name: Update CPack Environment
         if: ${{matrix.cfg.dist}}
         run: |
-          echo "ETT_MAC_SYS_NAME=Darwin-x64" >> $GITHUB_ENV
+          echo "ETT_MAC_SYS_NAME=Intel-Darwin-x64" >> $GITHUB_ENV
 
       - name: Generate CMake
         run: mkdir main/build && cd main/build && cmake -DOPENSSL_ROOT_DIR=/usr/local/opt/openssl -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTS=FALSE -DBUILD_EXAMPLES=FALSE -DWITH_VULKAN=OFF -G Ninja ..
@@ -298,6 +316,18 @@ jobs:
         with:
           name: "Etterna - macOS x64"
           path: '${{github.workspace}}/main/build/*.dmg'
+
+      - name: Check the package
+        if: ${{matrix.cfg.dist}}
+        run: main/.ci/mac_check_package.sh main/build/*.dmg x86_64 mac_check
+
+      - name: Upload the package check
+        if: ${{always() && matrix.cfg.dist}}
+        uses: actions/upload-artifact@v4
+        with:
+          name: "Mac package check - x64"
+          path: mac_check
+          if-no-files-found: ignore
 
       - name: Update Environment Variables
         if: ${{matrix.cfg.dist}}
@@ -341,6 +371,8 @@ jobs:
         if: ${{ matrix.cfg.dist && github.event_name == 'release' && github.event.action == 'published' }}
         with:
           files: ${{github.workspace}}/main/build/*.dmg
+  # its runner is Apple Silicon, so this is an Apple Silicon package too, not
+  # one for old Macs with Intel
   macos_high_sierra:
     name: macOS 10.x (Legacy) via ${{matrix.cfg.name}} Runner
     runs-on: ${{matrix.cfg.os}}
@@ -367,6 +399,9 @@ jobs:
           repository: etternagame/CrashpadTools
           path: tools
 
+      - name: Check the shuffles
+        run: clang++ -std=c++20 -O2 main/.ci/shuffle_check.cpp -o shuffle_check && ./shuffle_check
+
       - name: Install Vulkan SDK
         shell: bash
         run: |
@@ -391,7 +426,7 @@ jobs:
       - name: Update CPack Environment
         if: ${{matrix.cfg.dist}}
         run: |
-          echo "ETT_MAC_SYS_NAME=High-Sierra" >> $GITHUB_ENV
+          echo "ETT_MAC_SYS_NAME=Apple-Silicon-legacy" >> $GITHUB_ENV
 
       - name: Generate CMake
         run: mkdir main/build && cd main/build && cmake -DOPENSSL_ROOT_DIR=/usr/local/opt/openssl -DWITH_CRASHPAD=OFF -DWITH_VULKAN=OFF -DBUILD_TESTS=FALSE -DBUILD_EXAMPLES=FALSE -DCMAKE_BUILD_TYPE=RelWithDebInfo -G Ninja ..
@@ -407,8 +442,20 @@ jobs:
         if: ${{matrix.cfg.dist}}
         uses: actions/upload-artifact@v4
         with:
-          name: "Etterna - OSX High Sierra (Legacy)"
+          name: "Etterna - macOS aarch64 (legacy job)"
           path: '${{github.workspace}}/main/build/*.dmg'
+
+      - name: Check the package
+        if: ${{matrix.cfg.dist}}
+        run: main/.ci/mac_check_package.sh main/build/*.dmg arm64 mac_check
+
+      - name: Upload the package check
+        if: ${{always() && matrix.cfg.dist}}
+        uses: actions/upload-artifact@v4
+        with:
+          name: "Mac package check - legacy"
+          path: mac_check
+          if-no-files-found: ignore
 
       - name: Update Environment Variables
         if: ${{matrix.cfg.dist}}

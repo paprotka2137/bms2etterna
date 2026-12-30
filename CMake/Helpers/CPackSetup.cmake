@@ -11,7 +11,7 @@ set(CPACK_COMPONENT_ETTERNA_REQUIRED TRUE)  # Require Etterna component to be in
 set(INSTALL_DIR "Etterna" CACHE STRING "Output directory for built game")
 set(ASSET_DIR "${INSTALL_DIR}" CACHE STRING "Output directory for game assets")
 
-if(UNIX)
+if(UNIX AND NOT APPLE)
     set_target_properties(Etterna PROPERTIES
         INSTALL_RPATH "\$ORIGIN:\$ORIGIN/../lib:\$ORIGIN/ffmpeg"
         INSTALL_RPATH_USE_LINK_PATH TRUE
@@ -94,7 +94,28 @@ elseif(APPLE)
         set(CPACK_SYSTEM_NAME "$ENV{ETT_MAC_SYS_NAME}")
     endif()
 
+    # everything the game loads besides macOS's own libraries is in the bundle
+    set_target_properties(Etterna PROPERTIES
+        INSTALL_RPATH "@executable_path/../Frameworks"
+        INSTALL_RPATH_USE_LINK_PATH FALSE)
     install(TARGETS Etterna COMPONENT Etterna DESTINATION Etterna)
+    set(ETT_APP "${INSTALL_DIR}/$<TARGET_FILE_NAME:Etterna>.app")
+    if(SUPPORT_DISCORD_SDK)
+        install(FILES "${PROJECT_SOURCE_DIR}/extern/discord/lib/release/libdiscord_partner_sdk.dylib"
+                COMPONENT Etterna DESTINATION "${ETT_APP}/Contents/Frameworks")
+    endif()
+    # ad-hoc signature, after the last change to the files: installing changes
+    # the program's rpath, and Apple Silicon doesn't start a program whose
+    # signature doesn't match. The libraries first, then the bundle around them.
+    install(CODE "
+        set(app \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/${ETT_APP}\")
+        file(GLOB libs \"\${app}/Contents/Frameworks/*.dylib\")
+        foreach(f IN LISTS libs app)
+            execute_process(COMMAND codesign --force --sign - \"\${f}\" RESULT_VARIABLE res)
+            if(NOT res EQUAL 0)
+                message(FATAL_ERROR \"codesign failed on \${f}: \${res}\")
+            endif()
+        endforeach()" COMPONENT Etterna)
     if(WITH_CRASHPAD AND TARGET crashpad)
         install(FILES ${PROJECT_BINARY_DIR}/gn_crashpad/crashpad_handler
                 COMPONENT Etterna DESTINATION ${INSTALL_DIR}
