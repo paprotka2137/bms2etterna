@@ -17,6 +17,7 @@
 #include "Etterna/Singletons/ScoreManager.h"
 #include "Etterna/Singletons/SongManager.h"
 
+#include "Etterna/Globals/rngthing.h"
 #include "rapidjson/document.h"
 
 // STL
@@ -184,6 +185,9 @@ Replay::GetNoteData(Steps* pSteps, bool bTransform)
 		pSteps = GetSteps();	
 	}
 	if (pSteps != nullptr) {
+		if (bTransform) {
+			MatchShuffle(pSteps);
+		}
 		auto noteData = pSteps->GetNoteData();
 
 		if (mods.empty()) {
@@ -233,6 +237,114 @@ Replay::GetNoteData(Steps* pSteps, bool bTransform)
 	// empty notedata
 	NoteData tmp;
 	return tmp;
+}
+
+void
+Replay::MatchShuffle(Steps* pSteps)
+{
+	if (shuffleMatched || rngSeed == 0) {
+		return;
+	}
+	// from 0.3.0 the lanes are the same on every system. Only the 2P side of a
+	// play on a room's seed before that depended on it
+	const auto columns = GAMEMAN->GetStepsTypeInfo(pSteps->m_StepsType).iNumTracks;
+	if (is_room_seed(rngSeed) && columns != 10 && columns != 16) {
+		shuffleMatched = true;
+		return;
+	}
+	if (mods.empty()) {
+		SetHighScoreMods();
+	}
+	PlayerOptions po;
+	po.Init();
+	po.SetForReplay(true);
+	po.FromString(mods);
+	if (!po.UsesSeededBMSArrange() &&
+		!po.m_bTurns[PlayerOptions::TURN_SHUFFLE] &&
+		!po.m_bTurns[PlayerOptions::TURN_SUPER_SHUFFLE] &&
+		!po.m_bTurns[PlayerOptions::TURN_HRAN_SHUFFLE]) {
+		shuffleMatched = true;
+		return;
+	}
+
+	// the row and lane of every note, as it was played
+	std::vector<std::pair<int, int>> notes;
+	{
+		std::ifstream file(getRealFSPath(GetFullPath()), std::ios::binary);
+		std::string line;
+		while (file && getline(file, line)) {
+			std::istringstream ss(line);
+			auto row = 0;
+			auto offset = 0.F;
+			auto track = 0;
+			if (ss >> row >> offset >> track) {
+				notes.emplace_back(row, track);
+			}
+		}
+	}
+	const auto use = [&notes](const std::vector<int>& rows,
+							  const std::vector<int>& tracks) {
+		if (!notes.empty() || rows.size() != tracks.size()) {
+			return;
+		}
+		for (size_t i = 0; i < rows.size(); ++i) {
+			notes.emplace_back(rows[i], tracks[i]);
+		}
+	};
+	use(vOnlineNoteRowVector, vOnlineTrackVector);
+	use(vNoteRowVector, vTrackVector);
+	if (notes.empty()) {
+		for (const auto& e : InputData) {
+			if (e.is_press && e.nearestTapNoterow >= 0) {
+				notes.emplace_back(e.nearestTapNoterow, e.column);
+			}
+		}
+	}
+	if (notes.size() < 5) {
+		return; // nothing loaded yet
+	}
+	shuffleMatched = true;
+
+	auto kept = ShuffleKind::Default;
+	size_t defaultFits = 0;
+	size_t bestFits = 0;
+	for (const auto kind : { ShuffleKind::Default,
+							 ShuffleKind::Libstdcxx,
+							 ShuffleKind::Msvc,
+							 ShuffleKind::Libcxx }) {
+		set_shuffle_kind(rngSeed, kind);
+		const auto nd = GetNoteData(pSteps);
+		size_t fits = 0;
+		for (const auto& [row, track] : notes) {
+			if (track >= 0 && track < nd.GetNumTracks() &&
+				nd.GetTapNote(track, row).type != TapNoteType_Empty) {
+				++fits;
+			}
+		}
+		if (kind == ShuffleKind::Default) {
+			defaultFits = bestFits = fits;
+		} else if (fits > bestFits) {
+			bestFits = fits;
+			kept = kind;
+		}
+	}
+	// only a clear fit counts, otherwise it stays as it is on this system. All
+	// the notes fit the right lanes, unless the chart was changed since: then
+	// they still have to be far ahead
+	const auto ahead = bestFits - defaultFits;
+	if (ahead < 3 + notes.size() / 100 ||
+		(bestFits * 100 < notes.size() * 95 && ahead * 10 < notes.size())) {
+		kept = ShuffleKind::Default;
+	}
+	set_shuffle_kind(rngSeed, kept);
+	Locator::getLogger()->info(
+	  "Replay {}: {} of {} notes fit this system's lanes, {} the best ones, "
+	  "using shuffle {}",
+	  scoreKey,
+	  defaultFits,
+	  notes.size(),
+	  bestFits,
+	  static_cast<int>(kept));
 }
 
 TimingData*

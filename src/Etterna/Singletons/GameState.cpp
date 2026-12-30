@@ -597,6 +597,7 @@ GameState::BeginStage()
 	ResetStageStatistics();
 	if (m_bHasRoomStageSeed) {
 		m_iStageSeed = m_iRoomStageSeed;
+		set_shuffle_kind(m_iStageSeed, ShuffleKind::Default);
 		m_bHasRoomStageSeed = false;
 		Locator::getLogger()->info("Multiplayer /random: using the room seed {}",
 								   m_iStageSeed);
@@ -1352,7 +1353,9 @@ GameState::GetHardestStepsDifficulty() const
 void
 GameState::SetNewStageSeed()
 {
-	m_iStageSeed = g_RandomNumberGenerator();
+	// tagged, so the lanes are the same on every OS (rngthing.h)
+	m_iStageSeed = make_portable_seed(g_RandomNumberGenerator());
+	set_shuffle_kind(m_iStageSeed, ShuffleKind::Default);
 }
 
 bool

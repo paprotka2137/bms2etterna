@@ -284,6 +284,13 @@ BMSLaneOrder(int arrange,
 			 const std::string& customLanes,
 			 int seed,
 			 int numTracks = 7) -> std::string;
+// one side of 10K / DP: seed is that side's, stageSeed the play's
+auto
+BMSLaneOrder(int arrange,
+			 const std::string& customLanes,
+			 int seed,
+			 int numTracks,
+			 int stageSeed) -> std::string;
 // the lane order of any keymode by its column count: 7K and 9K as above,
 // 10K and DP as the two sides' key orders with a space between them
 // ("35241 12345", "3527164 7654321"; the scratch lanes don't move). ""
