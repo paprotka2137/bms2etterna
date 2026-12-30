@@ -33,6 +33,7 @@
 #include "Etterna/Globals/rngthing.h"
 #include "Core/Services/Locator.hpp"
 
+#include <atomic>
 #include <algorithm>
 
 #if !(defined(__linux__) && defined(__aarch64__)) && !defined(SUPPORT_DISCORD_SDK)
@@ -50,7 +51,8 @@ GameState* GAMESTATE = nullptr;
 #ifdef SUPPORT_DISCORD_SDK
 discordpp::Client* DISCORD = nullptr;
 static const auto discord_appid = 378543094531883009;
-static auto discord_thread_running = false;
+static std::atomic<bool> discord_thread_running{ false };
+static std::atomic<bool> discord_thread_done{ true };
 std::unique_ptr<std::thread> discord_thread;
 static std::mutex discord_mut;
 static Preference<bool> DISCORD_ENABLED("EnableDiscord", true);
@@ -62,7 +64,7 @@ static void discordRpcQueue(discordpp::Activity activity) {
 	rpc_queue.push_back(activity);
 }
 
-static void discord_thread_work() {
+static void discord_thread_loop() {
 
 	while (discord_thread_running) {
 
@@ -107,6 +109,24 @@ static void discord_thread_work() {
 
 		discordpp::RunCallbacks();
 		std::this_thread::sleep_for(std::chrono::milliseconds(100));
+	}
+}
+
+static void discord_thread_work() {
+	discord_thread_loop();
+	discord_thread_done = true;
+}
+
+// Before the game ends: the thread must not call the Discord library once the
+// library has shut down, that aborts the game. The wait has a limit, so a
+// Discord that doesn't answer can't keep the game open.
+static void discordStop() {
+	discord_thread_running = false;
+	for (int i = 0; i < 200 && !discord_thread_done; ++i) {
+		std::this_thread::sleep_for(std::chrono::milliseconds(10));
+	}
+	if (!discord_thread_done) {
+		Locator::getLogger()->warn("The Discord thread didn't stop in time");
 	}
 }
 
@@ -238,6 +258,10 @@ GameState::GameState()
 
 GameState::~GameState()
 {
+#ifdef SUPPORT_DISCORD_SDK
+	discordStop();
+#endif
+
 	// Unregister with Lua.
 	LUA->UnsetGlobal("GAMESTATE");
 
@@ -1445,6 +1469,7 @@ GameState::discordInit()
 		}
 
 		discord_thread_running = true;
+		discord_thread_done = false;
 		discord_thread = std::make_unique<std::thread>(discord_thread_work);
 		discord_thread->detach();
 	}
