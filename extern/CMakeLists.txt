@@ -18,6 +18,13 @@ set(BUILD_CURL_EXE OFF CACHE BOOL "" FORCE)    # Tell curl not to build standalo
 set(BUILD_TESTING OFF CACHE BOOL "" FORCE)     # Disable curl testing
 set(CURL_USE_OPENSSL ON CACHE BOOL "" FORCE)  # Require OpenSSL
 set(CURL_USE_LIBPSL OFF CACHE BOOL "" FORCE)
+if(APPLE)
+    # Homebrew has these on the build machine, players' Macs don't
+    set(CURL_BROTLI OFF CACHE STRING "" FORCE)
+    set(CURL_ZSTD OFF CACHE STRING "" FORCE)
+    set(USE_NGHTTP2 OFF CACHE BOOL "" FORCE)
+    set(USE_LIBIDN2 OFF CACHE BOOL "" FORCE)
+endif()
 set(HTTP_ONLY OFF CACHE BOOL "" FORCE)
 add_subdirectory(curl)
 
