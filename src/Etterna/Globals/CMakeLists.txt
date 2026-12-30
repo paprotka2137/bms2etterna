@@ -15,6 +15,7 @@ list(APPEND GLOBAL_FILES_HPP
 	"OptionsBinding.h"
 	"SpecialFiles.h"
 	"rngthing.h"
+	"ShuffleKinds.h"
 	"StepMania.h") # TODO: Refactor into separate main project.
 
 if(NOT APPLE)

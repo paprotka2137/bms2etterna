@@ -3,8 +3,31 @@
 #include "Etterna/Models/Lua/LuaBinding.h"
 
 #include <ctime>
+#include <map>
+#include <mutex>
 
 RandomGen g_RandomNumberGenerator;
+
+static std::mutex g_ShuffleKindsLock;
+static std::map<int, ShuffleKind> g_ShuffleKinds;
+
+void
+set_shuffle_kind(int stageSeed, ShuffleKind kind)
+{
+	const std::lock_guard<std::mutex> lock(g_ShuffleKindsLock);
+	if (kind == ShuffleKind::Default)
+		g_ShuffleKinds.erase(stageSeed);
+	else
+		g_ShuffleKinds[stageSeed] = kind;
+}
+
+auto
+get_shuffle_kind(int stageSeed) -> ShuffleKind
+{
+	const std::lock_guard<std::mutex> lock(g_ShuffleKindsLock);
+	const auto it = g_ShuffleKinds.find(stageSeed);
+	return it == g_ShuffleKinds.end() ? ShuffleKind::Default : it->second;
+}
 
 /* Extend MersenneTwister into Lua space. This is intended to replace
  * math.randomseed and math.random, so we conform to their behavior. */

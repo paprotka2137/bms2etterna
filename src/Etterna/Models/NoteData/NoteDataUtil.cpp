@@ -3066,10 +3066,19 @@ ParseBMSLaneOrder(const std::string& lanes, int n, int* order) -> bool
 	return true;
 }
 
+// the seed of one side of 10K / DP (0: 1P, 1: 2P)
+static auto
+SideSeed(int stageSeed, int side) -> int
+{
+	return static_cast<int>(static_cast<unsigned>(stageSeed) +
+							static_cast<unsigned>(side) * 7919U);
+}
+
 static auto
 BMSArrangeMapping(int arrange,
 				  const std::string& lanes,
 				  int seed,
+				  int stageSeed,
 				  int n,
 				  int* iTakeFromTrack) -> bool
 {
@@ -3088,7 +3097,7 @@ BMSArrangeMapping(int arrange,
 			// never hand back the original order
 			auto same = true;
 			while (same) {
-				seeded_shuffle(&iTakeFromTrack[0], &iTakeFromTrack[n], rnd, seed);
+				seeded_shuffle(&iTakeFromTrack[0], &iTakeFromTrack[n], rnd, seed, stageSeed);
 				same = true;
 				for (auto t = 0; t < n; ++t)
 					if (iTakeFromTrack[t] != t)
@@ -3114,8 +3123,8 @@ BMSArrangeMapping(int arrange,
 				return false;
 			auto same = true;
 			while (same) {
-				seeded_shuffle(&white[0], &white[nw], rnd, seed);
-				seeded_shuffle(&blue[0], &blue[nb], rnd, seed);
+				seeded_shuffle(&white[0], &white[nw], rnd, seed, stageSeed);
+				seeded_shuffle(&blue[0], &blue[nb], rnd, seed, stageSeed);
 				same = true;
 				auto wi = 0, bi = 0;
 				for (auto t = 0; t < n; ++t) {
@@ -3150,10 +3159,20 @@ NoteDataUtil::BMSLaneOrder(int arrange,
 						   int seed,
 						   int numTracks) -> std::string
 {
+	return BMSLaneOrder(arrange, customLanes, seed, numTracks, seed);
+}
+
+auto
+NoteDataUtil::BMSLaneOrder(int arrange,
+						   const std::string& customLanes,
+						   int seed,
+						   int numTracks,
+						   int stageSeed) -> std::string
+{
 	int iTakeFromTrack[MAX_NOTE_TRACKS];
 	if (numTracks > 9 ||
 		!BMSArrangeMapping(
-		  arrange, customLanes, seed, numTracks, iTakeFromTrack))
+		  arrange, customLanes, seed, stageSeed, numTracks, iTakeFromTrack))
 		return "";
 	std::string out;
 	for (auto t = 0; t < numTracks; ++t)
@@ -3249,8 +3268,9 @@ NoteDataUtil::BMSLaneOrderOfKeymode(int arrange,
 	if (numTracks != 10 && numTracks != 16)
 		return "";
 	const auto k = numTracks == 16 ? 7 : 5;
-	const auto p1 = BMSLaneOrder(arrange, customLanes, seed, k);
-	const auto p2 = BMSLaneOrder(arrange2P, customLanes2P, seed + 7919, k);
+	const auto p1 = BMSLaneOrder(arrange, customLanes, seed, k, seed);
+	const auto p2 =
+	  BMSLaneOrder(arrange2P, customLanes2P, SideSeed(seed, 1), k, seed);
 	// a side played as is shows its own order while the other one moves;
 	// a side whose notes move one by one (S/H-RANDOM) has no lane order
 	const std::string same = numTracks == 16 ? "1234567" : "12345";
@@ -3334,7 +3354,8 @@ ApplyBMSArrangeSide(NoteData& nd,
 
 	// new lane t takes the notes of chart lane iTakeFromTrack[t]
 	int iTakeFromTrack[MAX_NOTE_TRACKS];
-	if (!BMSArrangeMapping(arrange, lanes, seed, n, iTakeFromTrack))
+	if (!BMSArrangeMapping(
+		  arrange, lanes, seed, GAMESTATE->m_iStageSeed, n, iTakeFromTrack))
 		return;
 
 	NoteData tempNoteData;
@@ -3424,7 +3445,7 @@ ApplyBMSArrange(NoteData& nd,
 							side == 0 ? po.m_sBMSLanes : lanes2P,
 							iStartIndex,
 							iEndIndex,
-							GAMESTATE->m_iStageSeed + side * 7919,
+							SideSeed(GAMESTATE->m_iStageSeed, side),
 							side == 1 && !po.m_bBMSSharedSeed);
 		for (auto t = 0; t < k; ++t)
 			for (auto it = half.begin(t); it != half.end(t); ++it)

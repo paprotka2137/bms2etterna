@@ -58,6 +58,10 @@ LowLevelWindowVK_X11::NetWMSupported(Display* Dpy, Atom feature) const
 inline float
 calcRandRRefresh(unsigned long iPixelClock, int iHTotal, int iVTotal)
 {
+	// a virtual display (Xvfb, some VNC servers) has modes without timings:
+	// 0 is an unknown rate
+	if (iHTotal <= 0 || iVTotal <= 0)
+		return 0;
 	return (iPixelClock) / (iHTotal * iVTotal);
 }
 
@@ -427,7 +431,7 @@ LowLevelWindowVK_X11::TryVideoMode(const VideoModeParams& p,
 					if ((p.rate != REFRESH_DEFAULT &&
 						 fTempDiff < fRefreshDiff) ||
 						(p.rate == REFRESH_DEFAULT &&
-						 fTempRefresh > fRefreshRate)) {
+						 (mode == None || fTempRefresh > fRefreshRate))) {
 						int j;
 						// Ensure that the output supports the mode
 						for (j = 0; j < tgtOutInfo->nmode; j++)
@@ -443,7 +447,9 @@ LowLevelWindowVK_X11::TryVideoMode(const VideoModeParams& p,
 					}
 				}
 			}
-			rate = roundf(fRefreshRate);
+			// an unknown rate leaves the 60 from above
+			if (fRefreshRate >= 1)
+				rate = roundf(fRefreshRate);
 
 			m_usedCrtc = tgtOutCrtc;
 			m_originalRandRMode = oldConf->mode;

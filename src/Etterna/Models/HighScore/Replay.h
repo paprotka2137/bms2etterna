@@ -420,6 +420,10 @@ class Replay
 	HighScore* GetHighScore() const;
 	Steps* GetSteps() const;
 	NoteData GetNoteData(Steps* pSteps = nullptr, bool bTransform = true);
+
+	/// Older replays of RANDOM plays: finds which system's std::shuffle gives
+	/// the lanes the replay's notes are on, see set_shuffle_kind.
+	void MatchShuffle(Steps* pSteps);
 	TimingData* GetTimingData() const;
 	const Style* GetStyle() const;
 
@@ -535,6 +539,7 @@ class Replay
 	float fGlobalOffset = 0.F;
 	std::string mods{};
 	int rngSeed = 0;
+	bool shuffleMatched = false;
 
 	std::vector<InputDataEvent> InputData{};
 	std::vector<MissReplayResult> vMissReplayDataVector{};
