@@ -66,7 +66,7 @@ RXSettings.groups = {
 	{
 		id = "Interface",
 		keys = {"Language", "Theme", "Sections", "NativeLang", "Banners", "RateSort", "PackProgress",
-			"HelpMenu", "NPSWindow", "InstantSearch", "IgnoreTabInput", "OptionsHint"},
+			"NPSWindow", "InstantSearch", "IgnoreTabInput", "OptionsHint"},
 	},
 	{
 		id = "Input",

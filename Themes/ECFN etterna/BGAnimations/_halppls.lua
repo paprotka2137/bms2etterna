@@ -1,19 +1,11 @@
---Help overlay
-
---Something relevant from the consensual thread heh...
---"10. If you leave it alone for a few seconds it pops up a screen with stupid-high amounts of unhelpful gibberish"
+--Help overlay: opens and closes with F12 only, never on its own
 
 local enabled = false -- is the overlay currently enabled?
-local show = themeConfig:get_data().global.HelpMenu -- whether to show after a certain amount of time as passed
-local showTime = 30 --the "certain amount of time" from above in seconds
-local curTime = GetTimeSinceStart() -- current time
-local lastTime = GetTimeSinceStart() -- last input time
 
 local t -- this is here for a reason
 
 local function input(event)
 	if event.type ~= "InputEventType_Release" then
-		lastTime = GetTimeSinceStart()
 		if event.DeviceInput.button == "DeviceButton_F12" then
 			if not enabled then
 				MESSAGEMAN:Broadcast("ShowHelpOverlay")
@@ -30,22 +22,8 @@ local function input(event)
 	return false
 end
 
-local function Update(self)
-	if show then
-		curTime = GetTimeSinceStart()
-		if (not enabled) and (curTime - lastTime > showTime) then
-			MESSAGEMAN:Broadcast("ShowHelpOverlay")
-			enabled = true
-		end
-	--self:GetChild("Timer"):playcommand("Set")
-	end
-end
-
 t =
 	Def.ActorFrame {
-	InitCommand = function(self)
-		self:SetUpdateFunction(Update)
-	end,
 	OnCommand = function(self)
 		self:diffusealpha(0)
 		SCREENMAN:GetTopScreen():AddInputCallback(input)
@@ -87,15 +65,6 @@ t[#t + 1] =
 		InitCommand = function(self)
 			self:xy(5, SCREEN_HEIGHT - 15):halign(0):valign(1):zoom(0.35)
 			self:settext(THEME:GetString("Tips", "HowToHideThis"))
-		end
-	}
-
-t[#t + 1] =
-	LoadFont("Common Normal") ..
-	{
-		InitCommand = function(self)
-			self:xy(5, SCREEN_HEIGHT - 5):halign(0):valign(1):zoom(0.35)
-			self:settext(THEME:GetString("Tips", "HowToDisableThis"))
 		end
 	}
 
