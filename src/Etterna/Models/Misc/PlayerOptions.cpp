@@ -729,6 +729,10 @@ PlayerOptions::FromString(const std::string& sMultipleMods)
 	for (auto& s : vs) {
 		auto bit = make_lower(s);
 		Trim(bit);
+		// GetString(true) writes an empty noteskin as an empty part, which
+		// FromOneModString can't take
+		if (bit.empty())
+			continue;
 		if (bit == "splitseed") {
 			splitSeed = true;
 			continue;

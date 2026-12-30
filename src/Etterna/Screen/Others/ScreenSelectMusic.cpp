@@ -13,6 +13,7 @@
 #include "Etterna/Actor/Menus/MenuTimer.h"
 #include "Etterna/Models/Misc/StageStats.h"
 #include "Etterna/Models/Misc/PlayerState.h"
+#include "Etterna/Singletons/NoteSkinManager.h"
 #include "Etterna/Singletons/PrefsManager.h"
 #include "Etterna/Singletons/ProfileManager.h"
 #include "Core/Services/Locator.hpp"
@@ -2366,8 +2367,12 @@ class LunaScreenSelectMusic : public Luna<ScreenSelectMusic>
 		  GAMESTATE->m_pPlayerState->m_PlayerOptions.GetPreferred().m_sNoteSkin;
 		auto ft =
 		  GAMESTATE->m_pPlayerState->m_PlayerOptions.GetPreferred().m_FailType;
-		if (ns.empty())
-			ns = CommonMetrics::DEFAULT_NOTESKIN_NAME;
+		// none picked, or one this key mode doesn't have: left empty, so that
+		// NoteField finds one that works, as in normal play. The theme's
+		// default name may not exist here (DivideByZero is dance only) and
+		// closed the game.
+		if (!NOTESKIN->DoesNoteSkinExist(ns))
+			ns.clear();
 		auto usesMirror = potmp.m_bTurns[PlayerOptions::TURN_MIRROR];
 		auto replayRng = hs->GetStageSeed();
 		auto hsMods = hs->GetModifiers();
