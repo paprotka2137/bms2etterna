@@ -153,7 +153,7 @@ local t = Def.ActorFrame {
 	end,
 	ShowCommand = function(self)
 		local label, order = current()
-		self:visible(label ~= nil)
+		self:visible(label ~= nil and MovableIsOn("LaneOrder"))
 	end,
 	LoadFont("Common Normal") .. {
 		InitCommand = function(self)

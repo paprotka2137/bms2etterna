@@ -70,6 +70,8 @@ local defaultGameplaySizes = {
 	NotefieldWidth = 1.0,
 	NotefieldHeight = 1.0,
 	NotefieldSpacing = 0.0,
+	NotefieldNoteWidth = 1.0, -- the notes (lanes follow the width), on top of the notefield's size
+	NotefieldNoteHeight = 1.0,
 	NotefieldGap = 0.0, -- DP / 10K: gap between the 1P and 2P halves, pixels
 	LeaderboardWidth = 1.0,
 	LeaderboardHeight = 1.0,
@@ -103,6 +105,14 @@ local defaultConfig = {
 	PacemakerTarget = "GOAL", -- 7k: A- .. AAA+, MAX, NEXT, MYBEST, GOAL (TargetGoal %)
 	PacemakerRival = "", -- 7k: a rival's nick: pace against their best EX on the chart ("" = off)
 	JudgeCounter = true,
+	-- shown in gameplay, turned on and off in Customize Gameplay
+	ShowLifeBar = true,
+	ShowBPM = true,
+	ShowMusicRate = true,
+	ShowLaneOrder = true,
+	ShowO2JamPills = true,
+	ShowBMSSongInfo = true,
+	ShowBMSProgress = true,
 	ErrorBar = 1,
 	leaderboardEnabled = false,
 	PlayerInfo = true,
@@ -119,8 +129,9 @@ local defaultConfig = {
 	JudgmentSkin = "", -- 7k: folder in JudgmentSkins/, "" for the LR2 style text
 	ComboSkin = "", -- 7k: folder in ComboSkins/ (digits after the judgment), "" for text
 	ComboText = true,
-	-- DP / 10K: judgment and combo under the side the note was on
-	SplitJudgment = false,
+	-- DP / 10K: judgment and combo under the side the note was on (on for new
+	-- players; configs saved before DefaultsVersion keep theirs, see load)
+	SplitJudgment = true,
 	-- 7k: 0 the Etterna combo (number + COMBO), 1 BMS style (the number right
 	-- after the judgment, flashing with it, like LR2)
 	ComboStyle = 0,
@@ -128,12 +139,15 @@ local defaultConfig = {
 	-- res extensa: ReceptorSize, LaneCover and LaneCoverHeight per key mode (getCurrentKeyMode);
 	-- the fields above hold the current key mode's, syncKeyModeSettings swaps them. set: the
 	-- key mode has its own values yet (one never played starts with the current ones)
+	-- JudgmentSkin and ComboSkin go per key mode too (Scripts/KeyModeSettings.lua). DP
+	-- ("16K") has its own defaults for new players: 60% receptors, the LR2 judgment
+	-- and combo; the lane cover still comes from the key mode played before.
 	KeyModeSettingsKM = "7K",
 	KeyModeSettings = {
 		["7K"] = {set = false, ReceptorSize = 100, LaneCover = 0, LaneCoverHeight = 10},
 		["9K"] = {set = false, ReceptorSize = 100, LaneCover = 0, LaneCoverHeight = 10},
 		["10K"] = {set = false, ReceptorSize = 100, LaneCover = 0, LaneCoverHeight = 10},
-		["16K"] = {set = false, ReceptorSize = 100, LaneCover = 0, LaneCoverHeight = 10},
+		["16K"] = {set = true, ReceptorSize = 60, JudgmentSkin = "LR2 default", ComboSkin = "LR2 default"},
 	},
 	ErrorBarCount = 30,
 	BackgroundType = 1,
@@ -143,6 +157,13 @@ local defaultConfig = {
 	-- res extensa: the DP gap default (DP_DEFAULT_GAP) was put into configs
 	-- saved before it existed, once
 	DPGapDefaulted = false,
+	-- res extensa: 1 = made with the new player defaults (downscroll comes from
+	-- the program, DP's above, Split Judgment on); configs saved before it get 0
+	-- and keep what they had (see playerConfig.load)
+	DefaultsVersion = 1,
+	-- ECFN etterna: a new player starts on the res-extensa noteskin (see
+	-- LoadProfileCustom); true once that was decided for this profile
+	NoteSkinDefaulted = false,
 	CustomEvaluationWindowTimings = false,
 	PracticeMode = false,
 	GameplayXYCoordinates = {
@@ -239,6 +260,42 @@ playerConfig.load = function(self, slot)
 	end
 	force_table_elements_to_match_type = tmp
 	local data = tmp2(self, slot)
+	-- res extensa: a config saved before the new player defaults (no
+	-- DefaultsVersion in its file) keeps what it had: the fields it lacks were
+	-- just filled from the new defaults, they get the old ones back. Split
+	-- Judgment was off; a key mode it never had stays unset (it starts with
+	-- the current values, as before); the judgment and combo skin, global
+	-- before, go to every key mode as they are now.
+	if type(data) == "table" and type(x) == "table" and next(x) ~= nil and x.DefaultsVersion == nil then
+		if x.SplitJudgment == nil then
+			data.SplitJudgment = false
+		end
+		local rawKM = type(x.KeyModeSettings) == "table" and x.KeyModeSettings or {}
+		for km, kms in pairs(type(data.KeyModeSettings) == "table" and data.KeyModeSettings or {}) do
+			if type(kms) == "table" then
+				local r = rawKM[km]
+				if type(r) ~= "table" then
+					kms.set = false
+				end
+				if type(r) ~= "table" or r.ReceptorSize == nil then
+					kms.ReceptorSize = tonumber(data.ReceptorSize) or 100
+				end
+				if type(r) ~= "table" or r.JudgmentSkin == nil then
+					kms.JudgmentSkin = data.JudgmentSkin
+				end
+				if type(r) ~= "table" or r.ComboSkin == nil then
+					kms.ComboSkin = data.ComboSkin
+				end
+			end
+		end
+		data.DefaultsVersion = 0
+		self:set_dirty(slot)
+	end
+	-- ECFN etterna: a config saved before NoteSkinDefaulted keeps its noteskin
+	if type(data) == "table" and type(x) == "table" and next(x) ~= nil and x.NoteSkinDefaulted == nil then
+		data.NoteSkinDefaulted = true
+		self:set_dirty(slot)
+	end
 	-- configs saved before the DP gap default had 0 there: give them the
 	-- default once (a gap set in Customize Gameplay later is kept, 0 too)
 	if type(data) == "table" and not data.DPGapDefaulted then
@@ -266,7 +323,46 @@ function LoadProfileCustom(profile, dir)
 
 	if pn then
 		local conf = playerConfig:load(pn_to_profile_slot(pn))
+		defaultNewPlayerNoteSkin(pn, profile, dir, conf)
 	end
+end
+
+-- ECFN etterna: the theme's noteskin default is still DivideByZero (the
+-- _fallback metric), and the game does not save the default noteskin in a
+-- profile's modifiers, so changing that metric would move every player who
+-- never picked a noteskin. Instead a new player gets res-extensa written
+-- into their options once, on their first profile load in this theme (the
+-- profile then saves it like a noteskin they picked). New: no config of this
+-- theme yet, no other theme's settings in the profile folder and no song
+-- played; everyone else keeps what they had.
+local NEW_PLAYER_NOTESKIN = "res-extensa"
+function defaultNewPlayerNoteSkin(pn, profile, dir, conf)
+	if type(conf) ~= "table" or conf.NoteSkinDefaulted ~= false then
+		return
+	end
+	local slot = pn_to_profile_slot(pn)
+	conf.NoteSkinDefaulted = true
+	playerConfig:set_dirty(slot)
+	local fresh = true
+	pcall(function()
+		if (profile:GetTotalNumSongsPlayed() or 0) > 0 or (profile:GetTotalSessions() or 0) > 0 then
+			fresh = false
+		end
+	end)
+	local own = THEME:GetRealThemeDisplayName() .. "_settings"
+	for _, d in ipairs(FILEMAN:GetDirListing(dir, true, false) or {}) do
+		if d:sub(-9) == "_settings" and d ~= own then
+			fresh = false
+		end
+	end
+	if not fresh or not NOTESKIN:DoesNoteSkinExist(NEW_PLAYER_NOTESKIN) then
+		return
+	end
+	local po = GAMESTATE:GetPlayerState(pn):GetPlayerOptions("ModsLevel_Preferred")
+	if po:NoteSkin() ~= THEME:GetMetric("Common", "DefaultNoteSkinName") then
+		return
+	end
+	GAMESTATE:ApplyPreferredModifiers(pn, NEW_PLAYER_NOTESKIN)
 end
 
 function SaveProfileCustom(profile, dir)

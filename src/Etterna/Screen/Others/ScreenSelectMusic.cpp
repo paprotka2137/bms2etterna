@@ -39,6 +39,7 @@
 #include "Etterna/Actor/Gameplay/Player.h"
 #include "Etterna/Models/NoteData/NoteDataUtil.h"
 #include "Etterna/Singletons/ReplayManager.h"
+#include "Etterna/Singletons/ReplayRender.h"
 #include "Etterna/Screen/Others/ScreenPrompt.h"
 
 #include <filesystem>
@@ -596,21 +597,8 @@ ScreenSelectMusic::Input(const InputEventPlus& input)
 				   input.type == IET_FIRST_PRESS) {
 			DifferentialReload();
 			return true;
-		} else if (bHoldingCtrl && c == 'O' && m_MusicWheel.IsSettled() &&
-				   input.type == IET_FIRST_PRESS) {
-			auto opposite = !GAMESTATE->IsPracticeMode();
-			// don't allow changing practice mode if online
-			auto online =
-			  NSMAN->isSMOnline && NSMAN->loggedIn && NSMAN->IsETTP();
-			opposite = opposite && !online;
-			// this function handles the same above logic for online toggling
-			GAMESTATE->TogglePracticeMode(opposite);
-
-			if (opposite)
-				SCREENMAN->SystemMessage("Practice Mode On");
-			else
-				SCREENMAN->SystemMessage("Practice Mode Off");
-			return true;
+		// res extensa: Ctrl+O is the theme's settings panel now; practice
+		// mode is turned on in the player options (user asked 2026-12-28)
 		} else if (bHoldingCtrl && c == 'S' && m_MusicWheel.IsSettled() &&
 				   input.type == IET_FIRST_PRESS) {
 
@@ -984,6 +972,9 @@ ScreenSelectMusic::ChangeSteps(PlayerNumber pn, int dir)
 	ASSERT(GAMESTATE->IsHumanPlayer(pn));
 
 	if (GAMESTATE->m_pCurSong) {
+		// (a song reloaded from a changed file can have no charts to show)
+		if (m_vpSteps.empty())
+			return;
 		m_iSelection += dir;
 		if (WRAP_CHANGE_STEPS) {
 			wrap(m_iSelection, m_vpSteps.size());
@@ -1422,6 +1413,30 @@ ScreenSelectMusic::SelectCurrent(PlayerNumber pn, GameplayMode mode)
 	return false;
 }
 
+// moves the wheel to the song of these steps and picks exactly these steps
+// (a BMS dan course's first chart). False when the wheel doesn't have the
+// song or the song's playable charts don't have the steps.
+bool
+ScreenSelectMusic::PickSongAndSteps(Steps* steps)
+{
+	if (steps == nullptr || m_SelectionState == SelectionState_Finalized)
+		return false;
+	auto* song = SONGMAN->GetSongByChartkey(steps->GetChartKey());
+	if (song == nullptr || !m_MusicWheel.SelectSong(song))
+		return false;
+	ClearMessageQueue(SM_SongChanged);
+	GAMESTATE->m_PreferredDifficulty.Set(steps->GetDifficulty());
+	AfterMusicChange();
+	for (auto i = 0; i < static_cast<int>(m_vpSteps.size()); ++i) {
+		if (m_vpSteps[i] == steps) {
+			m_iSelection = i;
+			break;
+		}
+	}
+	AfterStepsOrTrailChange();
+	return GAMESTATE->m_pCurSteps == steps;
+}
+
 bool
 ScreenSelectMusic::StartLiveSpectate(Steps* steps)
 {
@@ -1845,6 +1860,10 @@ ScreenSelectMusic::ReloadCurrentSong()
 			}
 		}
 
+		// the selected chart can be gone from the file, or have become another
+		if (to_reload->GetAllSteps() != stepses)
+			AfterMusicChange();
+
 		MESSAGEMAN->Broadcast(Message_ReloadedCurrentSong);
 		m_MusicWheel.RebuildWheelItems(0);
 		return true;
@@ -1857,7 +1876,10 @@ ScreenSelectMusic::ReloadCurrentPack()
 {
 	auto to_reload = GAMESTATE->m_pCurSong;
 	if (to_reload != nullptr) {
+		const auto stepses = to_reload->GetAllSteps();
 		SONGMAN->ForceReloadSongGroup(to_reload->m_sGroupName);
+		if (to_reload->GetAllSteps() != stepses)
+			AfterMusicChange();
 
 		m_MusicWheel.RebuildWheelItems(0);
 
@@ -2157,11 +2179,13 @@ class LunaScreenSelectMusic : public Luna<ScreenSelectMusic>
 		return 1;
 	}
 
-	// StartBMSCourse(id, name, {chartkey, ...}): plays a BMS dan course
-	// (LR2 / beatoraja 段位認定). Every chart at 1.0x, one course gauge
-	// carried over the songs (CLASS, or EX CLASS on HARD, EX HARD CLASS on
-	// EX HARD / DEATH), no lane random (mirror is allowed). Returns true, or
-	// false and the reason.
+	// StartBMSCourse(id, name, {chartkey, ...}[, randomAllowed]): plays a BMS
+	// dan course (LR2 / beatoraja 段位認定). Every chart at 1.0x, one course
+	// gauge carried over the songs (CLASS, or EX CLASS on HARD, EX HARD CLASS
+	// on EX HARD / DEATH), no lane random (mirror is allowed) unless the
+	// course is grade_random. All charts of one key mode (7k or DP); the
+	// first chart is picked exactly, so the style fits the course. Returns
+	// true, or false and the reason.
 	static int StartBMSCourse(T* p, lua_State* L)
 	{
 		const std::string id = SArg(1);
@@ -2187,6 +2211,10 @@ class LunaScreenSelectMusic : public Luna<ScreenSelectMusic>
 			ch.rate = 1.F;
 			if (!ch.loaded || ch.songptr == nullptr || ch.stepsptr == nullptr)
 				return fail("a chart of the course is not loaded");
+			if (!pl.chartlist.empty() &&
+				pl.chartlist[0].stepsptr->m_StepsType !=
+				  ch.stepsptr->m_StepsType)
+				return fail("the charts of the course are of different key modes");
 			pl.Add(ch);
 		}
 		if (pl.chartlist.empty())
@@ -2194,12 +2222,14 @@ class LunaScreenSelectMusic : public Luna<ScreenSelectMusic>
 		if (GAMESTATE->GetGameplayMode() != GameplayMode_Normal)
 			return fail("not in practice or replay");
 
-		// grade_mirror: off or mirror only
+		// grade_mirror: off or mirror only; grade_random: any lane order
+		const auto randomAllowed = lua_toboolean(L, 4) != 0;
 		const auto& po = GAMESTATE->m_pPlayerState->m_PlayerOptions.GetPreferred();
-		if ((po.m_BMSArrange != BMSArrange_Off &&
-			 po.m_BMSArrange != BMSArrange_Mirror) ||
-			(po.m_bBMSArrange2P && po.m_BMSArrange2P != BMSArrange_Off &&
-			 po.m_BMSArrange2P != BMSArrange_Mirror))
+		if (!randomAllowed &&
+			((po.m_BMSArrange != BMSArrange_Off &&
+			  po.m_BMSArrange != BMSArrange_Mirror) ||
+			 (po.m_bBMSArrange2P && po.m_BMSArrange2P != BMSArrange_Off &&
+			  po.m_BMSArrange2P != BMSArrange_Mirror)))
 			return fail("random lanes are not allowed in a dan course (mirror is)");
 		for (auto t : { PlayerOptions::TURN_SHUFFLE,
 						PlayerOptions::TURN_SOFT_SHUFFLE,
@@ -2208,6 +2238,10 @@ class LunaScreenSelectMusic : public Luna<ScreenSelectMusic>
 			if (po.m_bTurns[t])
 				return fail("shuffle is not allowed in a dan course");
 		}
+
+		// the first chart exactly, so the style is the course's key mode
+		if (!p->PickSongAndSteps(pl.chartlist[0].stepsptr))
+			return fail("the first chart of the course can't be picked (is it hidden by the key mode?)");
 
 		auto& c = SONGMAN->bmsCourse;
 		c = SongManager::BMSCourse();
@@ -2231,7 +2265,6 @@ class LunaScreenSelectMusic : public Luna<ScreenSelectMusic>
 
 		SONGMAN->playlistcourse = "";
 		GAMESTATE->isplaylistcourse = true;
-		p->GetMusicWheel()->SelectSong(pl.chartlist[0].songptr);
 		GAMESTATE->m_SongOptions.GetPreferred().m_fMusicRate = 1.F;
 		MESSAGEMAN->Broadcast("RateChanged");
 		p->SelectCurrent(PLAYER_1);
@@ -2354,6 +2387,33 @@ class LunaScreenSelectMusic : public Luna<ScreenSelectMusic>
 
 		// success
 		lua_pushboolean(L, true);
+		return 1;
+	}
+
+	/* RenderReplay(highscore, options): PlayReplay, but into a video file in
+	 * Videos/. options (all can be left out): fps (60), result (seconds of the
+	 * result screen, 6), discord (true: a second file small enough for
+	 * Discord). See Singletons/ReplayRender.h. */
+	static int RenderReplay(T* p, lua_State* L)
+	{
+		ReplayRender::Options options;
+		if (lua_istable(L, 2)) {
+			lua_getfield(L, 2, "fps");
+			options.iFPS = luaL_optinteger(L, -1, options.iFPS);
+			lua_getfield(L, 2, "result");
+			options.fResultSeconds = static_cast<float>(
+			  luaL_optnumber(L, -1, options.fResultSeconds));
+			lua_getfield(L, 2, "discord");
+			options.bDiscord = lua_toboolean(L, -1) != 0;
+			lua_pop(L, 3);
+		}
+		if (!ReplayRender::IsAvailable()) {
+			lua_pushboolean(L, 0);
+			return 1;
+		}
+		PlayReplay(p, L);
+		if (lua_toboolean(L, -1) != 0)
+			ReplayRender::Arm(options);
 		return 1;
 	}
 
@@ -2483,6 +2543,7 @@ class LunaScreenSelectMusic : public Luna<ScreenSelectMusic>
 		ADD_METHOD(StartPlaylistAsCourse);
 		ADD_METHOD(StartBMSCourse);
 		ADD_METHOD(PlayReplay);
+		ADD_METHOD(RenderReplay);
 		ADD_METHOD(StartLiveSpectate);
 		ADD_METHOD(ShowEvalScreenForScore);
 		ADD_METHOD(SetSampleMusicPosition);

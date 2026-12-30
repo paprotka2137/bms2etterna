@@ -442,7 +442,7 @@ ParseNoteData(std::string& step1,
 								newNoteData.SetTapNote(
 								  iCol2, iIndex, TAP_ORIGINAL_HOLD_HEAD);
 						}
-					} while (jump);
+					} while (jump && i < sStepData.size());
 					fCurrentBeat += fCurrentIncrementer;
 				} break;
 			}

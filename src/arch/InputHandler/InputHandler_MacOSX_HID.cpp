@@ -1,4 +1,5 @@
 #include "Etterna/Globals/global.h"
+#include "RageUtil/Misc/RageTimer.h"
 #include "Core/Services/Locator.hpp"
 #include "InputHandler_MacOSX_HID.h"
 #include "Etterna/Models/Misc/Foreach.h"
@@ -24,7 +25,7 @@ InputHandler_MacOSX_HID::QueueCallback(void* target,
 	// The result seems useless as you can't actually return anything...
 	// refcon is the Device number
 
-	auto now = std::chrono::steady_clock::now();
+	auto now = RageTimer::Now();
 	InputHandler_MacOSX_HID* This = (InputHandler_MacOSX_HID*)target;
 	IOHIDQueueInterface** queue = (IOHIDQueueInterface**)sender;
 	IOHIDEventStruct event;
@@ -186,8 +187,20 @@ GetMatchingDictionary(int usagePage, int usage)
 	CFNumberRef usagePageRef = CFInt(usagePage);
 	CFNumberRef usageRef = CFInt(usage);
 
-	CFDictionarySetValue(dict, CFSTR(kIOHIDPrimaryUsagePageKey), usagePageRef);
-	CFDictionarySetValue(dict, CFSTR(kIOHIDPrimaryUsageKey), usageRef);
+	if (usagePage == kHIDPage_GenericDesktop &&
+		usage == kHIDUsage_GD_Keyboard) {
+		/* Match every interface that contains a keyboard, not only those where
+		 * the keyboard is listed first. NKRO keyboards often send the keys past
+		 * the 6th on a second interface whose primary usage is a mouse or media
+		 * keys; matching on the primary usage never opens it. */
+		CFDictionarySetValue(
+		  dict, CFSTR(kIOHIDDeviceUsagePageKey), usagePageRef);
+		CFDictionarySetValue(dict, CFSTR(kIOHIDDeviceUsageKey), usageRef);
+	} else {
+		CFDictionarySetValue(
+		  dict, CFSTR(kIOHIDPrimaryUsagePageKey), usagePageRef);
+		CFDictionarySetValue(dict, CFSTR(kIOHIDPrimaryUsageKey), usageRef);
+	}
 
 	// Cleanup after ourselves
 	CFRelease(usagePageRef);

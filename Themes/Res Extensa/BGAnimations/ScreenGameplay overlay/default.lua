@@ -16,6 +16,8 @@ end
 t[#t + 1] = LoadActor("leaderboard.lua")
 -- 7k: the lane order this song plays on
 t[#t + 1] = LoadActor("lanes")
+-- 7k: SV, notes follow the chart's BPM changes (shift options)
+t[#t + 1] = LoadActor("svscroll")
 -- 7k: the ECFN score graph (pacemaker)
 t[#t + 1] = LoadActor("pacemaker")
 -- 7k: BMS style song info + progress bar (Progress Style = BMS)

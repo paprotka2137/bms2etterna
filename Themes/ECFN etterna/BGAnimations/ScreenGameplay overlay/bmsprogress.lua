@@ -165,6 +165,7 @@ local info = Def.ActorFrame {
 	OnCommand = function(self)
 		infoPlace(self)
 		self:zoom(mvals().BMSSongInfoZoom or 1)
+		self:visible(MovableIsOn("BMSSongInfo"))
 		infoRefresh(self)
 	end,
 	DoneLoadingNextSongMessageCommand = function(self)
@@ -296,6 +297,7 @@ local bar = Def.ActorFrame {
 		local mv = mvals()
 		layout(mv.BMSProgressWidth, mv.BMSProgressHeight)
 		barPlace(self)
+		self:visible(MovableIsOn("BMSProgress"))
 		local border = self:GetChild("Border")
 		if border then
 			border:playcommand("ChangeWidth", {val = barW})

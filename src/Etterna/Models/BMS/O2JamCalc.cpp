@@ -1,6 +1,7 @@
 #include "Etterna/Globals/global.h"
 #include "O2JamCalc.h"
 #include "O2JamCalcModel.h"
+#include "CalcTimes.h"
 #include "Etterna/Models/NoteData/NoteData.h"
 #include "Etterna/Models/Misc/TimingData.h"
 #include "Etterna/Models/Misc/NoteTypes.h"
@@ -99,6 +100,10 @@ O2JamCalc::Level(const NoteData& nd, const TimingData* td, float rate) -> float
 	}
 	if (ev.size() < 20)
 		return -1.F;
+	// (also: times that aren't numbers can't be sorted)
+	for (const auto& e : ev)
+		if (!std::isfinite(e.t) || !std::isfinite(e.end))
+			return -1.F;
 	std::sort(ev.begin(), ev.end(), [](const Ev& a, const Ev& b) {
 		return std::make_tuple(a.t, a.kind != 1, a.col) <
 			   std::make_tuple(b.t, b.kind != 1, b.col);
@@ -139,6 +144,8 @@ O2JamCalc::Level(const NoteData& nd, const TimingData* td, float rate) -> float
 		ho[k] = other;
 		dur[k] = e.kind == 0 ? 0.0 : e.end - e.start; // a long note's length
 	}
+	if (!CalcTimesUsable(t))
+		return -1.F;
 	double out[3];
 	o2jc_calc(static_cast<int>(n), t.data(), col.data(), kind.data(), hs.data(),
 			  ho.data(), dur.data(), out);

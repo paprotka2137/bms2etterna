@@ -111,6 +111,7 @@ list(APPEND STEPS_HPP
 	"BMS/O2JamCalcModel.h"
 	"BMS/DPClearCalc.h"
 	"BMS/DPCalcModel.h"
+	"BMS/msvc_popcount.h"
 	"StepsAndStyles/Steps.h"
 	"StepsAndStyles/StepsUtil.h"
 	"StepsAndStyles/Style.h"

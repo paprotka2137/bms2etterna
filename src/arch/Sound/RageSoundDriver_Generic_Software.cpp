@@ -11,8 +11,6 @@
 
 static const int channels = 2;
 
-static int frames_to_buffer;
-
 /* 512 is about 10ms, which is big enough for the tolerance of most schedulers.
  */
 static int
@@ -64,7 +62,7 @@ RageSoundDriver::MixIntoBuffer(int iFrames,
 							   int64_t iFrameNumber,
 							   int64_t iCurrentFrame)
 {
-	ASSERT_M(m_DecodeThread.IsCreated(),
+	ASSERT_M(m_DecodeThread.IsCreated() || m_bDecodesItself,
 			 "RageSoundDriver::StartDecodeThread() was never called");
 
 	if (iFrameNumber - iCurrentFrame + iFrames > 0) {
@@ -73,7 +71,8 @@ RageSoundDriver::MixIntoBuffer(int iFrames,
 		++g_iTotalAheadCount;
 	}
 
-	static RageSoundMixBuffer mix;
+	// one for each mixing thread: ReplayRender has a second driver
+	static thread_local RageSoundMixBuffer mix;
 
 	for (auto& m_Sound : m_Sounds) {
 		/* s.m_pSound can not safely be accessed from here. */
@@ -225,30 +224,51 @@ RageSoundDriver::DecodeThread()
 			usleep(iUsecs);
 		}
 
-		LockMut(m_Mutex);
-		//		LOG->Trace("begin mix");
+		DecodeNow();
+	}
+}
 
-		for (auto& m_Sound : m_Sounds) {
-			if (m_Sound.m_State != Sound::PLAYING)
-				continue;
+void
+RageSoundDriver::DecodeNow()
+{
+	LockMut(m_Mutex);
+	//		LOG->Trace("begin mix");
 
-			Sound* pSound = &m_Sound;
+	for (auto& m_Sound : m_Sounds) {
+		if (m_Sound.m_State != Sound::PLAYING)
+			continue;
 
-			//Locator::getLogger()->trace("Processing the sound while buffers are available.");
-			while (pSound->m_Buffer.num_writable()) {
-				int iWrote = GetDataForSound(*pSound);
-				if (iWrote == RageSoundReader::WOULD_BLOCK)
-					break;
-				if (iWrote < 0) {
-					/* This sound is finishing. */
-					pSound->m_State = Sound::STOPPING;
-					break;
-					//					LOG->Trace("mixer: (#%i) eof (%p)", i,
-					// pSound->m_pSound );
-				}
+		Sound* pSound = &m_Sound;
+
+		//Locator::getLogger()->trace("Processing the sound while buffers are available.");
+		while (pSound->m_Buffer.num_writable()) {
+			int iWrote = GetDataForSound(*pSound);
+			if (iWrote == RageSoundReader::WOULD_BLOCK)
+				break;
+			if (iWrote < 0) {
+				/* This sound is finishing. */
+				pSound->m_State = Sound::STOPPING;
+				break;
+				//					LOG->Trace("mixer: (#%i) eof (%p)", i,
+				// pSound->m_pSound );
 			}
 		}
-		//		LOG->Trace("end mix");
+	}
+	//		LOG->Trace("end mix");
+}
+
+void
+RageSoundDriver::StopAllSounds()
+{
+	for (auto& m_Sound : m_Sounds) {
+		m_Mutex.Lock();
+		RageSoundBase* pSound = m_Sound.m_State == Sound::PLAYING ||
+									m_Sound.m_State == Sound::STOPPING
+								  ? m_Sound.m_pSound
+								  : nullptr;
+		m_Mutex.Unlock();
+		if (pSound != nullptr)
+			StopMixing(pSound);
 	}
 }
 
@@ -365,7 +385,7 @@ RageSoundDriver::StartMixing(RageSoundBase* pSound)
 	s.m_Buffer.clear();
 
 	/* Initialize the sound buffer. */
-	int BufferSize = frames_to_buffer;
+	int BufferSize = m_iFramesToBuffer;
 
 	s.Allocate(BufferSize);
 
@@ -470,7 +490,7 @@ RageSoundDriver::SetDecodeBufferSize(int iFrames)
 {
 	ASSERT(!m_DecodeThread.IsCreated());
 
-	frames_to_buffer = iFrames;
+	m_iFramesToBuffer = iFrames;
 }
 
 RageSoundDriver::RageSoundDriver()

@@ -16,6 +16,11 @@ local function UpdateLoop()
 end
 
 local function cursorCheck()
+    -- not in a video of a replay (src: Singletons/ReplayRender.h)
+    if ReplayRenderActive and ReplayRenderActive() then
+        TOOLTIP:HidePointer()
+        return
+    end
     -- show cursor if in fullscreen
     if not PREFSMAN:GetPreference("Windowed") and not PREFSMAN:GetPreference("FullscreenIsBorderlessWindow") then
         TOOLTIP:ShowPointer()

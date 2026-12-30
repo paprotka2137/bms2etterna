@@ -1,6 +1,6 @@
 local allowedCustomization = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).CustomizeGameplay
 local c
-local enabledCombo = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).ComboText
+local enabledCombo = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).ComboText or allowedCustomization
 local CenterCombo = CenteredComboEnabled()
 local CTEnabled = ComboTweensEnabled()
 
@@ -162,7 +162,7 @@ local t = Def.ActorFrame {
 				c.Number2:visible(false)
 				c.Label2:visible(false)
 			end
-			MESSAGEMAN:Broadcast("BMSCombo", {combo = (iCombo and iCombo >= ShowComboAt) and iCombo or 0})
+			MESSAGEMAN:Broadcast("BMSCombo", {combo = (iCombo and iCombo >= ShowComboAt and MovableIsOn("Combo")) and iCombo or 0})
 			return
 		end
 		-- DP split: the combo shows under the side of the last judgment

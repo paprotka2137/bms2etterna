@@ -31,7 +31,9 @@
 #include "RageUtil/Sound/RageSoundReader_PitchChange.h"
 #include "RageUtil/Sound/RageSoundReader_PostBuffering.h"
 #include "RageUtil/Sound/RageSoundReader_ThreadedBuffer.h"
+#include "Etterna/Models/NoteLoaders/NotesLoaderOJN.h"
 #include "Etterna/Models/Songs/Song.h"
+#include "Core/Services/Locator.hpp"
 #include "RageUtil/Utils/RageUtil.h"
 
 #include <algorithm>
@@ -83,7 +85,9 @@ AutoKeysounds::LoadAutoplaySoundsInto(RageSoundReader_Chain* pChain)
 				continue;
 
 			ASSERT(tn.type == TapNoteType_AutoKeysound);
-			if (tn.iKeysoundIndex >= 0) {
+			if (tn.iKeysoundIndex >= 0 &&
+				tn.iKeysoundIndex <
+				  static_cast<int>(pSong->m_vsKeysoundFile.size())) {
 				auto sKeysoundFilePath =
 				  sSongDir + pSong->m_vsKeysoundFile[tn.iKeysoundIndex];
 				auto fSeconds = GAMESTATE->m_pCurSteps->GetTimingData()
@@ -111,10 +115,15 @@ AutoKeysounds::LoadTracks(const Song* pSong,
 	// a music file that the chart also plays as a keysound (O2Jam charts
 	// set one of their samples for the preview and song length) would
 	// play twice
-	auto keysoundsOnly = false;
+	// (an O2Jam chart can have its own backing track, see NotesLoaderOJN)
+	const auto& sMusicFile = GAMESTATE->m_pCurSteps->GetMusicFile().empty()
+							   ? pSong->m_sMusicFile
+							   : GAMESTATE->m_pCurSteps->GetMusicFile();
+	auto keysoundsOnly =
+	  OJNLoader::IsJustKeysound(pSong->GetSongDir(), sMusicFile);
 	for (auto i = 0; i < static_cast<int>(pSong->m_vsKeysoundFile.size());
 		 i++) {
-		if (pSong->m_vsKeysoundFile[i] != pSong->m_sMusicFile)
+		if (pSong->m_vsKeysoundFile[i] != sMusicFile)
 			continue;
 		for (auto t = 0; t < m_ndAutoKeysoundsOnly.GetNumTracks(); t++)
 			for (auto it = m_ndAutoKeysoundsOnly.begin(t);
@@ -133,6 +142,10 @@ AutoKeysounds::LoadTracks(const Song* pSong,
 		std::string sError;
 		RageSoundReader* pSongReader =
 		  RageSoundReader_FileReader::OpenFile(s, sError);
+		if (pSongReader == nullptr) {
+			Locator::getLogger()->warn("Can't play {}: {}", s, sError);
+			continue;
+		}
 		vpSounds.push_back(pSongReader);
 	}
 

@@ -10,8 +10,9 @@ class Steps;
 
 /** @brief Reads a Song from an O2Jam .ojn chart and its .ojm sample bank.
  *
- * The samples in the .ojm are written out once into a _o2jam folder next to
- * the chart, so the engine can play them as ordinary keysounds. */
+ * To the engine the samples in the .ojm and the cover in the .ojn are ordinary
+ * files in a _o2jam folder next to the chart. That folder isn't on the disk:
+ * they are read out of the .ojm and .ojn when something opens them. */
 namespace OJNLoader {
 void
 GetApplicableFiles(const std::string& sPath, std::vector<std::string>& out);
@@ -19,6 +20,19 @@ bool
 LoadFromDir(const std::string& sDir, Song& out);
 bool
 LoadNoteDataFromSimfile(const std::string& path, Steps& out);
+/** Whether a sample of the song (_o2jam/0123.ogg) is long enough to be its
+ * backing track. A song made only of keysounds has none: its longest sample
+ * still is its music file, because every song needs one, but that is just one
+ * of the keysounds and is never played as the music. */
+bool
+IsBackingTrack(const std::string& songDir, const std::string& sample);
+/** The file is a sample of an O2Jam chart that isn't its backing track. */
+bool
+IsJustKeysound(const std::string& songDir, const std::string& musicFile);
+/** A song from the song cache whose charts an older build moved by a minute or
+ * so, because it took one of the keysounds for the backing track. */
+bool
+IsShiftedByKeysound(const Song& song);
 /** O2Jam keeps every .ojn/.ojm loose in one folder. Charts lying directly in
  * a pack folder are read where they lie, each as a song of its own, and
  * nothing is written next to them: this returns their song folders, which
@@ -27,6 +41,14 @@ LoadNoteDataFromSimfile(const std::string& path, Steps& out);
  * folders of their own keep working next to it. */
 std::vector<std::string>
 LooseChartSongs(const std::string& packDir);
+/** Makes the _o2jam folders appear, for as long as the game runs. */
+void
+ServeSamples();
+/** How many charts' sample banks are remembered. Songs read by several threads
+ * at once need more than a player looking at one song at a time; 0 goes back
+ * to the usual number. */
+void
+SetBanksKept(int banks);
 /** <pack>/_o2jam, where an older build kept loose charts' song folders. It
  * isn't a song folder itself. */
 bool

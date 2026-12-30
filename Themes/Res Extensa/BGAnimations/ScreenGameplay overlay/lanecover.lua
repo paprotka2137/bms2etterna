@@ -59,6 +59,11 @@ local function getMaxDisplayBPM()
 end
 
 local function getSpeed(pn)
+	-- SV: the speed the notes move at now (Scripts/BMSScrollSV.lua)
+	local sv = getBMSSVSpeedNow and getBMSSVSpeedNow(getPlayerBPM(pn))
+	if sv then
+		return sv
+	end
 	local po = GAMESTATE:GetPlayerState():GetPlayerOptions("ModsLevel_Preferred")
 	if po:XMod() ~= nil then
 		return po:XMod() * getPlayerBPM(pn)

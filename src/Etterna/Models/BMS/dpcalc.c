@@ -47,11 +47,17 @@ static const char* PARAM_NAMES[NPARAM] = {
 static double P[NPARAM];
 int dp_param_count(void) { return NPARAM; }
 const char* dp_param_name(int i) { return i >= 0 && i < NPARAM ? PARAM_NAMES[i] : ""; }
+static double clear_z; // CLEAR_P of a normal distribution is under this many spreads
 static void find_all_ways(void);
 void dp_set_params(const double* p, int n)
 {
 	memcpy(P, p, sizeof(double) * (n < NPARAM ? n : NPARAM));
 	find_all_ways();
+	double lo = -8, hi = 8;
+	for (int it = 0; it < 60; it++) {
+		clear_z = .5 * (lo + hi);
+		if (0.5 * erfc(-clear_z / 1.4142135623730951) >= P[CLEAR_P]) hi = clear_z; else lo = clear_z;
+	}
 }
 
 // gauges 0 EASY, 1 GROOVE, 2 HARD (this fork's LR2 values)
@@ -238,16 +244,23 @@ static void finger_pass(int n, const double* t, const int* col, int s, double* f
 		}
 		// keep the FBEAM cheapest, one per finger layout (last keys)
 		FState* next = beam + (size_t)(r + 1) * FBEAM;
-		int kept = 0;
+		// (low[b]: the cheapest one left that comes from way b)
+		int kept = 0, low[FBEAM];
+		for (int b = 0; b < nb[r]; b++) {
+			low[b] = b * na;
+			for (int x = b * na + 1; x < (b + 1) * na; x++) if (cost[x] < cost[low[b]]) low[b] = x;
+		}
 		for (int pass = 0; pass < nc && kept < FBEAM; pass++) {
-			int best = 0;
-			for (int x = 1; x < nc; x++) if (cost[x] < cost[best]) best = x;
+			int best = low[0];
+			for (int b = 1; b < nb[r]; b++) if (cost[low[b]] < cost[best]) best = low[b];
 			if (cost[best] > 1e17) break;
 			const FAssign* A = W + best % na;
 			FState S = prev[best / na];
 			S.cost = cost[best]; S.back = best / na; S.opt = best % na;
 			for (int q = 0; q < A->nk; q++) if (A->fin[q] >= 0) { S.lk[A->fin[q]] = A->key[q]; S.lt[A->fin[q]] = now; }
 			cost[best] = 1e18;
+			low[S.back] = S.back * na;
+			for (int x = S.back * na + 1; x < (S.back + 1) * na; x++) if (cost[x] < cost[low[S.back]]) low[S.back] = x;
 			int dup = 0;
 			for (int y = 0; y < kept && !dup; y++) dup = !memcmp(next[y].lk, S.lk, sizeof(S.lk));
 			if (!dup) next[kept++] = S;
@@ -427,8 +440,9 @@ static void clip_lo(double* m, double* v, double f)
 	*m = e1; *v = fmax(0, e2 - e1 * e1);
 }
 
-// does a player of skill lnS clear, p: work space, ld: every note's ln difficulty
-static int clears(int n, const double* ld, double* p, int g, double lnS, double gain, double poor)
+// does a player of skill lnS clear, p: work space, ld: every note's ln difficulty; margin (EASY, GROOVE):
+// how far over (or, negative, under) clearing the gauge is, in spreads
+static int clears(int n, const double* ld, double* p, int g, double lnS, double gain, double poor, double* margin)
 {
 	double k = P[MISS_K];
 	for (int i = 0; i < n; i++) p[i] = 1.0 / (1.0 + exp(-k * (ld[i] - lnS)));
@@ -458,15 +472,43 @@ static int clears(int n, const double* ld, double* p, int g, double lnS, double 
 		if (lo < 0 || lo * lo < 16 * var) clip_lo(&v, &var, 2);
 	}
 	double sd = sqrt(var + P[CLEAR_SD] * P[CLEAR_SD]);
+	*margin = (v - P[TARGET]) / sd - clear_z;
 	return 0.5 * erfc((P[TARGET] - v) / (sd * 1.4142135623730951)) >= P[CLEAR_P];
 }
 
-static double search(int n, const double* ld, double* p, int g, double gain, double poor)
+// SPEED: the search halves lo .. hi 22 times, and asking clears() at every step is what the calc used to
+// spend most of its time on. EASY and GROOVE start to clear at one point (more skill means a fuller gauge,
+// but for tiny bumps where the gauge starts to touch an edge), so that is looked up first (clear_point)
+// and only the steps closer to it than BUMP are asked, the last ones always. The search ends on the same
+// number.
+#define BUMP 3e-5
+// EASY, GROOVE: the skill whose margin is 0, looked for from x on (secant method); -100: not found
+static double clear_point(int n, const double* ld, double* p, int g, double gain, double poor, double x)
 {
-	double lo = log(0.05), hi = log(20000.0);
+	double f, x0 = 0, f0 = 0, a = -50, b = 50;
+	for (int it = 0; it < 16; it++) {
+		clears(n, ld, p, g, x, gain, poor, &f);
+		if (f < 0) a = x; else b = x;
+		double slope = it ? (f - f0) / (x - x0) : 0, step = -f / slope;
+		if (slope > 1 && fabs(step) < 1e-5) return x + step;
+		x0 = x; f0 = f;
+		// (hardly any slope: the gauge is empty or full all the way)
+		x += slope > 1 && fabs(step) < 1 ? step : f < 0 ? .4 : -.4;
+		if (x <= a || x >= b) x = .5 * (a + b);
+	}
+	return -100;
+}
+
+// guess: about where the answer is
+static double search(int n, const double* ld, double* p, int g, double gain, double poor, double guess)
+{
+	double lo = log(0.05), hi = log(20000.0), f;
+	double x = g < 2 ? clear_point(n, ld, p, g, gain, poor, guess) : -100;
+	int known = x > lo + 1 && x < hi - 1;
 	for (int it = 0; it < 22; it++) {
 		double mid = .5 * (lo + hi);
-		if (clears(n, ld, p, g, mid, gain, poor)) hi = mid; else lo = mid;
+		int ok = known && fabs(mid - x) > BUMP ? mid > x : clears(n, ld, p, g, mid, gain, poor, &f);
+		if (ok) hi = mid; else lo = mid;
 	}
 	return .5 * (lo + hi);
 }
@@ -497,11 +539,14 @@ static void calc_gauges(int n, const double* t, const int* col, double total, in
 	note_diff(n, t, col, ld, NULL, NULL);
 	for (int k = 0; k < n; k++) ld[k] = log(ld[k]);
 	total = default_total(total, n);
+	double guess = .8;
+	for (int k = 0; k < n; k++) guess += ld[k] / n;
 	for (int g = 0; g < 3; g++) {
 		double gain, poor;
 		if (!((gauges >> g) & 1)) { out[g] = 0; continue; }
 		gauge_changes(g, total, n, &gain, &poor);
-		out[g] = search(n, ld, p, g, gain, poor);
+		out[g] = search(n, ld, p, g, gain, poor, guess);
+		guess = out[g] + .2;
 	}
 	free(ld); free(p);
 }
@@ -532,7 +577,7 @@ void dp_debug(int n, const double* t, const int* col, double total, double* out,
 	for (int g = 0; g < 3; g++) {
 		double gain, poor, v = g == 2 ? 100 : 20;
 		gauge_changes(g, total, n, &gain, &poor);
-		out[g] = search(n, ld, p, g, gain, poor);
+		out[g] = search(n, ld, p, g, gain, poor, g ? out[g - 1] + .2 : 3);
 		for (int k = 0; k < n; k++) {
 			double q = 1.0 / (1.0 + exp(-P[MISS_K] * (ld[k] - out[g])));
 			if (g == 2 && q > P[HARD_MISS_MAX]) q = P[HARD_MISS_MAX];

@@ -88,6 +88,8 @@ class Song
 	 * This assumes that there is no song present right now.
 	 * @param sDir the song directory from which to load. */
 	void FinalizeLoading();
+	/** @return false if there's no song that can be played in sDir. A song
+	 * whose files are broken is one of those: it's logged and left out. */
 	auto LoadFromSongDir(std::string sDir, Calc* calc = nullptr) -> bool;
 	// This one takes the effort to reuse Steps pointers as best as it can
 	auto ReloadFromSongDir(const std::string& sDir) -> bool;
@@ -402,6 +404,7 @@ class Song
 	using VBackgroundChange = std::vector<BackgroundChange>;
 
   private:
+	auto ReadFromSongDir(std::string sDir, Calc* calc) -> bool;
 	/** @brief The first second that a note is hit. */
 	float firstSecond;
 	/** @brief The last second that a note is hit. */

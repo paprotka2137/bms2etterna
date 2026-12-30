@@ -393,8 +393,8 @@ end)
 ---------------------------------------------------------------------------
 
 local gaugeStyle = {
-	EASY = {bg = {color("#004444cc"), color("#440000cc")}, line = {color("#00ffff"), color("#ff0000")}, border = 0.8},
-	GROOVE = {bg = {color("#004400cc"), color("#440000cc")}, line = {color("#00ff00"), color("#ff0000")}, border = 0.8},
+	EASY = {bg = {color("#004400cc"), color("#440000cc")}, line = {color("#00ff00"), color("#ff0000")}, border = 0.8},
+	GROOVE = {bg = {color("#002244cc"), color("#440000cc")}, line = {color("#3399ff"), color("#ff0000")}, border = 0.8},
 	HARD = {bg = {color("#440000cc")}, line = {color("#ff0000")}},
 	EXHARD = {bg = {color("#444400cc")}, line = {color("#ffff00")}},
 	DEATH = {bg = {color("#444444cc")}, line = {color("#cccccc")}},
@@ -686,6 +686,17 @@ t[#t + 1] = W.drop(0.1, {
 		click = function()
 			opened, detail = nil, nil
 			refresh()
+		end,
+	},
+	-- the game plays the replay frame by frame into Videos/: the full picture
+	-- and a copy small enough for Discord (src: Singletons/ReplayRender.h)
+	W.button {
+		x = 552, y = BUTTONS_Y, w = 220, h = 38, label = "RENDER VIDEO",
+		shown = function()
+			return hasButtons() and ReplayRenderAvailable ~= nil and ReplayRenderAvailable()
+		end,
+		click = function()
+			SCREENMAN:GetTopScreen():RenderReplay(buttonScore(), {discord = true})
 		end,
 	},
 	W.button {x = 780, y = BUTTONS_Y, w = 190, h = 38, label = "VIEW EVAL", shown = hasButtons, click = function()

@@ -1,4 +1,5 @@
 #include "Etterna/Globals/global.h"
+#include "RageUtil/Misc/RageTimer.h"
 #include "InputHandler_Linux_Joystick.h"
 #include "Core/Services/Locator.hpp"
 #include "RageUtil/Utils/RageUtil.h"
@@ -146,7 +147,7 @@ InputHandler_Linux_Joystick::InputThread()
 		struct timeval zero = { 0, 100000 };
 		if (select(max_fd + 1, &fdset, NULL, NULL, &zero) <= 0)
 			continue;
-		auto now = std::chrono::steady_clock::now();
+		auto now = RageTimer::Now();
 
 		for (int i = 0; i < NUM_JOYSTICKS; ++i) {
 			if (fds[i] == -1)

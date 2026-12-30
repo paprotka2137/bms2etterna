@@ -127,7 +127,9 @@ class RageFileManager
 	/* Used only by RageFile: */
 	auto Open(const std::string& sPath, int iMode, int& iError)
 	  -> RageFileBasic*;
-	void CacheFile(const RageFileBasic* fb, const std::string& sPath);
+	/** @brief Deletes a file object that was open for writing, which is what puts
+	 * the file in place, then updates what is known about the file. */
+	void CloseWrittenFile(RageFileBasic* fb, const std::string& sPath);
 
 	/* Retrieve or release a reference to the low-level driver for a mountpoint.
 	 */

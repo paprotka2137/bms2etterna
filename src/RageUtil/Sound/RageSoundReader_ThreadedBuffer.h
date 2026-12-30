@@ -47,6 +47,10 @@ class RageSoundReader_ThreadedBuffer : public RageSoundReader_Filter
 		  ->DisableBuffering();
 	}
 
+	/* Read waits for data instead of answering WOULD_BLOCK. For ReplayRender,
+	 * which may play the sound faster than it can be read. */
+	static void SetWaitForData(bool bWait);
+
   private:
 	int FillFrames(int iBytes);
 	int FillBlock();

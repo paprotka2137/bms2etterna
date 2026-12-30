@@ -1,4 +1,5 @@
 #include "Etterna/Globals/global.h"
+#include "RageUtil/Misc/RageTimer.h"
 #include "InputHandler_Linux_Event.h"
 #include "Core/Services/Locator.hpp"
 #include "RageUtil/Utils/RageUtil.h"
@@ -377,7 +378,7 @@ InputHandler_Linux_Event::InputThread()
 		struct timeval zero = { 0, 100000 };
 		if (select(iMaxFD + 1, &fdset, NULL, NULL, &zero) <= 0)
 			continue;
-		auto now = std::chrono::steady_clock::now();
+		auto now = RageTimer::Now();
 
 		for (int i = 0; i < (int)g_apEventDevices.size(); ++i) {
 			if (!g_apEventDevices[i]->IsOpen())

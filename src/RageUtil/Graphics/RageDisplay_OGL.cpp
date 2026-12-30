@@ -1,4 +1,5 @@
 #include "Etterna/Globals/global.h"
+#include "Etterna/Singletons/ReplayRender.h"
 #include "RageDisplay_OGL.h"
 #include "RageDisplay_OGL_Helpers.h"
 
@@ -929,6 +930,22 @@ RageDisplay_Legacy::EndFrame()
 		CameraPopMatrix();
 	}
 
+	if (ReplayRender::WantsFrame()) {
+		const auto* mode = GetActualVideoModeParams();
+		const int width = mode->windowWidth;
+		const int height = mode->windowHeight;
+		if (auto* target =
+			  ReplayRender::GetFrameBuffer(width, height, width * 4)) {
+			glPixelStorei(GL_PACK_ROW_LENGTH, 0);
+			glPixelStorei(GL_PACK_ALIGNMENT, 4);
+			glReadBuffer(GL_BACK);
+			glReadPixels(
+			  0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, target);
+			ReplayRender::FrameDone(false, true);
+		}
+		ReplayRender::DrawOverlay();
+	}
+
 	FrameLimitBeforeVsync();
 	const auto beforePresent = std::chrono::steady_clock::now();
 	g_pWind->SwapBuffers();
@@ -949,8 +966,10 @@ RageDisplay_Legacy::EndFrame()
 RageSurface*
 RageDisplay_Legacy::CreateScreenshot()
 {
-	const auto width = (*g_pWind->GetActualVideoModeParams()).width;
-	const auto height = (*g_pWind->GetActualVideoModeParams()).height;
+	// the back buffer has the size of the window, which isn't the size in the
+	// options in full screen on macOS
+	const auto width = (*g_pWind->GetActualVideoModeParams()).windowWidth;
+	const auto height = (*g_pWind->GetActualVideoModeParams()).windowHeight;
 
 	RageSurface* image = nullptr;
 	if (offscreenRenderTarget) {
@@ -984,8 +1003,8 @@ RageDisplay_Legacy::CreateScreenshot()
 
 		glReadPixels(0,
 					 0,
-					 (*g_pWind->GetActualVideoModeParams()).width,
-					 (*g_pWind->GetActualVideoModeParams()).height,
+					 width,
+					 height,
 					 GL_RGBA,
 					 GL_UNSIGNED_BYTE,
 					 image->pixels);

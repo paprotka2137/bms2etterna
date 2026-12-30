@@ -1,8 +1,11 @@
 #include "global.h"
+#include "Etterna/Singletons/ReplayRender.h"
+#include "RageUtil/Misc/RageTimer.h"
 #include "GameLoop.h"
 #include "HitchProfiler.h"
 #include "Etterna/Singletons/PrefsManager.h"
 #include "RageUtil/Graphics/RageDisplay.h"
+#include "RageUtil/Graphics/FramePacer.h"
 #include "RageUtil/Sound/RageSoundManager.h"
 #include "RageUtil/Graphics/RageTextureManager.h"
 #include "Core/Services/Locator.hpp"
@@ -19,6 +22,7 @@
 
 #include <chrono>
 #include <mutex>
+#include <thread>
 
 #include "Core/Platform/Platform.hpp"
 
@@ -35,7 +39,8 @@ static bool hasFocus = true;
 static bool userQuit = false;
 static std::string g_NewTheme;
 static std::string g_NewGame;
-static auto g_AccurateGameplayTimer = std::chrono::steady_clock::now();
+static bool g_bApplyGraphicsLater = false;
+static auto g_AccurateGameplayTimer = RageTimer::Now();
 static float g_fUpdateRate = 1;
 static Preference<bool> g_bNeverBoostAppPriority("NeverBoostAppPriority",false);
 /* experimental: force a specific update rate. This prevents big  animation jumps on frame skips. 0 to disable. */
@@ -43,6 +48,55 @@ static Preference<float> g_fConstantUpdateDeltaSeconds("ConstantUpdateDeltaSecon
 static Preference<bool> g_prefFixKeyboardLayout("FixKeyboardLayout", false);
 static std::string g_previousLayoutName;
 static bool g_bNeverFixKeyboardLayout = false;
+
+#ifdef __APPLE__
+/* Without vsync: draw one frame per refresh of the display, just before it,
+ * instead of as many as the frame limit allows. See FramePacer.h. */
+static Preference<bool> g_bMacFramePacing("MacFramePacing", true);
+static FramePacer g_FramePacer;
+
+bool
+AreFramesPaced()
+{
+	return g_FramePacer.IsActive();
+}
+
+static void
+BeginPacedStep()
+{
+	FramePacer::Time refresh;
+	FramePacer::Duration period{ 0 };
+	const bool bActive =
+	  g_bMacFramePacing && !PREFSMAN->m_bVsync && GameLoop::isGameFocused() &&
+	  !ReplayRender::IsRendering() && !DISPLAY->IsPredictiveFrameLimit() &&
+	  GetDisplayRefresh(refresh, period) &&
+	  // a frame limit below the refresh rate does its own thing
+	  GetFrameLimitTime() <=
+		std::chrono::duration<double>(period).count() * 1.05;
+	g_FramePacer.BeginStep(
+	  FramePacer::Clock::now(), bActive, refresh, period);
+}
+
+static void
+EndPacedStep()
+{
+	if (!g_FramePacer.IsActive())
+		return;
+	// input is handled as often as the frame limit says, 1000 times a second
+	// at most
+	const auto step = std::max<FramePacer::Duration>(
+	  std::chrono::milliseconds(1),
+	  std::chrono::duration_cast<FramePacer::Duration>(
+		std::chrono::duration<double>(GetFrameLimitTime())));
+	const auto until = g_FramePacer.NextStep(FramePacer::Clock::now(), step);
+	// a sleep may take a bit longer than asked, so only yield near the end
+	const auto sleepUntil = until - std::chrono::microseconds(500);
+	if (sleepUntil > FramePacer::Clock::now())
+		std::this_thread::sleep_until(sleepUntil);
+	while (FramePacer::Clock::now() < until)
+		std::this_thread::yield();
+}
+#endif
 
 static void
 setEnglishLayout()
@@ -135,6 +189,53 @@ static void CheckFocus() {
 #include "Etterna/Models/Misc/Game.h"
 #include "Etterna/Singletons/GameManager.h"
 #include "StepMania.h" // XXX
+#include "Etterna/Singletons/LuaManager.h"
+#include "Etterna/Singletons/MessageManager.h"
+#include "Etterna/Models/Misc/ScreenDimensions.h"
+
+// res extensa: the display preferences, applied at the top of a frame (not
+// in the middle of input or a draw), the way Options applies them but
+// without starting the theme over. When the screen's shape changed, SCREEN_*
+// and the metrics that use them are read again and the overlay screens are
+// built again (as Options does before its theme reload); the screen that is
+// up is the theme's to load again (GraphicOptionsApplied, aspectChanged).
+static void
+DoApplyGraphicsLater()
+{
+	g_bApplyGraphicsLater = false;
+	std::string sError;
+	const bool bOk = StepMania::TryApplyGraphicOptions(sError);
+
+	// SCREEN_* as Lua has them (from the last time they were set) against
+	// what the display preferences give now
+	int iLuaW = 0;
+	int iLuaH = 0;
+	{
+		Lua* L = LUA->Get();
+		lua_getglobal(L, "SCREEN_WIDTH");
+		iLuaW = static_cast<int>(lua_tonumber(L, -1));
+		lua_pop(L, 1);
+		lua_getglobal(L, "SCREEN_HEIGHT");
+		iLuaH = static_cast<int>(lua_tonumber(L, -1));
+		lua_pop(L, 1);
+		LUA->Release(L);
+	}
+	const bool bAspectChanged =
+	  iLuaW != static_cast<int>(SCREEN_WIDTH) ||
+	  iLuaH != static_cast<int>(SCREEN_HEIGHT);
+	if (bAspectChanged) {
+		THEME->UpdateLuaGlobals();
+		THEME->ReloadSubscribers();
+		SCREENMAN->ThemeChanged();
+		MESSAGEMAN->Broadcast("ReloadedScripts");
+	}
+
+	Message msg("GraphicOptionsApplied");
+	msg.SetParam("ok", bOk);
+	msg.SetParam("error", sError);
+	msg.SetParam("aspectChanged", bAspectChanged);
+	MESSAGEMAN->Broadcast(msg);
+}
 namespace {
     void DoChangeTheme() {
         SAFE_DELETE(SCREENMAN);
@@ -313,6 +414,10 @@ namespace GameLoop {
         g_NewTheme = sNewTheme;
     }
 
+    void ApplyGraphicOptionsLater() {
+        g_bApplyGraphicsLater = true;
+    }
+
     void ChangeGame(const std::string& new_game, const std::string& new_theme) {
         g_NewGame = new_game;
         g_NewTheme = new_theme;
@@ -326,15 +431,28 @@ namespace GameLoop {
 		setEnglishLayout();
 
         while (!GameLoop::hasUserQuit()) {
+            // a game or theme change applies the display preferences itself
+            const bool bStartingOver = !g_NewGame.empty() || !g_NewTheme.empty();
             if (!g_NewGame.empty()) {
                 DoChangeGame();
             }
             if (!g_NewTheme.empty()) {
                 DoChangeTheme();
             }
+            if (g_bApplyGraphicsLater) {
+                if (!bStartingOver)
+                    DoApplyGraphicsLater();
+                g_bApplyGraphicsLater = false;
+            }
 
             // Update
-            auto now = std::chrono::steady_clock::now();
+            // res extensa: while a replay is rendered to a video, this moves
+            // the clock
+            ReplayRender::BeginStep();
+#ifdef __APPLE__
+            BeginPacedStep();
+#endif
+            auto now = RageTimer::Now();
             std::chrono::duration<float> frameStart = now - g_AccurateGameplayTimer;
             float fDeltaTime = frameStart.count();
             g_AccurateGameplayTimer = now;
@@ -391,17 +509,32 @@ namespace GameLoop {
             }
 
             // Render
-            SCREENMAN->Draw();
+#ifdef __APPLE__
+            if (g_FramePacer.DrawsThisStep()) {
+                if (ReplayRender::DrawsThisStep())
+                    SCREENMAN->Draw();
+                g_FramePacer.Drawn(FramePacer::Clock::now());
+            }
+#else
+            if (ReplayRender::DrawsThisStep())
+                SCREENMAN->Draw();
+#endif
             HitchProf::EndPhase("draw");
+            ReplayRender::EndStep();
+            ReplayRender::Update();
 
 			// Don't burn CPU while unfocused
-			if (!GameLoop::isGameFocused() &&
+			if (!GameLoop::isGameFocused() && !ReplayRender::IsRendering() &&
 				PREFSMAN->m_UnfocusedSleepMillisecs > 0)
 				std::this_thread::sleep_for(std::chrono::milliseconds(
 				  PREFSMAN->m_UnfocusedSleepMillisecs));
             HitchProf::EndFrame();
+#ifdef __APPLE__
+            EndPacedStep();
+#endif
         }
 
+        ReplayRender::Shutdown();
     	Core::Platform::unboostPriority();
     }
 

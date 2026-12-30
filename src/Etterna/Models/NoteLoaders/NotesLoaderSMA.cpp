@@ -285,9 +285,12 @@ SMALoader::LoadFromSimfile(const std::string& sPath, Song& out, bool bFromCache)
 				split(sParams[1], ",", arrayBeatChangeExpressions);
 
 				std::vector<std::string> arrayBeatChangeValues;
-				split(
-				  arrayBeatChangeExpressions[0], "=", arrayBeatChangeValues);
-				iRowsPerBeat = StringToInt(arrayBeatChangeValues[1]);
+				if (!arrayBeatChangeExpressions.empty())
+					split(arrayBeatChangeExpressions[0],
+						  "=",
+						  arrayBeatChangeValues);
+				if (arrayBeatChangeValues.size() > 1)
+					iRowsPerBeat = StringToInt(arrayBeatChangeValues[1]);
 			} else {
 				// This should generally return song timing
 				auto& timing =

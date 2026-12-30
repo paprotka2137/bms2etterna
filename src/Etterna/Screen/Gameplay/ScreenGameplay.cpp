@@ -579,15 +579,22 @@ ScreenGameplay::ReloadCurrentSong()
 	LoadNextSong();
 }
 
+// a replay or a spectated play: it keeps the options of its score
+static auto
+IsReplayOrSpectate() -> bool
+{
+	return GamePreferences::m_AutoPlay == PC_REPLAY ||
+		   GAMESTATE->m_pPlayerState->m_PlayerController == PC_REPLAY ||
+		   GAMESTATE->m_pPlayerState->m_PlayerController == PC_SPECTATE ||
+		   GamePreferences::m_AutoPlay == PC_SPECTATE;
+}
+
 // FLN / SLN only change the notes of a chart played by O2Jam rules. Replays
 // keep the options of their score.
 static void
 ApplyBMSPlayMode(const Steps* pSteps)
 {
-	if (GamePreferences::m_AutoPlay == PC_REPLAY ||
-		GAMESTATE->m_pPlayerState->m_PlayerController == PC_REPLAY ||
-		GAMESTATE->m_pPlayerState->m_PlayerController == PC_SPECTATE ||
-		GamePreferences::m_AutoPlay == PC_SPECTATE)
+	if (IsReplayOrSpectate())
 		return;
 	auto& opts = GAMESTATE->m_pPlayerState->m_PlayerOptions;
 	// /ln in a multiplayer room: everyone plays the room's LN option, this
@@ -638,10 +645,7 @@ ApplyBMSChartRank(const Steps* pSteps)
 	  LifeMeterBar::GetBMSRank(GAMESTATE->m_pCurSong, pSteps, source));
 	Player::SetBMSGaugeRank(chartRank);
 
-	if (GamePreferences::m_AutoPlay == PC_REPLAY ||
-		GAMESTATE->m_pPlayerState->m_PlayerController == PC_REPLAY ||
-		GAMESTATE->m_pPlayerState->m_PlayerController == PC_SPECTATE ||
-		GamePreferences::m_AutoPlay == PC_SPECTATE)
+	if (IsReplayOrSpectate())
 		return;
 
 	auto& opts = GAMESTATE->m_pPlayerState->m_PlayerOptions;
@@ -669,11 +673,7 @@ static void
 FoldBMSMirrorTurn()
 {
 	const auto* style = GAMESTATE->GetCurrentStyle(PLAYER_1);
-	if (style == nullptr || !style->IsBMS() ||
-		GamePreferences::m_AutoPlay == PC_REPLAY ||
-		GAMESTATE->m_pPlayerState->m_PlayerController == PC_REPLAY ||
-		GAMESTATE->m_pPlayerState->m_PlayerController == PC_SPECTATE ||
-		GamePreferences::m_AutoPlay == PC_SPECTATE)
+	if (style == nullptr || !style->IsBMS() || IsReplayOrSpectate())
 		return;
 
 	auto& opts = GAMESTATE->m_pPlayerState->m_PlayerOptions;

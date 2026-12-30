@@ -28,6 +28,7 @@
 #include "sse2neon.h"
 #endif
 #include <RageUtil/Graphics/Display/Display.h>
+#include "Etterna/Singletons/ReplayRender.h"
 
 VULKAN_HPP_DEFAULT_DISPATCH_LOADER_DYNAMIC_STORAGE
 
@@ -114,6 +115,7 @@ RendererVK::OnRender(const ActualVideoModeParams* p,
 
 	m_Device.resetFences(*m_InFlightFence[m_CurrentFrame]);
 	m_CommandBuffers[m_CurrentFrame].reset();
+	const bool capture = PrepareCapture(batcher);
 	RecordCommands(imageIndex, batcher);
 
 	vk::PipelineStageFlags waitDestinationStageMask(
@@ -128,6 +130,8 @@ RendererVK::OnRender(const ActualVideoModeParams* p,
 	submitInfo.signalSemaphoreCount = 1;
 	submitInfo.pSignalSemaphores = &*m_RenderFinishedSemaphore[imageIndex];
 	m_GraphicsQueue.submit(submitInfo, *m_InFlightFence[m_CurrentFrame]);
+	if (capture)
+		ReadCapture();
 
 	vk::PresentInfoKHR presentInfoKHR{};
 	presentInfoKHR.waitSemaphoreCount = 1;
@@ -581,6 +585,7 @@ RendererVK::~RendererVK()
 		m_StagingBuffer[i].Destroy();
 		m_ShaderScratchBuffer[i].Destroy();
 	}
+	m_CaptureBuffer.Destroy();
 
 	if (m_Allocator != nullptr) {
 		vmaDestroyAllocator(m_Allocator);
@@ -1469,10 +1474,25 @@ RendererVK::RecordCommands(uint32_t imageIndex,
 		buffer.setRasterizationSamplesEXT(
 		  useMsaa ? m_MsaaSamples : vk::SampleCountFlagBits::e1);
 
+		const bool capture = swapchain && node.CaptureBefore != SIZE_MAX;
+		if (capture && useMsaa) {
+			// the overlay goes on drawing into it
+			colorInfo.storeOp = vk::AttachmentStoreOp::eStore;
+		}
+
 		buffer.beginRendering(renderInfo);
 
 		float currentDepthBias = -1.0f; // forces setViewport on the first call
+		size_t callIndex = 0;
 		for (auto& call : node.DrawCalls) {
+			if (capture && callIndex == node.CaptureBefore) {
+				buffer.endRendering();
+				RecordCapture(image, buffer);
+				colorInfo.loadOp = vk::AttachmentLoadOp::eLoad;
+				buffer.beginRendering(renderInfo);
+			}
+			++callIndex;
+
 			if (call.IndexCount == 0) {
 				continue;
 			}
@@ -1609,6 +1629,126 @@ RendererVK::RecordCommands(uint32_t imageIndex,
 	}
 
 	buffer.end();
+}
+
+bool
+RendererVK::PrepareCapture(const DisplayAdapter::CommandBatcher& batcher)
+{
+	bool wanted = false;
+	for (const auto& node : batcher.m_RenderNodes) {
+		if (node.RenderTarget == 0 && node.CaptureBefore != SIZE_MAX) {
+			wanted = true;
+		}
+	}
+	if (!wanted) {
+		return false;
+	}
+
+	const vk::DeviceSize size =
+	  vk::DeviceSize(m_SwapchainExtent.width) * m_SwapchainExtent.height * 4;
+	if (m_CaptureSize != size) {
+		// not in use: ReadCapture waits for every frame that has it
+		m_CaptureBuffer.Destroy();
+		m_CaptureSize = size;
+
+		vk::BufferCreateInfo bufferInfo = {};
+		bufferInfo.size = size;
+		bufferInfo.usage = vk::BufferUsageFlagBits::eTransferDst;
+
+		// cached memory: reading anything else is many times slower
+		VmaAllocationCreateInfo allocInfo = {};
+		allocInfo.usage = VMA_MEMORY_USAGE_AUTO;
+		allocInfo.flags = VMA_ALLOCATION_CREATE_HOST_ACCESS_RANDOM_BIT |
+						  VMA_ALLOCATION_CREATE_MAPPED_BIT;
+		m_CaptureBuffer.Init(m_Allocator, bufferInfo, allocInfo);
+	}
+	return true;
+}
+
+void
+RendererVK::RecordCapture(vk::Image image, vk::raii::CommandBuffer& buffer)
+{
+	TransitionImageLayout(image,
+						  vk::ImageLayout::eColorAttachmentOptimal,
+						  vk::ImageLayout::eTransferSrcOptimal,
+						  vk::AccessFlagBits2::eColorAttachmentWrite,
+						  vk::AccessFlagBits2::eTransferRead,
+						  vk::PipelineStageFlagBits2::eColorAttachmentOutput,
+						  vk::PipelineStageFlagBits2::eCopy,
+						  vk::ImageAspectFlagBits::eColor,
+						  buffer);
+
+	vk::BufferImageCopy region = {};
+	region.imageSubresource.aspectMask = vk::ImageAspectFlagBits::eColor;
+	region.imageSubresource.layerCount = 1;
+	region.imageExtent = vk::Extent3D(m_SwapchainExtent, 1);
+	buffer.copyImageToBuffer(image,
+							 vk::ImageLayout::eTransferSrcOptimal,
+							 m_CaptureBuffer.Get(),
+							 region);
+
+	vk::BufferMemoryBarrier2 toHost = {};
+	toHost.srcStageMask = vk::PipelineStageFlagBits2::eCopy;
+	toHost.srcAccessMask = vk::AccessFlagBits2::eTransferWrite;
+	toHost.dstStageMask = vk::PipelineStageFlagBits2::eHost;
+	toHost.dstAccessMask = vk::AccessFlagBits2::eHostRead;
+	toHost.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+	toHost.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+	toHost.buffer = m_CaptureBuffer.Get();
+	toHost.size = VK_WHOLE_SIZE;
+	// the overlay goes on with the same multisampling and depth images
+	vk::MemoryBarrier2 attachments = {};
+	attachments.srcStageMask =
+	  vk::PipelineStageFlagBits2::eColorAttachmentOutput |
+	  vk::PipelineStageFlagBits2::eLateFragmentTests;
+	attachments.srcAccessMask =
+	  vk::AccessFlagBits2::eColorAttachmentWrite |
+	  vk::AccessFlagBits2::eDepthStencilAttachmentWrite;
+	attachments.dstStageMask =
+	  vk::PipelineStageFlagBits2::eColorAttachmentOutput |
+	  vk::PipelineStageFlagBits2::eEarlyFragmentTests;
+	attachments.dstAccessMask =
+	  vk::AccessFlagBits2::eColorAttachmentRead |
+	  vk::AccessFlagBits2::eColorAttachmentWrite |
+	  vk::AccessFlagBits2::eDepthStencilAttachmentRead |
+	  vk::AccessFlagBits2::eDepthStencilAttachmentWrite;
+	vk::DependencyInfo dependency = {};
+	dependency.memoryBarrierCount = 1;
+	dependency.pMemoryBarriers = &attachments;
+	dependency.bufferMemoryBarrierCount = 1;
+	dependency.pBufferMemoryBarriers = &toHost;
+	buffer.pipelineBarrier2(dependency);
+
+	TransitionImageLayout(image,
+						  vk::ImageLayout::eTransferSrcOptimal,
+						  vk::ImageLayout::eColorAttachmentOptimal,
+						  vk::AccessFlagBits2::eTransferRead,
+						  vk::AccessFlagBits2::eColorAttachmentWrite |
+							vk::AccessFlagBits2::eColorAttachmentRead,
+						  vk::PipelineStageFlagBits2::eCopy,
+						  vk::PipelineStageFlagBits2::eColorAttachmentOutput,
+						  vk::ImageAspectFlagBits::eColor,
+						  buffer);
+}
+
+void
+RendererVK::ReadCapture()
+{
+	ThrowIfFail(m_Device.waitForFences(
+	  *m_InFlightFence[m_CurrentFrame], vk::True, Timeout));
+	ThrowIfFail(vmaInvalidateAllocation(
+	  m_Allocator, m_CaptureBuffer.allocation, 0, VK_WHOLE_SIZE));
+
+	const int width = static_cast<int>(m_SwapchainExtent.width);
+	const int height = static_cast<int>(m_SwapchainExtent.height);
+	uint8_t* target = ReplayRender::GetFrameBuffer(width, height, width * 4);
+	if (target == nullptr) {
+		return;
+	}
+	memcpy(target, m_CaptureBuffer.GetMappedData(), m_CaptureSize);
+	const bool isBGR = m_ImageFormat == vk::Format::eB8G8R8A8Unorm ||
+					   m_ImageFormat == vk::Format::eB8G8R8A8Srgb;
+	ReplayRender::FrameDone(isBGR, false);
 }
 
 void

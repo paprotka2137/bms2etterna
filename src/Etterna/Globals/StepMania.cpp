@@ -10,6 +10,7 @@
 #include "Core/Platform/Platform.hpp"
 
 #include "Etterna/Singletons/GameSoundManager.h"
+#include "Etterna/Singletons/ReplayRender.h"
 #include "Etterna/Models/Misc/LocalizedString.h"
 #include "RageUtil/Graphics/RageDisplay.h"
 #include "RageUtil/Misc/RageInput.h"
@@ -29,6 +30,7 @@
 #include "RageUtil/Graphics/RageSurface_Load.h"
 #include "Etterna/Screen/Others/Screen.h"
 #include "Etterna/Globals/GameLoop.h"
+#include "Etterna/Models/Misc/DisplaySpec.h"
 
 #if defined(WITH_VULKAN)
 #include "RageUtil/Graphics/Display/Display.h"
@@ -262,6 +264,87 @@ StepMania::ApplyGraphicOptions()
 
 	// Give the input handlers a chance to re-open devices as necessary.
 	INPUTMAN->WindowReset();
+}
+
+bool
+StepMania::TryApplyGraphicOptions(std::string& sError)
+{
+	// the mode in use now: what we go back to
+	const VideoModeParams before(*DISPLAY->GetActualVideoModeParams());
+
+	bool bNeedReload = false;
+	VideoModeParams params;
+	GetPreferredVideoModeParams(params);
+
+	// a size no display has a mode for: SetVideoMode may take it and leave
+	// the renderer with a surface it can't draw, so it doesn't get that far
+	{
+		DisplaySpecs specs;
+		DISPLAY->GetDisplaySpecs(specs);
+		bool bFits = specs.empty();
+		for (const auto& d : specs) {
+			for (const auto& m : d.supportedModes()) {
+				if (m.width >= static_cast<unsigned>(params.width) &&
+					m.height >= static_cast<unsigned>(params.height))
+					bFits = true;
+			}
+		}
+		if (!bFits || params.width <= 0 || params.height <= 0)
+			sError = "no display has a mode of " +
+					 std::to_string(params.width) + "x" +
+					 std::to_string(params.height);
+	}
+	if (sError.empty())
+		sError = DISPLAY->SetVideoMode(std::move(params), bNeedReload);
+	if (!sError.empty()) {
+		Locator::getLogger()->warn(
+		  "TryApplyGraphicOptions: {}; going back to the previous mode",
+		  sError.c_str());
+		PREFSMAN->m_bWindowed.Set(before.windowed &&
+								  !before.bWindowIsFullscreenBorderless);
+		// in a window the fullscreen type isn't in use: leave it as picked
+		if (!before.windowed || before.bWindowIsFullscreenBorderless)
+			PREFSMAN->m_bFullscreenIsBorderlessWindow.Set(
+			  before.bWindowIsFullscreenBorderless);
+		PREFSMAN->m_sDisplayId.Set(before.sDisplayId);
+		// (in a window the width comes from the height and the aspect, so
+		// the window's own width is a fine value to keep)
+		PREFSMAN->m_iDisplayWidth.Set(before.width);
+		PREFSMAN->m_iDisplayHeight.Set(before.height);
+		PREFSMAN->m_iDisplayColorDepth.Set(before.bpp);
+		PREFSMAN->m_bVsync.Set(before.vsync);
+		PREFSMAN->m_bSmoothLines.Set(before.bSmoothLines);
+		PREFSMAN->m_fDisplayAspectRatio.Set(before.fDisplayAspectRatio);
+		VideoModeParams back(before);
+		bool bNeedReload2 = false;
+		const std::string sError2 =
+		  DISPLAY->SetVideoMode(std::move(back), bNeedReload2);
+		if (!sError2.empty())
+			RageException::Throw("%s", sError2.c_str());
+		bNeedReload |= bNeedReload2;
+	}
+
+	update_centering();
+
+	bNeedReload |= TEXTUREMAN->SetPrefs(
+	  RageTextureManagerPrefs(PREFSMAN->m_iTextureColorDepth,
+							  PREFSMAN->m_iMovieColorDepth,
+							  PREFSMAN->m_bDelayedTextureDelete,
+							  PREFSMAN->m_iMaxTextureResolution,
+							  StepMania::GetHighResolutionTextures(),
+							  PREFSMAN->m_bForceMipMaps));
+
+	bNeedReload |=
+	  MODELMAN->SetPrefs(ModelManagerPrefs(PREFSMAN->m_bDelayedModelDelete));
+
+	if (bNeedReload)
+		TEXTUREMAN->ReloadAll();
+
+	StoreActualGraphicOptions();
+
+	// Give the input handlers a chance to re-open devices as necessary.
+	INPUTMAN->WindowReset();
+	return sError.empty();
 }
 
 static bool
@@ -1486,6 +1569,11 @@ void StepMania::HandleInputEvents(float fDeltaTime) {
 			  INPUTMAPPER->ControllerToPlayerNumber(input.GameI.controller);
 		}
 
+		if (ReplayRender::IsRendering()) {
+			ReplayRender::Input(input);
+			continue;
+		}
+
 		INPUTQUEUE->RememberInput(input);
 
 		// When a GameButton is pressed, stop repeating other keys on the same
@@ -1556,3 +1644,14 @@ LuaFunc_update_centering(lua_State* L)
 	return 0;
 }
 LUAFUNC_REGISTER_COMMON(update_centering);
+
+// res extensa: the display preferences go in at the top of the next frame,
+// without the theme starting over (GameLoop.cpp, DoApplyGraphicsLater). When
+// done it broadcasts GraphicOptionsApplied {ok, error, aspectChanged}.
+int
+LuaFunc_ApplyGraphicOptionsLater(lua_State* L)
+{
+	GameLoop::ApplyGraphicOptionsLater();
+	return 0;
+}
+LUAFUNC_REGISTER_COMMON(ApplyGraphicOptionsLater);

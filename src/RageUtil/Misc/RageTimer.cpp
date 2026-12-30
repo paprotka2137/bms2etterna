@@ -24,22 +24,65 @@
 #include "RageTimer.h"
 #include "RageUtil/Utils/RageUtil.h"
 
+#include <atomic>
 #include <chrono>
 
+using SteadyClock = std::chrono::steady_clock;
+static std::atomic<bool> g_bManualClock{ false };
+static std::atomic<SteadyClock::rep> g_iManualNow{ 0 };
+// difference to the system's clock; 0 until something was rendered
+static std::atomic<SteadyClock::rep> g_iClockOffset{ 0 };
+
+auto
+RageTimer::Now() -> SteadyClock::time_point
+{
+	if (g_bManualClock.load(std::memory_order_acquire))
+		return SteadyClock::time_point(
+		  SteadyClock::duration(g_iManualNow.load(std::memory_order_relaxed)));
+	return SteadyClock::now() +
+		   SteadyClock::duration(
+			 g_iClockOffset.load(std::memory_order_relaxed));
+}
+
+void
+RageTimer::StartManualClock()
+{
+	SetManualNow(Now());
+	g_bManualClock.store(true, std::memory_order_release);
+}
+
+void
+RageTimer::SetManualNow(SteadyClock::time_point now)
+{
+	g_iManualNow.store(now.time_since_epoch().count(),
+					   std::memory_order_relaxed);
+}
+
+void
+RageTimer::StopManualClock()
+{
+	if (!g_bManualClock.load(std::memory_order_relaxed))
+		return;
+	const auto now = SteadyClock::now().time_since_epoch().count();
+	g_iClockOffset.store(g_iManualNow.load(std::memory_order_relaxed) - now,
+						 std::memory_order_relaxed);
+	g_bManualClock.store(false, std::memory_order_release);
+}
+
 const RageTimer RageZeroTimer(0);
-static auto g_iStartTime = std::chrono::steady_clock::now();
+static auto g_iStartTime = SteadyClock::now();
 
 float
 RageTimer::GetTimeSinceStart()
 {
-	std::chrono::duration<float> t = std::chrono::steady_clock::now() - g_iStartTime;
+	std::chrono::duration<float> t = Now() - g_iStartTime;
 	return t.count();
 }
 
 double
 RageTimer::GetTimeSinceStart64()
 {
-	std::chrono::duration<double> t = std::chrono::steady_clock::now() - g_iStartTime;
+	std::chrono::duration<double> t = Now() - g_iStartTime;
 	return t.count();
 }
 

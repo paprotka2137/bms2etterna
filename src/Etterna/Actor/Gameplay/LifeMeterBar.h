@@ -21,6 +21,11 @@ class LifeMeterBar : public LifeMeter
 
 	void Load(const PlayerState* pPlayerState,
 			  PlayerStageStats* pPlayerStageStats) override;
+	/** @brief A playlist goes on to its next song: every song starts on a
+	 * fresh gauge. Songs of a dan course never get here, each one has its own
+	 * gameplay screen and picks the course gauge up in LoadBMSGauge. */
+	void OnSongEnded() override;
+	void OnLoadSong() override;
 
 	void Update(float fDeltaTime) override;
 
@@ -63,14 +68,18 @@ class LifeMeterBar : public LifeMeter
 	 * (BMSJudgeRank), the way the gauge ran in the game: a long note counts
 	 * when it ends (a BAD when let go). out gets the gauge (0-1) by second
 	 * of the song at rate, like PlayerStageStats::m_BMSGaugeRecord. False
-	 * when it can't (no replay, O2Jam or dan course play). Empty POORs come
-	 * from the recorded input data when the score has it. */
+	 * when it can't (no replay, a dan course play). Empty POORs come from the
+	 * recorded input data when the score has it. An O2Jam play only has the
+	 * Hard gauge, run by O2Jam's rules (rank does nothing there). */
 	static bool ReplayBMSGauge(HighScore& hs,
 							   int gauge,
 							   int rank,
 							   std::map<float, float>& out);
 
   private:
+	// ReplayBMSGauge for an O2Jam play
+	static bool ReplayO2JamGauge(HighScore& hs, std::map<float, float>& out);
+
 	// BMS (beatoraja) gauge, used instead of the normal bar on 7k charts.
 	// Values are in gauge percent (0-100), in the order PG GR GD BD PR MS.
 	enum BMSJudge
@@ -83,6 +92,10 @@ class LifeMeterBar : public LifeMeter
 		BMS_MS,
 		NUM_BMSJudge
 	};
+	// back to the start of the gauge, with nothing left of the last song's
+	void StartOver();
+	// the song being loaded comes after another one on this screen
+	bool m_bNextSong{ false };
 	void LoadBMSGauge();
 	static float FindBMSTotal(const Song* song,
 							  const Steps* steps,

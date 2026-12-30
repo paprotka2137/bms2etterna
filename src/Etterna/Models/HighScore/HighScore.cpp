@@ -1858,13 +1858,9 @@ class LunaHighScore : public Luna<HighScore>
 	DEFINE_METHOD(GetChartKey, GetChartKey())
 	DEFINE_METHOD(GetEmptyPoorCount, GetEmptyPoors())
 	DEFINE_METHOD(GetBMSLaneOrder, GetBMSLaneOrder())
-	// 7k: GetBMSGaugeGraph(gauge 0 EASY .. 4 DEATH, rank 1 EASY .. 4 VERY
-	// HARD, last_second, samples) gives that gauge of the play replayed from
-	// its replay with the notes judged on that rank (nil rank: the chart's
-	// own, which the gauge plays on), as samples 0-1 up to last_second like
-	// PlayerStageStats:GetBMSGaugeRecord; nil when it can't (no replay,
-	// O2Jam, dan course)
-	static auto GetBMSGaugeGraph(T* p, lua_State* L) -> int
+	// the gauge's record for the two functions below: gauge at 1, rank at 2
+	static auto ReplayGaugeArgs(T* p, lua_State* L, std::map<float, float>& rec)
+	  -> bool
 	{
 		const auto gauge = IArg(1);
 		int rank;
@@ -1880,13 +1876,23 @@ class LunaHighScore : public Luna<HighScore>
 			rank = r;
 		} else
 			rank = IArg(2) - 1;
+		return LifeMeterBar::ReplayBMSGauge(*p, gauge, rank, rec) &&
+			   !rec.empty();
+	}
+	// 7k: GetBMSGaugeGraph(gauge 0 EASY .. 4 DEATH, rank 1 EASY .. 4 VERY
+	// HARD, last_second, samples) gives that gauge of the play replayed from
+	// its replay with the notes judged on that rank (nil rank: the chart's
+	// own, which the gauge plays on), as samples 0-1 up to last_second like
+	// PlayerStageStats:GetBMSGaugeRecord; nil when it can't (no replay,
+	// dan course). An O2Jam play has its gauge as 2 (HARD)
+	static auto GetBMSGaugeGraph(T* p, lua_State* L) -> int
+	{
 		const auto last_second = FArg(3);
 		auto samples = 100;
 		if (lua_gettop(L) >= 4 && !lua_isnil(L, 4))
 			samples = std::max(IArg(4), 1);
 		std::map<float, float> rec;
-		if (!LifeMeterBar::ReplayBMSGauge(*p, gauge, rank, rec) ||
-			rec.empty()) {
+		if (!ReplayGaugeArgs(p, L, rec)) {
 			lua_pushnil(L);
 			return 1;
 		}
@@ -1903,6 +1909,24 @@ class LunaHighScore : public Luna<HighScore>
 			lua_rawseti(L, -2, i + 1);
 		}
 		return 1;
+	}
+	// 7k: GetBMSGaugeFail(gauge, rank), as above: the second of the play (at
+	// its rate) the gauge emptied at, nil when it never did, what it had at the
+	// end (0-1; EASY and GROOVE fail there, below 0.8) and the second of the
+	// last judgment it took. Nothing when the gauge can't be replayed
+	static auto GetBMSGaugeFail(T* p, lua_State* L) -> int
+	{
+		std::map<float, float> rec;
+		if (!ReplayGaugeArgs(p, L, rec))
+			return 0;
+		const auto last = std::prev(rec.end());
+		if (last->second <= 0.F)
+			lua_pushnumber(L, last->first);
+		else
+			lua_pushnil(L);
+		lua_pushnumber(L, last->second);
+		lua_pushnumber(L, last->first);
+		return 3;
 	}
 	// 7k: GetBMSRejudge(rank 1 EASY .. 4 VERY HARD) gives the score judged
 	// on that judge rank, {TapNoteScore_W1 = n, ..., MaxCombo = n}, nil when
@@ -1966,6 +1990,7 @@ class LunaHighScore : public Luna<HighScore>
 		ADD_METHOD(GetBMSLaneOrder);
 		ADD_METHOD(GetBMSRejudge);
 		ADD_METHOD(GetBMSGaugeGraph);
+		ADD_METHOD(GetBMSGaugeFail);
 		ADD_METHOD(GetReplayType);
 		ADD_METHOD(GetReplay);
 		ADD_METHOD(GetJudgmentString);

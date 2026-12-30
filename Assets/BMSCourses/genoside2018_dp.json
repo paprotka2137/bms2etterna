@@ -1,0 +1,1460 @@
+{
+ "format": 1,
+ "set": "GENOSIDE 2018 DP段位認定",
+ "keymode": "dp",
+ "source": {
+  "maker": "GENOCIDE",
+  "page": "https://nekokan.dyndns.info/~lobsak/genocide/grade.html",
+  "course_file": "http://dpbmsdelta.web.fc2.com/table/data/dpdelta_head.json / http://dpbmsdelta.web.fc2.com/table/data/insane_head.json",
+  "note": "built by tools/make_dp_dan_courses.py from the δ and 発狂DP table headers"
+ },
+ "courses": [
+  {
+   "id": "genoside2018_dp_1",
+   "name": "GENOSIDE 2018 DP段位認定 初段",
+   "short": "DP初段",
+   "rank": 1,
+   "constraint": [
+    "grade_random",
+    "gauge_lr2"
+   ],
+   "trophy": [
+    {
+     "name": "bronzemedal",
+     "missrate": 7.5,
+     "scorerate": 0.0
+    },
+    {
+     "name": "silvermedal",
+     "missrate": 5.0,
+     "scorerate": 70.0
+    },
+    {
+     "name": "goldmedal",
+     "missrate": 2.5,
+     "scorerate": 85.0
+    }
+   ],
+   "charts": [
+    {
+     "sha256": "e6c65d09e9e2caf078efd7a1471886a1c916350dde05606a82e00448e988a09d",
+     "md5": "98fa5d9e8e9ddca1dc78ba15d231bd27",
+     "title": "f.alive-DP BEGINNER-",
+     "table_title": "f.alive -DP BEGINNER-",
+     "artist": "Is-m BGA:psyche rhodes",
+     "level": "δ1",
+     "url": "http://manbow.nothing.sh/event/event.cgi?action=More_def&num=568&event=110",
+     "chartkey": "X1a1f6d49d1084dcfa1774bb8305231bc8a4d8b80"
+    },
+    {
+     "sha256": "0cdfa25b2bf7fd64356d6b70de3b52f060bb90b1300e351b06f6400540627f3b",
+     "title": "◇スト[DP_BEGINNER]",
+     "artist": "LeaF × kana Movie:To7 obj:SANY",
+     "level": ""
+    },
+    {
+     "sha256": "a59b1c6f18eae2b84ac0500f28286b215d2426cf0faf2f8a5edcebf85f012dc8",
+     "md5": "50a21694c6d36650104f07e5ecde5a31",
+     "title": "Love's Remainder[DP NORMAL]",
+     "table_title": "Love's Remainder [DP NORMAL]",
+     "artist": "sound piercer obj.saki miyako",
+     "level": "δ2",
+     "url": "http://k-bms.com/party_pabat/party2016.jsp?board_num=16&num=74",
+     "url_diff": "https://yaruki0.net/sabun/",
+     "chartkey": "X60f883f3f69963d77413e664936c4ee078c18b44"
+    },
+    {
+     "sha256": "e689990723ff642434a27acbee3858534f9bc3fef34243581c54b29aa2a6d1c1",
+     "title": "Grimheart[M-BEGINNER]",
+     "artist": "Puru obj:mitsuki",
+     "level": ""
+    }
+   ]
+  },
+  {
+   "id": "genoside2018_dp_2",
+   "name": "GENOSIDE 2018 DP段位認定 二段",
+   "short": "DP二段",
+   "rank": 2,
+   "constraint": [
+    "grade_random",
+    "gauge_lr2"
+   ],
+   "trophy": [
+    {
+     "name": "bronzemedal",
+     "missrate": 7.5,
+     "scorerate": 0.0
+    },
+    {
+     "name": "silvermedal",
+     "missrate": 5.0,
+     "scorerate": 70.0
+    },
+    {
+     "name": "goldmedal",
+     "missrate": 2.5,
+     "scorerate": 85.0
+    }
+   ],
+   "charts": [
+    {
+     "sha256": "ca10c790276baa3a6d6b0a27b891f795f9ae9e6fa28427f828d1df31fc5b5c69",
+     "md5": "b88c27b0eb914887e9866b17a9428f6c",
+     "title": "Counterevidence",
+     "table_title": "Counterevidence",
+     "artist": "q/stol",
+     "level": "δ3",
+     "url": "http://qstol.info"
+    },
+    {
+     "sha256": "122fa9f20ecf1bfc7b1cbf53ade0cf2cf9aaa142b77f5ac24af387fff7286251",
+     "title": "MilK",
+     "artist": "モリモリあつし obj:SANY",
+     "level": ""
+    },
+    {
+     "sha256": "1163ef41a82c8c4e0db3caf6412252c2420a13af0e67fdf7bcc1abe6ec2603de",
+     "md5": "9000d359f49fa0a5b23b57ba53a637b2",
+     "title": "Fortuna[DP NORMAL]",
+     "table_title": "Fortuna [DP NORMAL]",
+     "artist": "Kanon / BGI:Alma obj:mitsuki",
+     "level": "δ3",
+     "url": "http://manbow.nothing.sh/event/event.cgi?action=More_def&num=19&event=112",
+     "url_diff": "http://mtkbmsdp.web.fc2.com/",
+     "chartkey": "Xe5e01f69eeb61e620f5f6aadee4b729af1188619"
+    },
+    {
+     "sha256": "453577ee8d3f0f6c94162c75f6e087d6062280ec20049d572b2839078b04e34c",
+     "title": "Alice in Misanthrope -厭世アリス-[DP NORMAL]",
+     "artist": "LeaF Movie:想起 / Illust:セシル◇タイト / [obj:mymt]",
+     "level": ""
+    }
+   ]
+  },
+  {
+   "id": "genoside2018_dp_3",
+   "name": "GENOSIDE 2018 DP段位認定 三段",
+   "short": "DP三段",
+   "rank": 3,
+   "constraint": [
+    "grade_random",
+    "gauge_lr2"
+   ],
+   "trophy": [
+    {
+     "name": "bronzemedal",
+     "missrate": 7.5,
+     "scorerate": 0.0
+    },
+    {
+     "name": "silvermedal",
+     "missrate": 5.0,
+     "scorerate": 70.0
+    },
+    {
+     "name": "goldmedal",
+     "missrate": 2.5,
+     "scorerate": 85.0
+    }
+   ],
+   "charts": [
+    {
+     "sha256": "a3176edc061decc3bc9fde0c2862c1d4b7ff32af6d086bd7a8906f18b7da924a",
+     "md5": "74aed698dbaaefcfb7c127ffa6e52df0",
+     "title": "THIS TIME; LAST TIME[14KEYS EASY]",
+     "table_title": "THIS TIME; LAST TIME [14KEYS EASY]",
+     "artist": "早明浦キュウゾウ BMSSP",
+     "level": "δ4",
+     "url": "http://manbow.nothing.sh/event/event.cgi?action=More_def&num=5&event=108",
+     "url_diff": "http://nekokan.dyndns.info/~lobsak/genocide/grade.html",
+     "chartkey": "X9d946819d408047e9ac49308889f51739d56ce6d"
+    },
+    {
+     "sha256": "74b502274763347ed9cb2e2181657d666d9b8f0f3f6a2036988e94fd9991acb1",
+     "md5": "864cd738c77820e47b534d5604076ad5",
+     "title": "reflective moment-DP NORMAL-",
+     "table_title": "reflective moment -DP NORMAL-",
+     "artist": "Is-m BGA:140/fth",
+     "level": "δ4",
+     "url": "http://manbow.nothing.sh/event/event.cgi?action=More_def&num=119&event=110",
+     "chartkey": "X3ec6fbf355c9544126b87c3345f4f523fa34dae6"
+    },
+    {
+     "sha256": "73ded944b08407b65837c0da0ec7665149108a270dc4263a654f0eaaf9b256d8",
+     "md5": "8afe65a262f4baf6fe3e77ff14053e61",
+     "title": "Keep Laughin'",
+     "table_title": "Keep Laughin'",
+     "artist": "LU",
+     "level": "δ4",
+     "url": "http://manbow.nothing.sh/event/event.cgi?action=More_def&num=324&event=110",
+     "chartkey": "Xc53e6691e1a3fab0f3b63802b97e6c6618935c21"
+    },
+    {
+     "sha256": "9dc1dfbecb65234775ec68209ebe69c604ec60d1962f41d99b7cca7654500569",
+     "md5": "5b0fe12541a65f142e8bbd6a82cfc05c",
+     "title": "7 colors*[DP NORMAL]",
+     "table_title": "7 colors* [DP NORMAL]",
+     "artist": "Ym1024 feat. lamie* / Obj:ゆ～兎",
+     "level": "δ5",
+     "url": "http://manbow.nothing.sh/event/event.cgi?action=More_def&num=390&event=88",
+     "url_diff": "https://ux.getuploader.com/dpbms/download/117",
+     "chartkey": "X5b859a1d22067f066f2b40b8c2004d7c384859f2"
+    }
+   ]
+  },
+  {
+   "id": "genoside2018_dp_4",
+   "name": "GENOSIDE 2018 DP段位認定 四段",
+   "short": "DP四段",
+   "rank": 4,
+   "constraint": [
+    "grade_random",
+    "gauge_lr2"
+   ],
+   "trophy": [
+    {
+     "name": "bronzemedal",
+     "missrate": 7.5,
+     "scorerate": 0.0
+    },
+    {
+     "name": "silvermedal",
+     "missrate": 5.0,
+     "scorerate": 70.0
+    },
+    {
+     "name": "goldmedal",
+     "missrate": 2.5,
+     "scorerate": 85.0
+    }
+   ],
+   "charts": [
+    {
+     "sha256": "24d010e77cebc4dcb1cb1b8ae91214ce51856e4e88a3f0d1799e6dc23c7939cd",
+     "title": "恋愛シンドローム[Normal]",
+     "artist": "佐久間まゆ / 星輝子 / obj:zairu",
+     "level": ""
+    },
+    {
+     "sha256": "e9dec09c8b9955cdc14de6f678cb6ee212001ec99b8df9618c47129343c91a72",
+     "md5": "3340e601f36de19f588619bca3711cad",
+     "title": "Unexpected Encounter-DPN-",
+     "table_title": "Unexpected Encounter -DPN-",
+     "artist": "Blue-J vs. Ruby.G(obj:ka2o)",
+     "level": "δ5",
+     "url": "https://dropbox.bms.ms/u/51977836/bj_rg_unexpected_encounter.zip",
+     "url_diff": "http://l-bms.space/1st/download.html",
+     "chartkey": "Xe65dd7f73216822dea3afbb176a944baab572862"
+    },
+    {
+     "sha256": "d72170563cb70d2b6258e709a618f995baa541acad6fef1ba4c744c1814aae32",
+     "md5": "1cedfdbcf57dfb61034742856d98ae49",
+     "title": "soda ocean",
+     "table_title": "soda ocean",
+     "artist": "maki",
+     "level": "δ7",
+     "url": "http://daida.tv/bms/sodaocean_bga.zip",
+     "chartkey": "Xc13dd2569f5a460a9999b21826b08c11232ee36a"
+    },
+    {
+     "sha256": "8702d32522c5a1c4c86084c92864cd1946aef308102ad9989c962b50c79fcd5a",
+     "md5": "aa48dcf2d9e1255d486b68cf4ab7030c",
+     "title": "Precious!!![14key,Normal]",
+     "table_title": "Precious!!! [14key,Normal]",
+     "artist": "mommy",
+     "level": "δ6",
+     "url": "http://manbow.nothing.sh/event/event.cgi?action=More_def&num=357&event=110",
+     "chartkey": "Xf369d87e27d7779e8a79c4b4cc0930e5a8263ad8"
+    }
+   ]
+  },
+  {
+   "id": "genoside2018_dp_5",
+   "name": "GENOSIDE 2018 DP段位認定 五段",
+   "short": "DP五段",
+   "rank": 5,
+   "constraint": [
+    "grade_random",
+    "gauge_lr2"
+   ],
+   "trophy": [
+    {
+     "name": "bronzemedal",
+     "missrate": 7.5,
+     "scorerate": 0.0
+    },
+    {
+     "name": "silvermedal",
+     "missrate": 5.0,
+     "scorerate": 70.0
+    },
+    {
+     "name": "goldmedal",
+     "missrate": 2.5,
+     "scorerate": 85.0
+    }
+   ],
+   "charts": [
+    {
+     "sha256": "75397d7b13ce445901c319574b6e1d68ee9a498da86f62f045d4e7f449e864f1",
+     "title": "CYCLONE",
+     "artist": "MINT BGA : Can.D-mtmrw",
+     "level": "",
+     "chartkey": ""
+    },
+    {
+     "sha256": "4694f2246a4828826a069797f017841fc75c0aac4c2c5ea04513f13b59b6e799",
+     "md5": "4fd0fd1666452b5b8303657e916c7e2b",
+     "title": "Fengli Su(14keys Hard)",
+     "table_title": "Fengli Su (14keys Hard)",
+     "artist": "Yie Ar Kung-Fu / obj:imit8or",
+     "level": "δ7",
+     "url": "http://yaruki0.sakura.ne.jp/event/A1_6th/impression.cgi?no=15",
+     "url_diff": "http://monoglider.web.fc2.com/bms/",
+     "chartkey": "X76b8d9d0bf7fc26aa4c702e835fcd19169dc7267"
+    },
+    {
+     "sha256": "0f9ca46a040f64ca03962af280983fe24196a7070dcacb73a07df37063dff974",
+     "md5": "0b681af46981a7cf2b545b91a342558c",
+     "title": "RENDEZVOUS",
+     "table_title": "RENDEZVOUS",
+     "artist": "roop loves tigerlily",
+     "level": "δ7",
+     "url": "http://manbow.nothing.sh/event/event.cgi?action=More_def&num=580&event=110",
+     "chartkey": "X9460100e463b7565a1c09b361b7783a64fe1ea12"
+    },
+    {
+     "sha256": "bf3a9a823382ae1aab07f6b1ea91be0a8eb1e324cb5b7e98aa8a876d6d736a64",
+     "title": "Chronomia[DP NORMAL]",
+     "artist": "Lime / inukoro BMSSP",
+     "level": ""
+    }
+   ]
+  },
+  {
+   "id": "genoside2018_dp_6",
+   "name": "GENOSIDE 2018 DP段位認定 六段",
+   "short": "DP六段",
+   "rank": 6,
+   "constraint": [
+    "grade_random",
+    "gauge_lr2"
+   ],
+   "trophy": [
+    {
+     "name": "bronzemedal",
+     "missrate": 7.5,
+     "scorerate": 0.0
+    },
+    {
+     "name": "silvermedal",
+     "missrate": 5.0,
+     "scorerate": 70.0
+    },
+    {
+     "name": "goldmedal",
+     "missrate": 2.5,
+     "scorerate": 85.0
+    }
+   ],
+   "charts": [
+    {
+     "sha256": "22b92a8f28dc11507922c873ddfc448541456cbd0993cb821d7a54bc62b5bcda",
+     "md5": "b6c15d50d23d26dd6f4ed704bf841ca0",
+     "title": "Larix (BMS Edit)[DP HYPER]",
+     "table_title": "Larix (BMS Edit) [DP HYPER]",
+     "artist": "L.K. / obj : zairu",
+     "level": "δ8",
+     "url": "http://manbow.nothing.sh/event/event.cgi?action=More_def&num=28&event=95",
+     "url_diff": "http://dpbmsdelta.web.fc2.com/score/sabun.html",
+     "chartkey": "Xfef554a5eaa68b8e97fc231c07a39f2e6811370a"
+    },
+    {
+     "sha256": "25f39eaa1446dc8cfa1bad701d9d61f1374fb812172114b85d1fd2358cbb8a80",
+     "md5": "30da8fb7c26513b4e4ddbe181f9f76f7",
+     "title": "B.B.K.K.B.K.K.[DP HYPER]",
+     "table_title": "B.B.K.K.B.K.K. [DP HYPER]",
+     "artist": "nora2r / 出前 / Obj:ゆ～兎",
+     "level": "δ8",
+     "url": "http://manbow.nothing.sh/event/event.cgi?action=More_def&num=152&event=88",
+     "url_diff": "https://ux.getuploader.com/dpbms/download/117",
+     "chartkey": "X823be9cf8a7664cbbb37f4dc9a4594e96237b62a"
+    },
+    {
+     "sha256": "b864a7d7c41ffe0089c02be5e2d42f09d8f301983b4d7ebffc67824f6af29a00",
+     "md5": "d47f8fd5e6869fb8145faef6116d4103",
+     "title": "Dstorv",
+     "table_title": "Dstorv",
+     "artist": "Feryquitous movie:Sight / pattern:Cymby",
+     "level": "δ8",
+     "url": "https://dropbox.bms.ms/u/34035220/%5BFeryquitous%5DDistorv.rar",
+     "chartkey": "X4869d7ffdfa4b768bca492b5055188f317a36557"
+    },
+    {
+     "sha256": "5cc87bd977204cabd24496c6dad5d5501b5d4db54f47473eb85ec45635199922",
+     "md5": "f07a6de8994eb2da3c042c22a312631f",
+     "title": "愛と煩悩と輪廻と常識の極彩世界[DP NORMAL]",
+     "table_title": "愛と煩悩と輪廻と常識の極彩世界 [DP NORMAL]",
+     "artist": "sound piercer feat.Ritsu mov : kkkfff2 & G-2000 / obj by Symphonian",
+     "level": "δ8",
+     "url": "http://manbow.nothing.sh/event/event.cgi?action=List_def&num=204&event=88",
+     "chartkey": "X6a5fb3fe72dc1e0651c9a37fa41556e9bb207f09"
+    }
+   ]
+  },
+  {
+   "id": "genoside2018_dp_7",
+   "name": "GENOSIDE 2018 DP段位認定 七段",
+   "short": "DP七段",
+   "rank": 7,
+   "constraint": [
+    "grade_mirror",
+    "gauge_lr2"
+   ],
+   "trophy": [
+    {
+     "name": "bronzemedal",
+     "missrate": 7.5,
+     "scorerate": 0.0
+    },
+    {
+     "name": "silvermedal",
+     "missrate": 5.0,
+     "scorerate": 70.0
+    },
+    {
+     "name": "goldmedal",
+     "missrate": 2.5,
+     "scorerate": 85.0
+    }
+   ],
+   "charts": [
+    {
+     "sha256": "bd3449545738e668659a785aa7115fbae5c78a37c3fcac89e22f3a8c9dd6edc6",
+     "md5": "edf3b1ea6f50db56f0e60e6424d6be06",
+     "title": "Suffering of screw[DP Hyper]",
+     "table_title": "Suffering of screw [DP Hyper]",
+     "artist": "Sakamiya feat.遊左 未 img:moyura notes:OSR",
+     "level": "δ9",
+     "url": "http://manbow.nothing.sh/event/event.cgi?action=More_def&num=105&event=110",
+     "chartkey": "X27cfcea0eccc4d0bbbf995a5b24988412eef355a"
+    },
+    {
+     "sha256": "8b244c50b0f401a18aa8d955f5669e6976e95606d130483becb0395c23a3a4fe",
+     "md5": "409598edc02012ea8221a51a0e136532",
+     "title": "Twinkle[14key,Hyper]",
+     "table_title": "Twinkle [14key,Hyper]",
+     "artist": "mommy",
+     "level": "δ8",
+     "url": "http://manbow.nothing.sh/event/event.cgi?action=More_def&num=33&event=98",
+     "chartkey": "X91225982f408fbe96bd1ed57f122cf86efcaf59b"
+    },
+    {
+     "sha256": "fa3c6ef0e0f97f946075ccf5295db45213418d076bf09ef40894c36b3223253a",
+     "md5": "46b4e241f33bd7c6b29747baf35b31ec",
+     "title": "花鳥風月",
+     "table_title": "花鳥風月",
+     "artist": "Phorni obj j.pami",
+     "level": "δ9",
+     "url": "http://manbow.nothing.sh/event/event.cgi?action=More_def&num=364&event=83",
+     "chartkey": "Xb9191bc626640337160adcac2def4af4f802215b"
+    },
+    {
+     "sha256": "0d1e0dfddb026e0b7c41d963cc0fe249d30bc8782612ec1187819ff2ea988472",
+     "title": "先手必勝戦闘機　鳳[DP HYPER]",
+     "artist": "Dr.A (BGA:八嶋) / obj:夢瑠",
+     "level": ""
+    }
+   ]
+  },
+  {
+   "id": "genoside2018_dp_8",
+   "name": "GENOSIDE 2018 DP段位認定 八段",
+   "short": "DP八段",
+   "rank": 8,
+   "constraint": [
+    "grade_mirror",
+    "gauge_lr2"
+   ],
+   "trophy": [
+    {
+     "name": "bronzemedal",
+     "missrate": 7.5,
+     "scorerate": 0.0
+    },
+    {
+     "name": "silvermedal",
+     "missrate": 5.0,
+     "scorerate": 70.0
+    },
+    {
+     "name": "goldmedal",
+     "missrate": 2.5,
+     "scorerate": 85.0
+    }
+   ],
+   "charts": [
+    {
+     "sha256": "34491540a0c12ab7f1706fa6d3c86d9d38b3a4ef201efa3cefc5f62c228c6a3e",
+     "md5": "76ffc39aeb37f764acaf0438b4d96380",
+     "title": "PLASTIC GIRLS (ft. Seorryang)[DP_HYPER]",
+     "table_title": "PLASTIC GIRLS (ft. Seorryang) [DP_HYPER]",
+     "artist": "wigen / obj:二代目IIDX16",
+     "level": "δ9",
+     "url": "http://k-bms.com/party_pabat/party2014.jsp?board_num=11&num=38&order=reg&odtype=a",
+     "url_diff": "http://l-bms.space/1st/download.html",
+     "chartkey": "X888f5d860cc083d22d245fc3cd7a68494b30d04c"
+    },
+    {
+     "sha256": "7c0efbb8f6a2406a430586ca3f9d1547faf632db23d9bb017406d3b741c758ba",
+     "title": "Immigrants From Fantasy[DP HYPER]",
+     "artist": "q/stol (obj:k)",
+     "level": ""
+    },
+    {
+     "sha256": "dbf18ea3041676e74742df0577df778c079533dbd86ce1158fbb21bf5faee008",
+     "md5": "52c1eb44fd0349389922481998467eac",
+     "title": "Poison AND÷OR Affection[DPH]",
+     "table_title": "Poison AND÷OR Affection [DPH]",
+     "artist": "LeaF obj:sr Movie:Optie",
+     "level": "δ10",
+     "url": "http://leafbms.web.fc2.com/song.html",
+     "url_diff": "https://www.dropbox.com/s/xzjxuwwnkntvmkz/Poison%20AND%C3%B7OR%20Affection.zip?dl=0",
+     "chartkey": "Xbc1b72943e66d156d0f7eef0ce2e48c57253a7c9"
+    },
+    {
+     "sha256": "6b5b0db350082b890918d1011ff3372050d7405b441e4f83cdfe87cb1d31c9d5",
+     "md5": "8a5764f0870aef1cd76d7cddc0645dc5",
+     "title": "EOS[H14]",
+     "table_title": "EOS [H14]",
+     "artist": "ginkiha obj:ucc",
+     "level": "δ10",
+     "url": "http://manbow.nothing.sh/event/event.cgi?action=More_def&num=300&event=83",
+     "url_diff": "https://mega.nz/folder/OdIkhSjJ#9QOnWaphRecXu18rC5V8mQ/folder/uJZShQQT",
+     "chartkey": "Xf5cca5ecd538485cca90bef20e74135e78ee5f41"
+    }
+   ]
+  },
+  {
+   "id": "genoside2018_dp_9",
+   "name": "GENOSIDE 2018 DP段位認定 九段",
+   "short": "DP九段",
+   "rank": 9,
+   "constraint": [
+    "grade_mirror",
+    "gauge_lr2"
+   ],
+   "trophy": [
+    {
+     "name": "bronzemedal",
+     "missrate": 7.5,
+     "scorerate": 0.0
+    },
+    {
+     "name": "silvermedal",
+     "missrate": 5.0,
+     "scorerate": 70.0
+    },
+    {
+     "name": "goldmedal",
+     "missrate": 2.5,
+     "scorerate": 85.0
+    }
+   ],
+   "charts": [
+    {
+     "sha256": "99cf6211a16fdcf7f8d745a1969d717f8b508384541d183e24db7bde57fa638d",
+     "md5": "bdfe182cded7b5a9a3621e144b2cc721",
+     "title": "Modern Times",
+     "table_title": "Modern Times",
+     "artist": "Yosk!",
+     "level": "δ10",
+     "url": "https://drive.google.com/open?id=0B7qCw4hNijr4ZGdUUUJKMTNJZ2M",
+     "chartkey": "Xdf9bff373a7eee5cd189e6f0b2336cc5d02577c1"
+    },
+    {
+     "sha256": "5045368acc0c91d3d7ee1c9a03ed2f7d7f3849e49c6a6e628d858f94629c6afc",
+     "title": "Heilenwelt[DP HYPER]",
+     "artist": "MALVA.",
+     "level": ""
+    },
+    {
+     "sha256": "d644e34a05b3b3feab949e8bc483725c301cabf58185d6cfcdf43e2fc716a52f",
+     "md5": "163abdc453532bf9fffd7274017785cd",
+     "title": "空想都市トーキョー[DPH]",
+     "table_title": "空想都市トーキョー [DPH]",
+     "artist": "BMS:Nego_tiator/Movie:Fiz obj:肴",
+     "level": "δ11",
+     "url": "http://manbow.nothing.sh/event/event.cgi?action=More_def&num=60&event=110",
+     "url_diff": "http://yaruki0.net/sabun/dp.html",
+     "chartkey": "Xad963f3ec08f491ccb6144696d11297aeefefbf1"
+    },
+    {
+     "sha256": "c98d444edfa634a183d8b98756707b966d38000c3b05fc3f3922d89c429bc94f",
+     "title": "Catharsis again[DP HYPER]",
+     "artist": "DEMK/obj:Gatia",
+     "level": ""
+    }
+   ]
+  },
+  {
+   "id": "genoside2018_dp_10",
+   "name": "GENOSIDE 2018 DP段位認定 十段",
+   "short": "DP十段",
+   "rank": 10,
+   "constraint": [
+    "grade_mirror",
+    "gauge_lr2"
+   ],
+   "trophy": [
+    {
+     "name": "bronzemedal",
+     "missrate": 7.5,
+     "scorerate": 0.0
+    },
+    {
+     "name": "silvermedal",
+     "missrate": 5.0,
+     "scorerate": 70.0
+    },
+    {
+     "name": "goldmedal",
+     "missrate": 2.5,
+     "scorerate": 85.0
+    }
+   ],
+   "charts": [
+    {
+     "sha256": "7a40f48c9845e256eb1a112e280c178bf9fbe05f4f4558850547a670eb1f3d62",
+     "md5": "1c99cfd2b59be2886912d33a4847c54b",
+     "title": "Funny Funky Freaky[14key,Another]",
+     "table_title": "Funny Funky Freaky [14key,Another]",
+     "artist": "mommy",
+     "level": "δ11",
+     "url": "http://manbow.nothing.sh/event/event.cgi?action=More_def&num=225&event=96",
+     "chartkey": "Xdb364c42295ab010c869fb605dfae817df23c835"
+    },
+    {
+     "sha256": "cf9fc72b58e602da672a730efe47882b8043e7fde65ae3568d44648f55966afe",
+     "md5": "cd08172d882815ec050329e414d902b9",
+     "title": "Scorpion Dance[DP Another]",
+     "table_title": "Scorpion Dance [DP Another]",
+     "artist": "litmus* mov : litmus & L.Ferdinant / obj. Z_N",
+     "level": "δ11",
+     "url": "http://manbow.nothing.sh/event/event.cgi?action=More_def&num=15&event=96",
+     "chartkey": "X8c3212e99cbb15b1c0866fdf9fa914c98123664e"
+    },
+    {
+     "sha256": "60e003dd1408778060f0c63c7a4c16ed229dc9b4e0ade3bbcedd6b81f92dc1ab",
+     "title": "Noblesse Gloria[DPA]",
+     "artist": "ダージリン Pattern:金碧ツインテ",
+     "level": ""
+    },
+    {
+     "sha256": "cae895cb315c898bc471756821a94a85b418e5af50c7ea7eb07d836e0824e61c",
+     "md5": "dde0d1af6661b320ef3b5280e5bd1c7d",
+     "title": "Απομνημονευμαι[DP HYPER]",
+     "table_title": "Απομνημονευμαι [DP HYPER]",
+     "artist": "Εσοπτρον / Obj:ゆ～兎",
+     "level": "δ11",
+     "url": "http://qstol.info",
+     "url_diff": "https://ux.getuploader.com/dpbms/download/117",
+     "chartkey": "X4d45449b87524ccf49973463b4f868a24c3399f9"
+    }
+   ]
+  },
+  {
+   "id": "genoside2018_dp_11",
+   "name": "GENOSIDE 2018 DP段位認定 発狂初段",
+   "short": "DP発狂初段",
+   "rank": 11,
+   "constraint": [
+    "grade_mirror",
+    "gauge_lr2"
+   ],
+   "trophy": [
+    {
+     "name": "bronzemedal",
+     "missrate": 7.5,
+     "scorerate": 0.0
+    },
+    {
+     "name": "silvermedal",
+     "missrate": 5.0,
+     "scorerate": 70.0
+    },
+    {
+     "name": "goldmedal",
+     "missrate": 2.5,
+     "scorerate": 85.0
+    }
+   ],
+   "charts": [
+    {
+     "sha256": "171dabc5b722806ecb589a0f7706725a73266b794010b77c63b780f92f11790d",
+     "md5": "bce5f4227525f6d985080959d7cf8c45",
+     "title": "LOVE THIS MOMENT[Action]",
+     "table_title": "LOVE THIS MOMENT [Action]",
+     "artist": "q/stol/obj:Hersh",
+     "level": "δ11",
+     "url": "http://qstol.info",
+     "url_diff": "https://www.dropbox.com/s/mhqbfzbgo30e1u8/love_this_moment_%5Baction%5D.bme?dl=0",
+     "chartkey": "X4d1e839051d51e8e07eeb4ae9d014d42bc4eab60"
+    },
+    {
+     "sha256": "8d4d2ba3c749283f17bc599c0c960fb54fac87e37b38a9b32d2faa7a05641e67",
+     "md5": "30ee162381930f52ade58071c5210298",
+     "title": "Existence[DP ANOTHER]",
+     "table_title": "Existence [DP ANOTHER]",
+     "artist": "Ryo Nakamura Movie : Photonskyto / Obj:ゆ～兎",
+     "level": "DP★1",
+     "url": "http://manbow.nothing.sh/event/event.cgi?action=More_def&num=295&event=104",
+     "chartkey": "X95bcfbbc64a2fba51fbbf5f19e05aa1cfd6e1436"
+    },
+    {
+     "sha256": "3a2f62669c8058c5088d7e86f03bfa20233eb5070f8a52bf7652c0bc5c4fffcd",
+     "md5": "52ffc90743c0f229a15898df0408f6fe",
+     "title": "Engine[DP Another]",
+     "table_title": "Engine [DP Another]",
+     "artist": "Music : eFeL / BGA : 鑓田(Alpha complex)",
+     "level": "DP★2",
+     "url": "http://manbow.nothing.sh/event/event.cgi?action=More_def&num=43&event=104",
+     "chartkey": "X6b1005e7e26741e15692beded0c95e1fd7c3aa0a"
+    },
+    {
+     "sha256": "3bdbb87ce19440f7c5b06cfeb422d9f34bf6cfcf657a259876dfeb3377d566fc",
+     "md5": "29f477f2d0010cd070f13ba7e799a731",
+     "title": "SOLROS[DPEX]",
+     "table_title": "SOLROS [DPEX]",
+     "artist": "Grand Thaw obj:けろりん",
+     "level": "DP★2",
+     "url": "http://www5f.biglobe.ne.jp/~careless/",
+     "url_diff": "http://favokiti.info/bms/",
+     "chartkey": "X26f2b59d375c66ee98a9ddb57c2163f9502dd6de"
+    }
+   ]
+  },
+  {
+   "id": "genoside2018_dp_12",
+   "name": "GENOSIDE 2018 DP段位認定 発狂二段",
+   "short": "DP発狂二段",
+   "rank": 12,
+   "constraint": [
+    "grade_mirror",
+    "gauge_lr2"
+   ],
+   "trophy": [
+    {
+     "name": "bronzemedal",
+     "missrate": 7.5,
+     "scorerate": 0.0
+    },
+    {
+     "name": "silvermedal",
+     "missrate": 5.0,
+     "scorerate": 70.0
+    },
+    {
+     "name": "goldmedal",
+     "missrate": 2.5,
+     "scorerate": 85.0
+    }
+   ],
+   "charts": [
+    {
+     "sha256": "6672c50ff7bcf39cd228f1fc6640c44165e4ecaedb4205aa36a6730f6519f5d5",
+     "md5": "04bd108676a4d74c9667f1d46c598771",
+     "title": "Re/Im[DP M-Another]",
+     "table_title": "Re/Im [DP M-Another]",
+     "artist": "q/stol obj.mitsuki",
+     "level": "DP★2",
+     "url": "http://qstol.info",
+     "url_diff": "http://mtkbmsdp.web.fc2.com/",
+     "chartkey": "X5b5fce77c340b8ab47acca72e7fa6fb2d81b81e7"
+    },
+    {
+     "sha256": "0bf6ab004c7f0d2a395a2d6c254da50ecf7907388ed4e5e5531539c7fbd59ead",
+     "md5": "93001c4a476b60aefb397cd47e016ee6",
+     "title": "Little Wizard",
+     "table_title": "Little Wizard",
+     "artist": "Yosk!",
+     "level": "DP★3",
+     "url": "https://drive.google.com/open?id=0B7qCw4hNijr4eEtvWW5nQi16R2M",
+     "chartkey": "X45f696d4d219ec9dfba3843d2cb20eb9a280060d"
+    },
+    {
+     "sha256": "2bb5e1c9d597e139d892b0fb34bed4136249970bbc350e58b4e8b0db5c4c97bf",
+     "md5": "0679dc2738135b8584327e7440aa6046",
+     "title": "First Creation[ANOTHER]",
+     "table_title": "First Creation [ANOTHER]",
+     "artist": "るるりえーる",
+     "level": "DP★2",
+     "url": "https://web.archive.org/web/20151030082909/http://xexex-musiq.org/first_creation.rar",
+     "chartkey": "Xe1e4a7b79c91d8a52d02222fb29c061e184c405d"
+    },
+    {
+     "sha256": "c40b612227d4dcd8bdb864d4e946fda59fd0b783824576551a775596778b38e4",
+     "md5": "83dfffe6695cad75d18262e58c93803e",
+     "title": "図書室のエルザ[DP INSANE]",
+     "table_title": "図書室のエルザ [DP INSANE]",
+     "artist": "橘花音 かなえゆめ composed by nmk Illustration:かぜっと / Obj:ゆ～兎",
+     "level": "DP★3",
+     "url": "http://yatai.ath.cx/c03_shuffle2/detail.php?n=20",
+     "url_diff": "https://ux.getuploader.com/dpbms/download/117",
+     "chartkey": "X848cb4393f5abc255349963cc2554697794ed91d"
+    }
+   ]
+  },
+  {
+   "id": "genoside2018_dp_13",
+   "name": "GENOSIDE 2018 DP段位認定 発狂三段",
+   "short": "DP発狂三段",
+   "rank": 13,
+   "constraint": [
+    "grade_mirror",
+    "gauge_lr2"
+   ],
+   "trophy": [
+    {
+     "name": "bronzemedal",
+     "missrate": 7.5,
+     "scorerate": 0.0
+    },
+    {
+     "name": "silvermedal",
+     "missrate": 5.0,
+     "scorerate": 70.0
+    },
+    {
+     "name": "goldmedal",
+     "missrate": 2.5,
+     "scorerate": 85.0
+    }
+   ],
+   "charts": [
+    {
+     "sha256": "9e0e9df4120f1bf16d366fe1f185e930d81988da76cd1a448da469ab920b003f",
+     "md5": "a18f96c14a98ce2290b35e1827f8ade6",
+     "title": "88D[14key,Another]",
+     "table_title": "88D [14key,Another]",
+     "artist": "mommy",
+     "level": "DP★4",
+     "url": "http://manbow.nothing.sh/event/event.cgi?action=More_def&num=99&event=93",
+     "chartkey": "X86320dcbb92706de1e0e3ee89e007613b01bc434"
+    },
+    {
+     "sha256": "d6d53d1a88a402ec817c1eba9a7ec4053c691a46590449039e3962209019aaed",
+     "md5": "c02d8d918d8ce038129464211c9889af",
+     "title": "遠い春を告げるあの娘の足音",
+     "table_title": "遠い春を告げるあの娘の足音",
+     "artist": "RYO-K / halcot",
+     "level": "DP★3",
+     "url": "http://manbow.nothing.sh/event/event.cgi?action=More_def&num=17&event=92",
+     "url_diff": "https://ux.getuploader.com/dpbms/download/122",
+     "chartkey": "X54459e875c9221d449d0b810fe427f5b470572ab"
+    },
+    {
+     "sha256": "e8507ac34aadcf013adf0fa5a8aae3c904a278416ee34f5631c9d9c75c1a28dc",
+     "title": "Imagination[14KEY_NOT OMISSION]",
+     "artist": "Dachs / obj:IIDX16",
+     "level": ""
+    },
+    {
+     "sha256": "665d3e0229369b7878e63aea039dbadf31d0931d119e6ef861d5c4c735f51a59",
+     "md5": "c0fcc9de190b380187921ebd8171d18a",
+     "title": "Ecaed-DP ANOTHER-",
+     "table_title": "Ecaed -DP ANOTHER-",
+     "artist": "Is-m BGA:murotani",
+     "level": "DP★4",
+     "url": "http://manbow.nothing.sh/event/event.cgi?action=More_def&num=552&event=110",
+     "chartkey": "X3aa5484fd1b6d99fc0050ed92a4abf43920f5210"
+    }
+   ]
+  },
+  {
+   "id": "genoside2018_dp_14",
+   "name": "GENOSIDE 2018 DP段位認定 発狂四段",
+   "short": "DP発狂四段",
+   "rank": 14,
+   "constraint": [
+    "grade_mirror",
+    "gauge_lr2"
+   ],
+   "trophy": [
+    {
+     "name": "bronzemedal",
+     "missrate": 7.5,
+     "scorerate": 0.0
+    },
+    {
+     "name": "silvermedal",
+     "missrate": 5.0,
+     "scorerate": 70.0
+    },
+    {
+     "name": "goldmedal",
+     "missrate": 2.5,
+     "scorerate": 85.0
+    }
+   ],
+   "charts": [
+    {
+     "sha256": "79ef1632f2f9ffd6d4c991a94792ddec2299fd6088546abdff41567a08e1ffd4",
+     "title": "HAELEQUIN[DP EX EASY]",
+     "artist": "orangentle / deadblue238 / obj:Louis",
+     "level": ""
+    },
+    {
+     "sha256": "d19b439ffd0719679357c46bbd7d8656b092855fbc3a4cf73bdf84bb0f4b1e79",
+     "title": "Ovital[DP ANOTHER]",
+     "artist": "Dachs BGA : Miatis / Obj:ゆ～兎",
+     "level": ""
+    },
+    {
+     "sha256": "933e6ae0a87335c9b8a014bbbddb3978e31d43544fe5c8bf4cc273bbfaeb150a",
+     "title": "ハイ色乞語リ[INSANE]",
+     "artist": "daisan obj:kuro",
+     "level": ""
+    },
+    {
+     "sha256": "12ed1940a1be7937b4954804d5d3000bd329481952ed5fca1fab77c05dcf42dc",
+     "md5": "a27df82d4fcac0d543a397764a4f265c",
+     "title": "Marion",
+     "table_title": "Marion",
+     "artist": "kozato",
+     "level": "DP★6",
+     "url": "http://manbow.nothing.sh/event/event.cgi?action=More_def&num=326&event=110",
+     "chartkey": "Xab84b5ccd85c0742a70dc48298bb5b7a4c5af460"
+    }
+   ]
+  },
+  {
+   "id": "genoside2018_dp_15",
+   "name": "GENOSIDE 2018 DP段位認定 発狂五段",
+   "short": "DP発狂五段",
+   "rank": 15,
+   "constraint": [
+    "grade_mirror",
+    "gauge_lr2"
+   ],
+   "trophy": [
+    {
+     "name": "bronzemedal",
+     "missrate": 7.5,
+     "scorerate": 0.0
+    },
+    {
+     "name": "silvermedal",
+     "missrate": 5.0,
+     "scorerate": 70.0
+    },
+    {
+     "name": "goldmedal",
+     "missrate": 2.5,
+     "scorerate": 85.0
+    }
+   ],
+   "charts": [
+    {
+     "sha256": "1b4bf6670c1be3e00717c0aa11a37e6a99f0d25798566c5888195f2400fac313",
+     "title": "GIN TONIC FLAVOR[14KEYS_INTOXICATED]",
+     "artist": "q/stol / obj:二代目IIDX16",
+     "level": ""
+    },
+    {
+     "sha256": "1e73386112df97861fa9b04a1f4d15ff388f12964bb6745e79381f195e87ea53",
+     "md5": "c4a096ac67f6e8224e9872bd465308f7",
+     "title": "rough[14key,Another]",
+     "table_title": "rough [14key,Another]",
+     "artist": "mommy",
+     "level": "DP★6",
+     "url": "http://www.dropbox.com/s/i9s5z0njely4bo0/rough.rar?dl=0",
+     "chartkey": "X95a84811de47bceaf5abe480a52475efb30274db"
+    },
+    {
+     "sha256": "37ca0fb5422871ada057bbd4782efa96c76f8d0bbc14efe8e108e263cf130eab",
+     "md5": "1db8dea9aabbe945ff39e16545f10f09",
+     "title": "Altale[DP Fairytale]",
+     "table_title": "Altale [DP Fairytale]",
+     "artist": "削除 / obj.LetsOTL",
+     "level": "DP★6",
+     "url": "http://manbow.nothing.sh/event/event.cgi?action=More_def&num=150&event=96",
+     "url_diff": "http://www.dropbox.com/s/w2le7ibpl39uuka/Altale_dp_fairytale.zip?dl=0",
+     "chartkey": "X30d1e2702d39b198a37ead072fe593f1c8a12a62"
+    },
+    {
+     "sha256": "f40e64d2c299d0e16bb3c600bc430a900caa8f9a0bd232b139bd52b6b83a3c52",
+     "md5": "180b0eb62d37b5cc74a3f5937bd9fdda",
+     "title": "点、線、面、立体[DP 2.5D]",
+     "table_title": "点、線、面、立体 [DP 2.5D]",
+     "artist": "sound piercer / mov : kkkfff2 obj. 深海",
+     "level": "DP★7",
+     "url": "http://k-bms.com/party_pabat/party.jsp?board_num=1&num=49",
+     "url_diff": "https://drive.google.com/file/d/0B4Lag8JPHqO3LU1BMnZVMmNhR0k/view",
+     "chartkey": "X0d3658f1d1dd6b11de6378dce248f67ac79416e8"
+    }
+   ]
+  },
+  {
+   "id": "genoside2018_dp_16",
+   "name": "GENOSIDE 2018 DP段位認定 発狂六段",
+   "short": "DP発狂六段",
+   "rank": 16,
+   "constraint": [
+    "grade_mirror",
+    "gauge_lr2"
+   ],
+   "trophy": [
+    {
+     "name": "bronzemedal",
+     "missrate": 7.5,
+     "scorerate": 0.0
+    },
+    {
+     "name": "silvermedal",
+     "missrate": 5.0,
+     "scorerate": 70.0
+    },
+    {
+     "name": "goldmedal",
+     "missrate": 2.5,
+     "scorerate": 85.0
+    }
+   ],
+   "charts": [
+    {
+     "sha256": "9b7587ac719624a53bc7a88d73acc158182fa52005c8ff8b63b7ceb3edaf37ab",
+     "md5": "7480de49b770f6852898bf8b6ab51cbc",
+     "title": "Bicolor spirit[セラギネラ14]",
+     "table_title": "Bicolor spirit [セラギネラ14]",
+     "artist": "urimu Movie:RAIDEN/obj.peridot",
+     "level": "DP★7",
+     "url": "https://dropbox.bms.ms/u/87285618/Bicolor%20Spirit_ogg.zip",
+     "url_diff": "http://flowermaster.web.fc2.com/kikaku/sabunsakusei.html",
+     "chartkey": "X8d54d1be87537ef2870bad78141b358beda100e1"
+    },
+    {
+     "sha256": "e5ef165d88f2113eca9050147e33b4fb55b59cb54aa220b51455a52ba1e5db90",
+     "md5": "a6f82198424691c199e5163f49506554",
+     "title": "After Burner[Adventure]",
+     "table_title": "After Burner [Adventure]",
+     "artist": "ねこかぶりサイクロン(xi+ねこみりん) feat.えみゅう。 obj:Hersh",
+     "level": "DPsl6",
+     "url": "http://manbow.nothing.sh/event/event.cgi?action=More_def&num=430&event=104",
+     "url_diff": "https://www.dropbox.com/s/3wii5iplthh2j83/AB_adventure.bms?dl=0",
+     "chartkey": "Xbe3a5716712e9a42b8d405472d6e63ffa527fca0"
+    },
+    {
+     "sha256": "29437893ea96ade5def70f5474bc5b2e1173b1c544898eaa17c11dd71e40cbdb",
+     "md5": "b0a883ac48797b392c1dcf096592809c",
+     "title": "クロートーと星の観測者[sub black another]",
+     "table_title": "クロートーと星の観測者 [sub black another]",
+     "artist": "しーけー obj:kuro",
+     "level": "DP★7",
+     "url": "http://manbow.nothing.sh/event/event.cgi?action=More_def&num=215&event=104",
+     "url_diff": "https://onedrive.live.com/?authkey=%21AEhUFcPk44lHNWU&id=252E1BC75208EE14%21124&cid=252E1BC75208EE14",
+     "chartkey": "X472f185b63a5e7bab97743cc382666feabebee53"
+    },
+    {
+     "sha256": "3225f879c387530ebf39cab1e2ea76eb0d32b857acd115fe36cbdbb9023429dd",
+     "title": "Fly Again (bms edit)[Another14]",
+     "artist": "Junk feat.Salita / obj:epics-",
+     "level": ""
+    }
+   ]
+  },
+  {
+   "id": "genoside2018_dp_17",
+   "name": "GENOSIDE 2018 DP段位認定 発狂七段",
+   "short": "DP発狂七段",
+   "rank": 17,
+   "constraint": [
+    "grade_mirror",
+    "gauge_lr2"
+   ],
+   "trophy": [
+    {
+     "name": "bronzemedal",
+     "missrate": 7.5,
+     "scorerate": 0.0
+    },
+    {
+     "name": "silvermedal",
+     "missrate": 5.0,
+     "scorerate": 70.0
+    },
+    {
+     "name": "goldmedal",
+     "missrate": 2.5,
+     "scorerate": 85.0
+    }
+   ],
+   "charts": [
+    {
+     "sha256": "1009fa438f6fb4008dfb67fd6ff41ed4820851d54eb072cc28320ef809f6d13c",
+     "title": "Metatron[sub black another14]",
+     "artist": "SHIKI obj:kuro",
+     "level": ""
+    },
+    {
+     "sha256": "f4d7b32c8be69e5ceeeb452f13d09e6b6ab0e81de8c10e13b6e9b2df047ad191",
+     "md5": "706085fc30e345fb202037e2482e91f7",
+     "title": "雪解け色フラワーズ[Spring Ephemeral]",
+     "table_title": "雪解け色フラワーズ [Spring Ephemeral]",
+     "artist": "daisan / zue-row / obj:けろちゃんの臀部とゆっちゃんの尻尾",
+     "level": "DP★7",
+     "url": "http://manbow.nothing.sh/event/event.cgi?action=More_def&num=70&event=93",
+     "url_diff": "https://drive.google.com/file/d/0B4Lag8JPHqO3LU1BMnZVMmNhR0k/view",
+     "chartkey": "X7c63732d2bda65726eed705cfaeb062592c5db8f"
+    },
+    {
+     "sha256": "035998c54f5162dde4dc9fc5f9505a8338aa3dd406bda510ad19881153fff83c",
+     "title": "CO5M1C R4ILR0AD-DP-",
+     "artist": "kanone(obj:ka2o)",
+     "level": ""
+    },
+    {
+     "sha256": "a9db0bd2f2d94d8f14d47b3d0d5ccab4086db78b095f7992d870014b326f0812",
+     "md5": "29b709780e5bafad29dd451b94137bf8",
+     "title": "Hazy moon(DP ANOTHER)",
+     "table_title": "Hazy moon (DP ANOTHER)",
+     "artist": "Chitose",
+     "level": "DP★7",
+     "url": "http://yaruki0.sakura.ne.jp/event/ondanyugi5/impression.cgi?no=6",
+     "chartkey": "Xe3e6f2478669defa60548eb64cba53aafc90cd62"
+    }
+   ]
+  },
+  {
+   "id": "genoside2018_dp_18",
+   "name": "GENOSIDE 2018 DP段位認定 発狂八段",
+   "short": "DP発狂八段",
+   "rank": 18,
+   "constraint": [
+    "grade_mirror",
+    "gauge_lr2"
+   ],
+   "trophy": [
+    {
+     "name": "bronzemedal",
+     "missrate": 7.5,
+     "scorerate": 0.0
+    },
+    {
+     "name": "silvermedal",
+     "missrate": 5.0,
+     "scorerate": 70.0
+    },
+    {
+     "name": "goldmedal",
+     "missrate": 2.5,
+     "scorerate": 85.0
+    }
+   ],
+   "charts": [
+    {
+     "sha256": "d473f742cf15f35844d4ce28acc026f1a757cccdf77c831d458972b8411c00d4",
+     "md5": "c8dc214003898e6ace09d3341701fc01",
+     "title": "pure maiden's treasureDP ANOTHER>",
+     "table_title": "pure maiden's treasure DP ANOTHER>",
+     "artist": "妃宮 千早 with. 七々原 薫子 (BG : ケイリ・グランセリウス)",
+     "level": "DP★9",
+     "url": "https://nekokan.dyndns.info/~lobsak/genocide/grade.html",
+     "url_diff": "https://docs.google.com/uc?id=0B4Lag8JPHqO3LU1BMnZVMmNhR0k&export=download",
+     "local_title": "pure maiden's treasure",
+     "chartkey": "X3bf251e9df7c0a9d6528199b8b0872c531075f49"
+    },
+    {
+     "sha256": "9b22adf0281648d05e02417523f28633297752ff90cfb5b382352ab55d237f4f",
+     "md5": "438ab055f0d920b181c67687cebf1cd4",
+     "title": "mom[DP Save us]",
+     "table_title": "mom [DP Save us]",
+     "artist": "w_tre obj. KENIN*",
+     "level": "DP★9",
+     "url": "https://www.dropbox.com/s/mm2bd32500l1eor/mom_w_tre_ogg_fixed.zip?dl=0",
+     "url_diff": "http://sunaneko.iptime.org/dpsabun_kenin.html",
+     "chartkey": "X7fc3b757751eff996d22c8505703108fb0c9986b"
+    },
+    {
+     "sha256": "38ad08e7e2fc54c0925876cc5ac2208fb9d5bef34f38e0a9ac2c3a3400ed18c9",
+     "md5": "23ad14776bda285fe04640ebdf98e268",
+     "title": "Conviction[DP ANOTHER]",
+     "table_title": "Conviction [DP ANOTHER]",
+     "artist": "SHALE vs A4paper / Obj:ゆ～兎",
+     "level": "DP★9",
+     "url": "http://manbow.nothing.sh/event/event.cgi?action=More_def&num=32&event=88",
+     "url_diff": "https://ux.getuploader.com/dpbms/download/117",
+     "chartkey": "X6f5cf736c772d875f91bc6e40ae139bc61e6e34e"
+    },
+    {
+     "sha256": "3477ca3a88b5dc77c3d855c9a78d53253550d4c13955cfcd972b5604ba526163",
+     "md5": "1e4c60623dbcdec050af73f4260ba029",
+     "title": "夢、幻。[Lumen Lunae]",
+     "table_title": "夢、幻。 [Lumen Lunae]",
+     "artist": "NIKITA / misokabocha / obj:けろちゃんの臀部とゆっちゃんの尻尾",
+     "level": "DP★9",
+     "url": "http://manbow.nothing.sh/event/event.cgi?action=More_def&num=19&event=93",
+     "url_diff": "https://drive.google.com/file/d/0B4Lag8JPHqO3LU1BMnZVMmNhR0k/view",
+     "chartkey": "X55b5c5f88f5f126c7226d8d731fb25719cea4892"
+    }
+   ]
+  },
+  {
+   "id": "genoside2018_dp_19",
+   "name": "GENOSIDE 2018 DP段位認定 発狂九段",
+   "short": "DP発狂九段",
+   "rank": 19,
+   "constraint": [
+    "grade_mirror",
+    "gauge_lr2"
+   ],
+   "trophy": [
+    {
+     "name": "bronzemedal",
+     "missrate": 7.5,
+     "scorerate": 0.0
+    },
+    {
+     "name": "silvermedal",
+     "missrate": 5.0,
+     "scorerate": 70.0
+    },
+    {
+     "name": "goldmedal",
+     "missrate": 2.5,
+     "scorerate": 85.0
+    }
+   ],
+   "charts": [
+    {
+     "sha256": "5fc9f07cb64cc7b7ce9b1047c4cfbd2eca4fe62d61b8da49c56868b8a4e96ad2",
+     "md5": "4d59b6c9c5e7ca79b899dc450c2a26d6",
+     "title": "ハードルネッサンバ[Lost worlD]",
+     "table_title": "ハードルネッサンバ [Lost worlD]",
+     "artist": "HARD RENAISSAMBA MASTER 佐藤 -SATOH- obj:MGN",
+     "level": "DP★10",
+     "url": "http://manbow.nothing.sh/event/event.cgi?action=More_def&num=409&event=104",
+     "url_diff": "http://objmgnvsmymt.web.fc2.com/sabun.html",
+     "chartkey": "X9d3018175409c634e551ccb3b9f817c99fe92506"
+    },
+    {
+     "sha256": "24adec9397ef63c032b0d790635885e5e688cea4d4387e2106463c1a42b43ebd",
+     "md5": "30dc841e3829dfb3003c22fbc77d6fc1",
+     "title": "タキオン-14keys-",
+     "table_title": "タキオン -14keys-",
+     "artist": "Good Loosers / obj:Lilium",
+     "level": "DP★10",
+     "url": "http://manbow.nothing.sh/event/event.cgi?action=More_def&num=34&event=85",
+     "url_diff": "https://docs.google.com/uc?id=0B4Lag8JPHqO3LU1BMnZVMmNhR0k&export=download",
+     "chartkey": "Xec1818bf8b6967f0755cab2b14fe2279aef709f3"
+    },
+    {
+     "sha256": "bf0e10029d0db36661e9163d24abc6a35d03b83e5337b0bd34b2052400f519b2",
+     "md5": "11ea77e96ba9a1a61447cd35ccecdb77",
+     "title": "Caelumize[DP Customize]",
+     "table_title": "Caelumize [DP Customize]",
+     "artist": "void obj:けろりん Momomi Aoyama",
+     "level": "DP★10",
+     "url": "http://mournfinale.com",
+     "url_diff": "http://favokiti.info/bms/",
+     "chartkey": "Xa055d97382050538679f1c226e36e2467294f9c4"
+    },
+    {
+     "sha256": "7c8db1e669af39c5dd379b4f63a56cdda38d86b2333d7e1aa164097684fe7d96",
+     "title": "Lovely my world -I- Overture",
+     "artist": "Yosk!",
+     "level": "",
+     "chartkey": "X65ce7975a7ad79967f291dedc4f33a1623e7e745"
+    }
+   ]
+  },
+  {
+   "id": "genoside2018_dp_20",
+   "name": "GENOSIDE 2018 DP段位認定 発狂十段",
+   "short": "DP発狂十段",
+   "rank": 20,
+   "constraint": [
+    "grade_mirror",
+    "gauge_lr2"
+   ],
+   "trophy": [
+    {
+     "name": "bronzemedal",
+     "missrate": 7.5,
+     "scorerate": 0.0
+    },
+    {
+     "name": "silvermedal",
+     "missrate": 5.0,
+     "scorerate": 70.0
+    },
+    {
+     "name": "goldmedal",
+     "missrate": 2.5,
+     "scorerate": 85.0
+    }
+   ],
+   "charts": [
+    {
+     "sha256": "36ceda97dd33c282118e3e6d2161a67d8c3e67109b77220db75deaa79410fc84",
+     "title": "Strahv-DP INFINITY-",
+     "artist": "Feryquitous obj:kuro Sennzai / Dazzle / Cymby",
+     "level": "",
+     "chartkey": "Xc39ab4197553f5ce81cdeed23bf25fd825a3618f"
+    },
+    {
+     "sha256": "c04c8b1a7617e5fcca89f4cb3e1f915e6dca23ffc6c5bd275345c4bf88f7217c",
+     "md5": "07ea69b9a864dac1a7e0535e28adccbc",
+     "title": "平衡世界 Parallel World[White Eternity]",
+     "table_title": "平衡世界 Parallel World [White Eternity]",
+     "artist": "daisan obj:けろりん",
+     "level": "DP★11",
+     "url": "http://manbow.nothing.sh/event/event.cgi?action=More_def&num=17&event=83",
+     "url_diff": "https://web.archive.org/web/20181108061909/http://www.geocities.jp/d_c_kick/bms/Parallel_World.zip",
+     "chartkey": "X2d88bca4fdb734dff52099b42014671d3f8447c7"
+    },
+    {
+     "sha256": "f2a3804f5bba0e7c630e92ccd6161d606fd9f3f8aeb18b1ef12c43a2c7d2f68f",
+     "md5": "5eec61334ada9b17e6f9680283e312d8",
+     "title": "Lonely Cat[S]",
+     "table_title": "Lonely Cat [S]",
+     "artist": "* (Asterisk) 前川みく×多田李衣菜",
+     "level": "DP★11",
+     "url": "http://manbow.nothing.sh/event/event.cgi?action=More_def&num=48&event=110",
+     "url_diff": "http://ux.getuploader.com/dpbms/download/58/%5BTEAM+CP%5DLonely+Cat.zip",
+     "chartkey": "X4a5b19eb4bf98b16beef5a222c01c7a8c8f8f0bb"
+    },
+    {
+     "sha256": "a958994dd611e6b895fdd0bd1fe0908940de734814d565c6e576f71e39e46673",
+     "md5": "6abd5e8d57c981af7484d9fa25c44e51",
+     "title": "Grayed Out -Antifront-[社会を生き抜く唯一のDP譜面]",
+     "table_title": "Grayed Out -Antifront- [社会を生き抜く唯一のDP譜面]",
+     "artist": "Getty vs. DJ DiA obj:けろりん vs. LO BGA:わっふゑ vs. でこちんハンマー",
+     "level": "DP★12",
+     "url": "http://manbow.nothing.sh/event/event.cgi?action=More_def&num=561&event=110",
+     "url_diff": "http://favokiti.info/bms/",
+     "chartkey": "X2f2b0f69d9d4a1426b0043e6907835042c4205db"
+    }
+   ]
+  },
+  {
+   "id": "genoside2018_dp_21",
+   "name": "GENOSIDE 2018 DP段位認定 発狂皆伝",
+   "short": "DP発狂皆伝",
+   "rank": 21,
+   "constraint": [
+    "grade_mirror",
+    "gauge_lr2"
+   ],
+   "trophy": [
+    {
+     "name": "bronzemedal",
+     "missrate": 7.5,
+     "scorerate": 0.0
+    },
+    {
+     "name": "silvermedal",
+     "missrate": 5.0,
+     "scorerate": 70.0
+    },
+    {
+     "name": "goldmedal",
+     "missrate": 2.5,
+     "scorerate": 85.0
+    }
+   ],
+   "charts": [
+    {
+     "sha256": "e44e1107b08c32a7c0c9954f3dd357422584100d63bb5450fe5eb49c8111bed3",
+     "title": "Blooming[14key Insane]",
+     "artist": "Trish Movie:Vergil/Obj:ちとせ",
+     "level": "",
+     "chartkey": "X85e8b2be7209ded9a39e12076544f8c85e3ba366"
+    },
+    {
+     "sha256": "1cb37bc3a6f906b78044b84afd8b6248b11379d437f333edb2ac487102c69bc3",
+     "title": "オトゲラヴ！{DP INFINITY-}",
+     "artist": "ねこみりん feat.小宮真央×みゆ×えみゅう。 obj:kuro Movie:kkkfff2 / Illust:永山ゆうのん",
+     "level": "",
+     "chartkey": "X028081e05931703bcdfea5d9f73a2a7d759fd3d9"
+    },
+    {
+     "sha256": "633e07dcc02261adac1d4ae05ccd64ce5186b27fab63f2bbb4a6b0cebed46ed6",
+     "title": "Fakeover[basic skill]",
+     "artist": "NIKITA / nabehiro / obj:hamburger",
+     "level": "",
+     "chartkey": "X716e5e9b7125dbe67cf745a459ab078f1a446388"
+    },
+    {
+     "sha256": "27fcf565516cd528f3c11ad53f5bc30d1f717c8d0a935944f0d3ccf310dadc2c",
+     "title": "Andromeda[Physical]",
+     "artist": "hurirai BGA:hrchem obj:hamburger",
+     "level": "",
+     "chartkey": "X8db46692009dac0f9e955666126834a34c28364d"
+    }
+   ]
+  },
+  {
+   "id": "genoside2018_dp_22",
+   "name": "GENOSIDE 2018 DP段位認定 Overjoy",
+   "short": "DPOverjoy",
+   "rank": 22,
+   "constraint": [
+    "grade_mirror",
+    "gauge_lr2"
+   ],
+   "trophy": [
+    {
+     "name": "bronzemedal",
+     "missrate": 7.5,
+     "scorerate": 0.0
+    },
+    {
+     "name": "silvermedal",
+     "missrate": 5.0,
+     "scorerate": 70.0
+    },
+    {
+     "name": "goldmedal",
+     "missrate": 2.5,
+     "scorerate": 85.0
+    }
+   ],
+   "charts": [
+    {
+     "sha256": "803a1e3d0201319a447fc71dfc955230c0272edbc7b69d1abcaddebea73de8a7",
+     "title": "DataErr0r[DP INFINITY+]",
+     "artist": "Music : Lunatic Sounds / BGA : Photonskyto obj:kuro",
+     "level": "",
+     "chartkey": "X6481f39e619a2f5eebc28e0f9c9fe1bfeaf1cfca"
+    },
+    {
+     "sha256": "dfe31bce3e6d63b755e333e59a4421a5cacb3cd97c3c5427f8f5c49a8d165ba5",
+     "md5": "344270b1434da215f09d837cf282ca5c",
+     "title": "FREEDOM DiVE[Traning14]",
+     "table_title": "FREEDOM DiVE [Traning14]",
+     "artist": "xi obj:ucc",
+     "level": "DP★13",
+     "url": "http://manbow.nothing.sh/event/event.cgi?action=More_def&num=15&event=50",
+     "url_diff": "https://mega.nz/folder/OdIkhSjJ#9QOnWaphRecXu18rC5V8mQ/folder/uJZShQQT",
+     "chartkey": "X8a2a0601a807f350f8d2d9387d150894f93d16b4"
+    },
+    {
+     "sha256": "cf6a7762ccbb67d9421ec0c1ace99ef85561a7b1a87f1a703636104a5418cfd3",
+     "title": "永劫の沙漏【algorithm】",
+     "artist": "ATEMAK / obj:hamburger",
+     "level": "",
+     "chartkey": "Xefb4167a164171dbd1068704e94228cf14f233cd"
+    },
+    {
+     "sha256": "c94f2b32d34f5e575eb71cb2256af0abc260a6b0fac3daf6eeaa1420f203f406",
+     "title": "FIONA[Fantasy]",
+     "artist": "w_tre / obj:Hador Lyrics by Sing_fUA",
+     "level": "",
+     "chartkey": "X7cc733233d61a308096a50f9adfb3dd327b7b0d9"
+    }
+   ]
+  }
+ ]
+}

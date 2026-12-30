@@ -1,4 +1,5 @@
 #include "Etterna/Globals/global.h"
+#include "RageUtil/Misc/RageTimer.h"
 #include "Etterna/Singletons/InputFilter.h"
 #include "RageUtil/Utils/RageUtil.h"
 #include "InputHandler.h"
@@ -11,7 +12,7 @@
 void
 InputHandler::UpdateTimer()
 {
-	m_LastUpdate = std::chrono::steady_clock::now();
+	m_LastUpdate = RageTimer::Now();
 	m_iInputsSinceUpdate = 0;
 }
 
@@ -19,7 +20,7 @@ void
 InputHandler::ButtonPressed(DeviceInput di)
 {
 	if (di.ts == std::chrono::time_point<std::chrono::steady_clock>()) {
-		auto lastUpdateDelta = std::chrono::steady_clock::now() - m_LastUpdate;
+		auto lastUpdateDelta = RageTimer::Now() - m_LastUpdate;
 		di.ts = std::chrono::time_point<std::chrono::steady_clock>(
 		  m_LastUpdate + lastUpdateDelta / 2);
 		++m_iInputsSinceUpdate;

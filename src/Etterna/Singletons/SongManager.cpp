@@ -377,6 +377,22 @@ OsuSafeRelPath(const std::string& p)
 		   p[0] != '\\' && p.find(':') == std::string::npos;
 }
 
+// a folder path without the slashes at its end
+std::string
+WithoutTrailingSlashes(std::string path)
+{
+	while (!path.empty() && (path.back() == '/' || path.back() == '\\'))
+		path.pop_back();
+	return path;
+}
+
+// the game folder on disk, without a slash at the end
+std::string
+GameFolderPath()
+{
+	return WithoutTrailingSlashes(FILEMAN->ResolvePath("/"));
+}
+
 std::string
 OsuStem(const std::string& path)
 {
@@ -523,11 +539,9 @@ SongManager::InstallOsz(const std::string& sZipFile,
 
 	const std::string extractTo =
 	  downloadPacksToAdditionalSongs ? "/AdditionalSongs/" : "/Songs/";
-	auto root =
-	  FILEMAN->ResolveSongFolder(extractTo, downloadPacksToAdditionalSongs);
-	while (!root.empty() && (root.back() == '/' || root.back() == '\\'))
-		root.pop_back();
-	root += "/osu!/";
+	const auto root = WithoutTrailingSlashes(FILEMAN->ResolveSongFolder(
+						extractTo, downloadPacksToAdditionalSongs)) +
+					  "/osu!/";
 
 	const auto base = OsuSafeName(setName);
 	std::set<std::string> usedFolders;
@@ -614,10 +628,8 @@ SongManager::IsOsuSetInstalled(int setId)
 {
 	const auto prefix = std::to_string(setId) + " ";
 	for (auto additional : { false, true }) {
-		auto root = FILEMAN->ResolveSongFolder(
-		  additional ? "/AdditionalSongs/" : "/Songs/", additional);
-		while (!root.empty() && (root.back() == '/' || root.back() == '\\'))
-			root.pop_back();
+		const auto root = WithoutTrailingSlashes(FILEMAN->ResolveSongFolder(
+		  additional ? "/AdditionalSongs/" : "/Songs/", additional));
 		std::error_code ec;
 		ghc::filesystem::directory_iterator it(root + "/osu!", ec), end;
 		for (; !ec && it != end; it.increment(ec)) {
@@ -631,11 +643,8 @@ SongManager::IsOsuSetInstalled(int setId)
 bool
 SongManager::BMSUpdateIsCheckout()
 {
-	auto root = FILEMAN->ResolvePath("/");
-	while (!root.empty() && (root.back() == '/' || root.back() == '\\'))
-		root.pop_back();
 	std::error_code ec;
-	return ghc::filesystem::exists(root + "/.git", ec);
+	return ghc::filesystem::exists(GameFolderPath() + "/.git", ec);
 }
 
 bool
@@ -656,9 +665,7 @@ SongManager::InstallBMSUpdateZip(const std::string& sZipFile,
 		Locator::getLogger()->error("Update: can't read {}: {}", sZipFile, e.what());
 		return false;
 	}
-	auto root = FILEMAN->ResolvePath("/");
-	while (!root.empty() && (root.back() == '/' || root.back() == '\\'))
-		root.pop_back();
+	const auto root = GameFolderPath();
 	// only the game's data folders, never the program or Save
 	static const char* allowed[] = { "Themes/", "NoteSkins/", "Data/",
 									 "Assets/", "Scripts/" };
@@ -882,6 +889,7 @@ SongManager::InitSongsFromDisk(LoadingWindow* ld)
 	// Tell SONGINDEX to not write the cache index file every time a song adds
 	// an entry. -Kyz
 	SONGINDEX->delay_save_cache = true;
+	OJNLoader::ServeSamples();
 	/* O2Jam charts lying loose in a pack: bring their song folders up to date
 	 * before the cache is checked against them, so a changed or deleted .ojn
 	 * isn't served from the cache. */
@@ -931,7 +939,10 @@ SongManager::InitSongsFromDisk(LoadingWindow* ld)
 				const std::string& dir = pNewSong->GetSongDir();
 				if (!FILEMAN->IsADirectory(dir.substr(0, dir.length() - 1)) ||
 					(!PREFSMAN->m_bBlindlyTrustCache.Get() &&
-					 pair->first.second != GetHashForDirectory(dir))) {
+					 pair->first.second != GetHashForDirectory(dir)) ||
+					// songs an older build kept though they can't be played
+					!pNewSong->m_bHasMusic ||
+					OJNLoader::IsShiftedByKeysound(*pNewSong)) {
 					if (PREFSMAN->m_bShrinkSongCache) {
 						SONGINDEX->DeleteSongFromDB(pair->second);
 					}
@@ -1443,8 +1454,6 @@ SongManager::AddGroup(const std::string& sDir, const std::string& sGroupDirName)
 	return true;
 }
 
-std::mutex diskLoadSongMutex;
-std::mutex diskLoadGroupMutex;
 static LocalizedString LOADING_SONGS("SongManager", "Loading songs...");
 void
 SongManager::LoadStepManiaSongDir(std::string sDir, LoadingWindow* ld)
@@ -1460,7 +1469,6 @@ SongManager::LoadStepManiaSongDir(std::string sDir, LoadingWindow* ld)
 	}
 	std::vector<Group> groups;
 	auto unknownGroup = Group(std::string("Unknown Group"));
-	auto onePercent = std::max(static_cast<int>(songFolders.size() / 100), 1);
 	for (const auto& folder : songFolders) {
 		auto burp = sDir + folder;
 		if (IsSongDir(burp)) {
@@ -1488,97 +1496,76 @@ SongManager::LoadStepManiaSongDir(std::string sDir, LoadingWindow* ld)
 		groups.emplace_back(unknownGroup);
 	}
 
+	/* The songs of all packs go into one queue. A pack used to be one thread's
+	 * work, so a big pack (O2Jam packs are often one folder with hundreds of
+	 * charts) kept a single thread busy long after the others were done. */
+	struct Job
+	{
+		std::string dir;
+		Song* song = nullptr; // set when it has loaded
+	};
+	std::vector<Job> jobs;
+	std::vector<size_t> groupEnd; // the job after each group's last one
+	groupEnd.reserve(groups.size());
+	for (const auto& group : groups) {
+		for (const auto& dir : group.songs)
+			if (m_SongsByDir.count(make_lower(dir + "/")) == 0u)
+				jobs.push_back({ dir });
+		groupEnd.push_back(jobs.size());
+	}
+
 	if (ld != nullptr) {
 		ld->SetProgress(0);
 		ld->SetIndeterminate(false);
-		ld->SetTotalWork(groups.size());
+		ld->SetTotalWork(jobs.size());
 		ld->SetText("Loading Songs From Disk\n");
 	}
-	onePercent = std::max(static_cast<int>(groups.size() / 100), 1);
-
-	auto callback = [&sDir](
-					  std::pair<vectorIt<Group>, vectorIt<Group>> workload,
-					  ThreadData* data) {
-		auto per_thread_calc = std::make_unique<Calc>();
-
-		auto pair = static_cast<std::pair<int, LoadingWindow*>*>(data->data);
-		auto onePercent = pair->first;
-		auto counter = 0;
-		auto lastUpdate = 0;
-		for (auto it = workload.first; it != workload.second; it++) {
-			auto pair = *it;
-			auto& sGroupName = it->name;
-			counter++;
-			auto& arraySongDirs = it->songs;
-			if (counter % onePercent == 0) {
-				data->_progress += counter - lastUpdate;
-				lastUpdate = counter;
-				data->setUpdated(true);
-			}
-			auto loaded = 0;
-			SongPointerVector& index_entry = SONGMAN->m_mapSongGroupIndex[sGroupName];
-			for (auto& sSongDirName : arraySongDirs) {
-				auto hur = make_lower(sSongDirName + "/");
-				if (SONGMAN->m_SongsByDir.count(hur) != 0u) {
-					continue;
-				}
-				auto pNewSong = new Song;
-				if (!pNewSong->LoadFromSongDir(sSongDirName,
-											   per_thread_calc.get())) {
-					delete pNewSong;
-					continue;
-				}
-				if (sGroupName == "Unknown Group") {
-					pNewSong->m_sGroupName = "Ungrouped Songs";
-				}
-				{
-					std::lock_guard<std::mutex> lk(diskLoadSongMutex);
-					SONGMAN->AddSongToList(pNewSong);
-					SONGMAN->AddKeyedPointers(pNewSong);
-				}
-				index_entry.emplace_back(pNewSong);
-				loaded++;
-			}
-			if (loaded == 0) {
-				continue;
-			}
-			Locator::getLogger()->info("Loaded {} songs from \"{}\"",
-										loaded,
-										(sDir + sGroupName).c_str());
-			{
-				std::lock_guard<std::mutex> lk(diskLoadGroupMutex);
-				SONGMAN->AddGroup(sDir, sGroupName);
-				IMAGECACHE->CacheImage(
-				  "Banner", SONGMAN->GetSongGroupBannerPath(sDir + sGroupName));
-			}
-		}
-	};
-	auto onUpdate = [ld](int progress) {
+	const auto onUpdate = [ld](int progress) {
 		if (ld != nullptr) {
 			ld->SetProgress(progress);
 		}
 	};
-	std::vector<Group> workload;
-	workload.reserve(groups.size());
-	for (auto& group : groups) {
-		workload.emplace_back(group);
+	if (!jobs.empty()) {
+		Locator::getLogger()->info("LoadStepmaniaSongDir Starting {} Threads for "
+								   "{} songs in Dir {}",
+								   loadingThreadCount(),
+								   jobs.size(),
+								   sDir);
+		OJNLoader::SetBanksKept(loadingThreadCount() + 4);
+		parallelJobs(jobs.size(), onUpdate, [&jobs] {
+			auto calc = std::make_shared<Calc>();
+			return [&jobs, calc](size_t i) {
+				auto song = std::make_unique<Song>();
+				if (song->LoadFromSongDir(jobs[i].dir, calc.get()))
+					jobs[i].song = song.release();
+			};
+		});
+		OJNLoader::SetBanksKept(0);
 	}
 
-	if (!workload.empty()) {
-		const int THREADS =
-		  PREFSMAN->ThreadsToUse <= 0 ? std::thread::hardware_concurrency()
-		  : PREFSMAN->ThreadsToUse <
-			  static_cast<int>(std::thread::hardware_concurrency())
-			? PREFSMAN->ThreadsToUse
-			: static_cast<int>(std::thread::hardware_concurrency());
+	// listed here, in the order of the folders, not in the order they finished
+	size_t job = 0;
+	for (size_t g = 0; g < groups.size(); g++) {
+		const auto& name = groups[g].name;
+		auto& index_entry = m_mapSongGroupIndex[name];
+		auto loaded = 0;
+		for (; job < groupEnd[g]; job++) {
+			auto* song = jobs[job].song;
+			if (song == nullptr)
+				continue;
+			if (name == "Unknown Group")
+				song->m_sGroupName = "Ungrouped Songs";
+			AddSongToList(song);
+			AddKeyedPointers(song);
+			index_entry.emplace_back(song);
+			loaded++;
+		}
+		if (loaded == 0)
+			continue;
 		Locator::getLogger()->info(
-		  "LoadStepmaniaSongDir Starting {} Threads for Dir {}", THREADS, sDir);
-		parallelExecution<Group>(
-		  workload,
-		  onUpdate,
-		  callback,
-		  static_cast<void*>(
-			new std::pair<int, LoadingWindow*>(onePercent, ld)));
+		  "Loaded {} songs from \"{}\"", loaded, (sDir + name).c_str());
+		AddGroup(sDir, name);
+		IMAGECACHE->CacheImage("Banner", GetSongGroupBannerPath(sDir + name));
 	}
 
 	if (ld != nullptr) {

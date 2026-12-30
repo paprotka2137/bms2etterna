@@ -191,6 +191,8 @@ FilenameDB::ResolvePath(std::string& sPath)
 
 	/* Resolve each component. */
 	std::string ret = "";
+	/* m_Mutex stays locked for as long as fs is set: once it's unlocked, another
+	 * thread can flush the cache and delete what fs points to. */
 	const FileSet* fs = nullptr;
 
 	static const std::string slash("/");
@@ -205,6 +207,8 @@ FilenameDB::ResolvePath(std::string& sPath)
 			  "Can't refer to current directory in FileDB .. not allowed to "
 			  "have '.' - sPath = '{}'",
 			  sPath);
+			if (fs != nullptr)
+				m_Mutex.Unlock();
 			return false;
 		}
 		if (p.size() == 2 && p[0] == '.' && p[1] == '.') [[unlikely]] {
@@ -212,13 +216,13 @@ FilenameDB::ResolvePath(std::string& sPath)
 			  "Can't traverse file directories upwards in FileDB .. not "
 			  "allowed to have '..' - sPath = '{}'",
 			  sPath);
+			if (fs != nullptr)
+				m_Mutex.Unlock();
 			return false;
 		}
 
 		if (fs == nullptr)
-			fs = GetFileSet(ret);
-		else
-			m_Mutex.Lock(); /* for access to fs */
+			fs = GetFileSet(ret); /* locks m_Mutex */
 
 		set<File>::const_iterator it = fs->files.find(File(p));
 
@@ -231,9 +235,11 @@ FilenameDB::ResolvePath(std::string& sPath)
 		ret += "/" + it->name;
 
 		fs = it->dirp;
-
-		m_Mutex.Unlock(); /* locked by GetFileSet */
+		if (fs == nullptr)
+			m_Mutex.Unlock(); /* locked by GetFileSet */
 	}
+	if (fs != nullptr)
+		m_Mutex.Unlock();
 
 	if (sPath.size() && sPath[sPath.size() - 1] == '/')
 		sPath = ret + "/";

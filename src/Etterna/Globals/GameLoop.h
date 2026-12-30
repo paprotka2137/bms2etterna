@@ -8,6 +8,9 @@ namespace GameLoop {
     bool isGameFocused(); /* @return True if the application has input focus. */
     bool didFocusChange();  /* @return True if the application's focus has changed since last called */
     void setToggleWindowed();
+    // res extensa: apply the display preferences (as Options does, without
+    // starting the theme over) at the top of the next frame
+    void ApplyGraphicOptionsLater();
     bool GetAndClearToggleWindowed();
 
     void SetUpdateRate(float fUpdateRate);

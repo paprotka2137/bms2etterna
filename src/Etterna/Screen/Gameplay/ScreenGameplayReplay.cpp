@@ -18,6 +18,7 @@
 #include "Etterna/Singletons/GameSoundManager.h"
 #include "Core/Services/Locator.hpp"
 #include "Etterna/Singletons/ReplayManager.h"
+#include "Etterna/Singletons/ReplayRender.h"
 #include "Etterna/Models/ScoreKeepers/ScoreKeeperNormal.h"
 
 #include "Etterna/Models/Lua/LuaBinding.h"
@@ -127,6 +128,14 @@ ScreenGameplayReplay::Init()
 	ScreenGameplay::Init();
 
 	m_fReplayBookmarkSeconds = 0.F;
+}
+
+void
+ScreenGameplayReplay::BeginScreen()
+{
+	// before the music is started: it has to go into the video
+	ReplayRender::OnReplayBegins();
+	ScreenGameplay::BeginScreen();
 }
 
 void
@@ -359,11 +368,26 @@ ScreenGameplayReplay::Input(const InputEventPlus& input) -> bool
 	return false;
 }
 
+// 7k: a replay judged from its recorded keys by the play's rules
+// (PlayerReplay::SetUpLiveInputs)
+static auto
+IsReplayJudgedLive() -> bool
+{
+	const auto* const replay = REPLAYS->GetActiveReplay();
+	const auto* const style = GAMESTATE->GetCurrentStyle(PLAYER_1);
+	return style != nullptr && style->IsBMS() && replay != nullptr &&
+		   !replay->HasGeneratedInputData() &&
+		   !replay->GetInputDataVector().empty();
+}
+
 void
 ScreenGameplayReplay::SaveStats()
 {
 	// Reload the notedata after finishing in case we truncated it
 	SetupNoteDataFromRow(GAMESTATE->m_pCurSteps, -1);
+	// the reload below gives a replay that has not read its keys yet, so
+	// whether this one was judged from them is known only now
+	m_bJudgedLive = IsReplayJudgedLive();
 	// Reload the replay data to make sure it is clean for calculations
 	REPLAYS->InitReplayPlaybackForScore(REPLAYS->GetActiveReplayScore(),
 										Player::GetTimingWindowScale());
@@ -384,14 +408,10 @@ ScreenGameplayReplay::StageFinished(bool bBackedOut)
 	// 7k: a replay judged from its recorded keys by the play's rules
 	// (PlayerReplay::SetUpLiveInputs) made the play's own combo list and life
 	// record. The rescore below rebuilds both from the offsets by Etterna's
-	// rules, which know no O2Jam long note tails or pills (an O2Jam replay
-	// got another max combo than its play), so those two are kept.
+	// rules, which know no O2Jam long note tails, pills or empty POORs (the
+	// replay got another max combo than its play), so those two are kept.
 	auto* const replay = REPLAYS->GetActiveReplay();
-	const auto* const style = GAMESTATE->GetCurrentStyle(PLAYER_1);
-	const auto bJudgedLive = style != nullptr && style->IsBMS() &&
-							 replay != nullptr &&
-							 !replay->HasGeneratedInputData() &&
-							 !replay->GetInputDataVector().empty();
+	const auto bJudgedLive = m_bJudgedLive || IsReplayJudgedLive();
 	const auto liveCombos = pss->m_ComboList;
 	const auto liveLife = pss->m_fLifeRecord;
 	// Makes sure all PlayerStageStats discrepancies are corrected forcibly.

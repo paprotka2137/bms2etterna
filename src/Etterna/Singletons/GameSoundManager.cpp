@@ -676,6 +676,10 @@ GameSoundManager::Update(float fDeltaTime)
 
 		int iBeatNow = iRowNow / ROWS_PER_BEAT;
 
+		// A warp or a BPM in the billions, as broken charts can have, crosses
+		// millions of beats at once: a message for each would hang the game.
+		iBeatLastCrossed = std::max(iBeatLastCrossed, iBeatNow - 1000);
+
 		for (int iBeat = iBeatLastCrossed + 1; iBeat <= iBeatNow; ++iBeat) {
 			Message msg("CrossedBeat");
 			msg.SetParam("Beat", iBeat);

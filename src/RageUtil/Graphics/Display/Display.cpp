@@ -1,4 +1,5 @@
 #include "Display.h"
+#include "Etterna/Singletons/ReplayRender.h"
 #include "Etterna/Globals/HitchProfiler.h"
 #include "CompiledGeometry.h"
 #include "Core/Services/Locator.hpp"
@@ -69,6 +70,11 @@ DisplayAdapter::Display::BeginFrame()
 void
 DisplayAdapter::Display::EndFrame()
 {
+	if (ReplayRender::WantsFrame()) {
+		m_Batcher.InsertCaptureCommand();
+		ReplayRender::DrawOverlay();
+	}
+
 	m_Batcher.FixRenderNodeOrder();
 
 	bool resizeVertexBuffer =

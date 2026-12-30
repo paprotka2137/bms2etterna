@@ -7,12 +7,38 @@
 #include "Etterna/Models/Songs/Song.h"
 #include "Etterna/Models/StepsAndStyles/Steps.h"
 #include "Etterna/Singletons/PrefsManager.h"
+#include "Core/Services/Locator.hpp"
 
 #include <cmath>
 #include <limits>
 #include <string>
 #include <map>
 #include <algorithm>
+
+// A number from the file, or fallback where there is none. The file can say
+// anything there, and std::stoi and its like throw at what isn't a number.
+static float
+ToNumber(const std::string& s, float fallback = 0.F)
+{
+	float f;
+	const auto* str = s.c_str();
+	char* end = nullptr;
+	f = strtof(str, &end);
+	return end == str || !std::isfinite(f) ? fallback : f;
+}
+
+// a time in ms, or another whole number
+static int
+ToInt(const std::string& s, int fallback = 0)
+{
+	const auto* str = s.c_str();
+	char* end = nullptr;
+	const auto v = strtoll(str, &end, 10);
+	if (end == str)
+		return fallback;
+	const long long most = std::numeric_limits<int>::max() / 2;
+	return static_cast<int>(std::clamp(v, -most, most));
+}
 
 std::vector<std::string>
 split(std::string str, const std::string& token)
@@ -154,8 +180,10 @@ OsuLoader::SetTimingData(
 		auto line = it.first;
 		auto values = split(line, ",");
 
+		if (values.size() < 2)
+			continue;
 		tp.emplace_back(
-		  std::pair<int, float>(stoi(values[0]), stod(values[1])));
+		  std::pair<int, float>(ToInt(values[0]), ToNumber(values[1])));
 	}
 	sort(tp.begin(),
 		 tp.end(),
@@ -177,6 +205,9 @@ OsuLoader::SetTimingData(
 		{
 			bpm = lastpositivebpm * std::abs(x.second / 100);
 		}
+		// (also an inherited point before the first real one)
+		if (!(bpm > 0) || !std::isfinite(bpm))
+			continue;
 		if (offset == lastoffset) {
 			bpms[bpms.size() - 1] = std::pair<int, float>(
 			  offset, bpm); // this because of dumb stuff like
@@ -208,7 +239,7 @@ OsuLoader::SetTimingData(
 	out.m_DisplayBPMType = DISPLAY_BPM_ACTUAL;
 
 	auto general = parsedData["General"];
-	out.m_fMusicSampleStartSeconds = stof(general["PreviewTime"]) / 1000.0f;
+	out.m_fMusicSampleStartSeconds = ToNumber(general["PreviewTime"]) / 1000.0f;
 	out.m_fMusicSampleLengthSeconds = std::numeric_limits<float>::max();
 	// let Song::TidyUpData() does its job
 }
@@ -219,14 +250,14 @@ OsuLoader::LoadChartData(
   Steps* chart,
   std::map<std::string, std::map<std::string, std::string>> parsedData)
 {
-	if (stoi(parsedData["General"]["Mode"]) != 3 ||
+	if (ToInt(parsedData["General"]["Mode"]) != 3 ||
 		parsedData.find("HitObjects") ==
 		  parsedData.end()) // if the mode isn't mania or notedata is empty
 	{
 		return false;
 	}
 
-	switch (stoi(parsedData["Difficulty"]["CircleSize"])) {
+	switch (ToInt(parsedData["Difficulty"]["CircleSize"])) {
 		case (3): {
 			chart->m_StepsType = StepsType_dance_threepanel;
 			break;
@@ -307,8 +338,12 @@ OsuLoader::LoadNoteDataFromParsedData(
   Steps* out,
   std::map<std::string, std::map<std::string, std::string>> parsedData)
 {
-	const auto keymode = stoi(parsedData["Difficulty"]["CircleSize"]);
-	auto lane = [&keymode](int lane) { return lane / (512 / keymode); };
+	const auto keymode = ToInt(parsedData["Difficulty"]["CircleSize"]);
+	if (keymode < 1 || keymode > 18)
+		return;
+	auto lane = [&keymode](int lane) {
+		return std::clamp(lane / (512 / keymode), 0, keymode - 1);
+	};
 
 	NoteData newNoteData;
 	newNoteData.SetNumTracks(keymode);
@@ -319,12 +354,14 @@ OsuLoader::LoadNoteDataFromParsedData(
 	for (auto& it : parsedData["HitObjects"]) {
 		auto line = it.first;
 		auto values = split(line, ",");
-		unsigned int type = stoi(values[3]);
-		if (type == 128)
+		if (values.size() < 4)
+			continue;
+		unsigned int type = ToInt(values[3]);
+		if (type == 128 && values.size() > 5)
 			holds.emplace_back(
-			  OsuHold(stoi(values[2]), stoi(values[5]), stoi(values[0])));
+			  OsuHold(ToInt(values[2]), ToInt(values[5]), ToInt(values[0])));
 		else if ((type & 1u) == 1)
-			taps.emplace_back(OsuNote(stoi(values[2]), stoi(values[0])));
+			taps.emplace_back(OsuNote(ToInt(values[2]), ToInt(values[0])));
 	}
 
 	sort(taps.begin(), taps.end(), [](OsuNote a, OsuNote b) {
@@ -333,6 +370,9 @@ OsuLoader::LoadNoteDataFromParsedData(
 	sort(holds.begin(), holds.end(), [](OsuHold a, OsuHold b) {
 		return a.msStart < b.msStart;
 	});
+
+	if (taps.empty() && holds.empty())
+		return;
 
 	int firstTap = 0;
 	if (!taps.empty() && !holds.empty()) {
@@ -421,7 +461,20 @@ OsuLoader::LoadFromDir(const std::string& sPath_, Song& out)
 			continue;
 		}
 
-		LoadNoteDataFromParsedData(chart, parsedData);
+		// one broken difficulty doesn't take the others with it
+		try {
+			LoadNoteDataFromParsedData(chart, parsedData);
+		} catch (const std::exception& e) {
+			Locator::getLogger()->warn(
+			  "{} is broken and was left out: {}", p, e.what());
+			SAFE_DELETE(chart);
+			continue;
+		}
+		if (chart->IsNoteDataEmpty()) {
+			Locator::getLogger()->warn("{} has no notes; ignored.", p);
+			SAFE_DELETE(chart);
+			continue;
+		}
 		out.AddSteps(chart);
 	}
 

@@ -4,6 +4,10 @@ local pressingtab = false
 local top
 
 local function scrollInput(event)
+	-- a panel over the wheel (settings, play options) has the keys
+	if SCREENMAN:get_input_redirected(PLAYER_1) then
+		return false
+	end
 	if top:GetName() == "ScreenSelectmusic" then
 		if top:GetSelectionState() == 2 then
 			return

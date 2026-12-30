@@ -8,6 +8,7 @@
 #include "Etterna/Singletons/PrefsManager.h"
 #include "Etterna/Singletons/ScreenManager.h"
 #include "ScreenSyncOverlay.h"
+#include "Etterna/Singletons/ReplayRender.h"
 #include "Etterna/Models/Songs/Song.h"
 
 static bool previousGameplayState;
@@ -42,7 +43,8 @@ ScreenSyncOverlay::Update(float fDeltaTime)
 {
 	bool isGameplay = IsGameplay();
 
-	this->SetVisible(isGameplay);
+	// no "Replay" text in a video of one
+	this->SetVisible(isGameplay && !ReplayRender::IsRendering());
 
 	if (!isGameplay) {
 		if (previousGameplayState) {

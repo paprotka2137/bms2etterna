@@ -8,6 +8,7 @@
 #include "RageUtil/Utils/RageUtil.h"
 #include "RageUtil/Utils/RageUtil_FileDB.h"
 
+#include <mutex>
 #include <cerrno>
 #include <algorithm>
 
@@ -46,7 +47,9 @@ struct LoadedDriver
 };
 
 static std::vector<LoadedDriver*> g_pDrivers;
+// files open for writing; several threads can have some
 static std::map<const RageFileBasic*, LoadedDriver*> g_mFileDriverMap;
+static std::mutex g_FileDriverMapMutex;
 
 static void
 ReferenceAllDrivers(std::vector<LoadedDriver*>& apDriverList)
@@ -1014,28 +1017,33 @@ RageFileManager::Open(const std::string& sPath_, int mode, int& err)
 }
 
 void
-RageFileManager::CacheFile(const RageFileBasic* fb, const std::string& sPath_)
+RageFileManager::CloseWrittenFile(RageFileBasic* fb, const std::string& sPath_)
 {
-	std::map<const RageFileBasic*, LoadedDriver*>::iterator it =
-	  g_mFileDriverMap.find(fb);
+	LoadedDriver* driver = nullptr;
+	{
+		std::lock_guard<std::mutex> lk(g_FileDriverMapMutex);
+		const auto it = g_mFileDriverMap.find(fb);
+		if (it != g_mFileDriverMap.end()) {
+			driver = it->second;
+			g_mFileDriverMap.erase(it);
+		}
+	}
+	// a direct file is renamed from its temporary name here, so its size and
+	// date can't be looked up before this
+	delete fb;
 
 	// remove the forced crash here just to see how it runs
-	if (it == g_mFileDriverMap.end()) {
+	if (driver == nullptr) {
 		Locator::getLogger()->fatal("No recorded driver for file (are we "
 									"multithreading file access????): {}",
 									sPath_);
 		return;
 	}
-	/*
-	ASSERT_M(it != g_mFileDriverMap.end(),
-			 ssprintf("No recorded driver for file: %s", sPath_.c_str()));
-	*/
 
 	std::string sPath = sPath_;
 	NormalizePath(sPath);
-	sPath = it->second->GetPath(sPath);
-	it->second->m_pDriver->FDB->CacheFile(sPath);
-	g_mFileDriverMap.erase(it);
+	sPath = driver->GetPath(sPath);
+	driver->m_pDriver->FDB->CacheFile(sPath);
 }
 
 RageFileBasic*
@@ -1127,7 +1135,10 @@ RageFileManager::OpenForWriting(const std::string& sPath, int mode, int& iError)
 		int iThisError;
 		RageFileBasic* pRet = ld.m_pDriver->Open(sDriverPath, mode, iThisError);
 		if (pRet) {
-			g_mFileDriverMap[pRet] = &ld;
+			{
+				std::lock_guard<std::mutex> lk(g_FileDriverMapMutex);
+				g_mFileDriverMap[pRet] = &ld;
+			}
 			UnreferenceAllDrivers(apDriverList);
 			return pRet;
 		}

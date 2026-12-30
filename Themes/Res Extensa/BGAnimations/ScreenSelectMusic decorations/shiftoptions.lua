@@ -14,7 +14,7 @@
 -- sides, preview() the chart preview is up.
 local api = ...
 
-local MAX_COLS, MAX_VALUES = 7, 8
+local MAX_COLS, MAX_VALUES = 8, 8
 -- the 1920x1080 frame: the white row lines up with the wheel's selected bar
 -- (76 high around y 482, from x 1228) and ends at the rule on x 1240
 local ROW = 76
@@ -256,8 +256,32 @@ local function lnValue()
 	return c
 end
 
-local function columns()
-	local data = api.data()
+-- SV: the notes follow the chart's BPM changes and stops (Scripts/BMSScrollSV.lua)
+local function sv(data)
+	local on = getBMSSV()
+	local kind = getBMSSpeedKind()
+	local say
+	if kind ~= "C" then
+		say = "Your speed is " .. kind .. "-mod: the notes follow the BPM either way."
+	elseif on then
+		local main = getBMSMainBPM(data.steps)
+		say = "The notes follow the BPM and stop on stops; your speed holds at "
+			.. (main and string.format("%g", math.floor(main * 10 + 0.5) / 10) or "the main")
+			.. " BPM."
+	else
+		say = "The notes keep one speed, whatever the BPM does."
+	end
+	return {
+		id = "SV",
+		label = "SV",
+		values = {THEME:GetString("OptionNames", "Off"), THEME:GetString("OptionNames", "On")},
+		index = on and 2 or 1,
+		change = changeBMSSV,
+		say = say,
+	}
+end
+
+local function baseColumns(data)
 	local dp = api.dp()
 	if data.o2jam then
 		return {lanes(false), lnMod(), lnValue(), judge(true), mode(data.steps, false)}
@@ -265,6 +289,16 @@ local function columns()
 		return {lanes(true), lanes2P(), flip(), gauge(), autoShift(), judge(false), mode(data.steps, true)}
 	end
 	return {lanes(false), gauge(), autoShift(), judge(false), mode(data.steps, false)}
+end
+
+local function columns()
+	local data = api.data()
+	local list = baseColumns(data)
+	-- themes on top of this one may come without Scripts/BMSScrollSV.lua
+	if getBMSSV then
+		list[#list + 1] = sv(data)
+	end
+	return list
 end
 
 ---------------------------------------------------------------------------
@@ -311,7 +345,7 @@ local function place(slide)
 	end
 	shown = fresh
 	local cw = AREA_W / #shown
-	local px = #shown > 5 and 26 or 30
+	local px = #shown > 7 and 24 or #shown > 5 and 26 or 30
 	for i = 1, MAX_COLS do
 		local f = panel:GetChild("Col" .. i)
 		local c = shown[i]

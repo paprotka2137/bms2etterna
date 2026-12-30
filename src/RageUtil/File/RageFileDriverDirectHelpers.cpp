@@ -25,6 +25,33 @@ DoPathReplace(const std::string& sPath)
 }
 
 #ifdef _WIN32
+/* FindNextFileA stops at a name that doesn't fit in MAX_PATH bytes, and every
+ * file after it is missing too. In UTF-8 that's only 87 Japanese letters, so
+ * folders are listed with the wide functions. The names stay in the code page
+ * that open() uses. */
+static std::wstring
+PathToWide(const std::string& s)
+{
+	const auto iLen = static_cast<int>(s.size());
+	const auto iSize =
+	  MultiByteToWideChar(CP_ACP, 0, s.data(), iLen, nullptr, 0);
+	std::wstring ret(iSize, L'\0');
+	MultiByteToWideChar(CP_ACP, 0, s.data(), iLen, &ret[0], iSize);
+	return ret;
+}
+
+static std::string
+PathFromWide(const std::wstring& s)
+{
+	const auto iLen = static_cast<int>(s.size());
+	const auto iSize = WideCharToMultiByte(
+	  CP_ACP, 0, s.data(), iLen, nullptr, 0, nullptr, nullptr);
+	std::string ret(iSize, '\0');
+	WideCharToMultiByte(
+	  CP_ACP, 0, s.data(), iLen, &ret[0], iSize, nullptr, nullptr);
+	return ret;
+}
+
 static bool
 WinMoveFileInternal(const std::string& sOldPath, const std::string& sNewPath)
 {
@@ -168,8 +195,16 @@ DirectFilenameDB::CacheFile(const std::string& sPath)
 		m_Mutex.Unlock(); // Locked by GetFileSet()
 		return;
 	}
-	while (!pFileSet->m_bFilled)
+	while (!pFileSet->m_bFilled) {
+		// another thread can delete it while this one waits, so look it up again
 		m_Mutex.Wait();
+		m_Mutex.Unlock();
+		pFileSet = GetFileSet(sDir, false);
+		if (pFileSet == nullptr) {
+			m_Mutex.Unlock();
+			return;
+		}
+	}
 
 #ifdef _WIN32
 	// There is almost surely a better way to do this
@@ -184,6 +219,7 @@ DirectFilenameDB::CacheFile(const std::string& sPath)
 	f.size = fd.nFileSizeLow;
 	f.hash = fd.ftLastWriteTime.dwLowDateTime;
 
+	pFileSet->files.erase(f);
 	pFileSet->files.insert(f);
 	FindClose(hFind);
 #else
@@ -201,6 +237,7 @@ DirectFilenameDB::CacheFile(const std::string& sPath)
 		f.hash = st.st_mtime;
 	}
 
+	pFileSet->files.erase(f);
 	pFileSet->files.insert(f);
 #endif
 	m_Mutex.Unlock(); // Locked by GetFileSet()
@@ -218,13 +255,13 @@ DirectFilenameDB::PopulateFileSet(FileSet& fs, const std::string& path)
 	fs.files.clear();
 
 #ifdef _WIN32
-	WIN32_FIND_DATA fd;
+	WIN32_FIND_DATAW fd;
 
 	if (sPath.size() > 0 && sPath.back() == '/')
 		sPath.erase(sPath.size() - 1);
 
 	HANDLE hFind =
-	  DoFindFirstFile(std::string(root + sPath + "/*").c_str(), &fd);
+	  FindFirstFileW(PathToWide(root + sPath + "/*").c_str(), &fd);
 	// This crashes on multithreaded startup occasionally. -poco
 	// CHECKPOINT_M(root + sPath + "/*");
 
@@ -232,17 +269,18 @@ DirectFilenameDB::PopulateFileSet(FileSet& fs, const std::string& path)
 		return;
 
 	do {
-		if (!strcmp(fd.cFileName, ".") || !strcmp(fd.cFileName, ".."))
+		const auto sName = PathFromWide(fd.cFileName);
+		if (sName.empty() || sName == "." || sName == "..")
 			continue;
 
 		File f;
-		f.SetName(fd.cFileName);
+		f.SetName(sName);
 		f.dir = !!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY);
 		f.size = fd.nFileSizeLow;
 		f.hash = fd.ftLastWriteTime.dwLowDateTime;
 
 		fs.files.insert(f);
-	} while (FindNextFile(hFind, &fd));
+	} while (FindNextFileW(hFind, &fd));
 	FindClose(hFind);
 #else
 	/* Ugly: POSIX threads are not guaranteed to have per-thread cwds, and only

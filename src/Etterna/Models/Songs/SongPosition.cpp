@@ -2,7 +2,16 @@
 #include "Etterna/Singletons/GameState.h"
 #include "SongPosition.h"
 
+#include <cmath>
+
 static Preference<float> g_fVisualDelaySeconds("VisualDelaySeconds", 0.0f);
+
+static float
+PossibleBeat(float beat)
+{
+	const auto lowest = static_cast<float>(ARBITRARY_MIN_GAMEPLAY_NUMBER);
+	return std::isfinite(beat) && beat > lowest ? beat : lowest;
+}
 
 void
 SongPosition::UpdateSongPosition(float fPositionSeconds,
@@ -25,23 +34,21 @@ SongPosition::UpdateSongPosition(float fPositionSeconds,
 	m_iWarpBeginRow = beat_info.warp_begin_out;
 	m_fWarpDestination = beat_info.warp_dest_out;
 
-	// "Crash reason : -243478.890625 -48695.773438"
-	// The question is why is -2000 used as the limit? -aj
-	ASSERT_M(m_fSongBeat > ARBITRARY_MIN_GAMEPLAY_NUMBER,
-			 ssprintf("Song beat %f at %f seconds is less than -200000!",
-					  m_fSongBeat,
-					  fPositionSeconds));
+	/* The lead-in of a chart that starts at a BPM in the millions reaches
+	 * beats this low, and a BPM of 0 gives no beat at all. It closed the game;
+	 * the song only has to wait at the lowest beat until it gets anywhere. */
+	m_fSongBeat = PossibleBeat(m_fSongBeat);
 
 	m_fMusicSeconds = fPositionSeconds;
 	m_fSongBeatNoOffset =
-	  timing.GetBeatFromElapsedTimeNoOffset(fPositionSeconds);
+	  PossibleBeat(timing.GetBeatFromElapsedTimeNoOffset(fPositionSeconds));
 
 	m_fMusicSecondsVisible =
 	  fPositionSeconds - (g_fVisualDelaySeconds.Get() *
 						  GAMESTATE->m_SongOptions.GetPreferred().m_fMusicRate);
 	beat_info.elapsed_time = m_fMusicSecondsVisible;
 	timing.GetBeatAndBPSFromElapsedTime(beat_info);
-	m_fSongBeatVisible = beat_info.beat;
+	m_fSongBeatVisible = PossibleBeat(beat_info.beat);
 }
 
 void

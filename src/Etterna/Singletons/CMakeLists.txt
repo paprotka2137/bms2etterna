@@ -22,7 +22,8 @@ list(APPEND SMDATA_GLOBAL_SINGLETON_SRC
 	"StatsManager.cpp"
 	"ThemeManager.cpp"
 	"DownloadManager.cpp"
-	"ReplayManager.cpp")
+	"ReplayManager.cpp"
+	"ReplayRender.cpp")
 
 list(APPEND SMDATA_GLOBAL_SINGLETON_HPP
 	"AnnouncerManager.h"
@@ -48,6 +49,7 @@ list(APPEND SMDATA_GLOBAL_SINGLETON_HPP
 	"StatsManager.h"
 	"ThemeManager.h"
 	"DownloadManager.h"
-	"ReplayManager.h")
+	"ReplayManager.h"
+	"ReplayRender.h")
 
 target_sources(Etterna PUBLIC ${SMDATA_GLOBAL_SINGLETON_SRC} ${SMDATA_GLOBAL_SINGLETON_HPP})

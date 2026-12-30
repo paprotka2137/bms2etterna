@@ -3047,6 +3047,25 @@ NoteDataUtil::ConvertAdditionsToRegular(NoteData& inout)
 // chart lane iTakeFromTrack[t]. false when nothing moves as a whole lane
 // (off, S-RANDOM, H-RANDOM, a bad custom order). Random and R-RANDOM use the
 // seed, so a score's stage seed gives back the lanes it was played on.
+// a custom lane order ("3527164": lane t shows the chart's lane lanes[t]) as
+// 0-based chart lanes in order[0..n-1]; false unless it names every lane of
+// n exactly once
+static auto
+ParseBMSLaneOrder(const std::string& lanes, int n, int* order) -> bool
+{
+	if (static_cast<int>(lanes.size()) != n)
+		return false;
+	bool used[MAX_NOTE_TRACKS] = {};
+	for (auto t = 0; t < n; ++t) {
+		const auto lane = lanes[t] - '1';
+		if (lane < 0 || lane >= n || used[lane])
+			return false;
+		used[lane] = true;
+		order[t] = lane;
+	}
+	return true;
+}
+
 static auto
 BMSArrangeMapping(int arrange,
 				  const std::string& lanes,
@@ -3084,18 +3103,7 @@ BMSArrangeMapping(int arrange,
 			// (only its white/blue matters), the chart's own (WBWBWBW) when
 			// there is none. Never the pattern's own order.
 			int pattern[MAX_NOTE_TRACKS];
-			bool used[MAX_NOTE_TRACKS] = {};
-			auto ok = static_cast<int>(lanes.size()) == n;
-			for (auto t = 0; ok && t < n; ++t) {
-				const auto lane = lanes[t] - '1';
-				if (lane < 0 || lane >= n || used[lane])
-					ok = false;
-				else {
-					used[lane] = true;
-					pattern[t] = lane;
-				}
-			}
-			if (!ok)
+			if (!ParseBMSLaneOrder(lanes, n, pattern))
 				for (auto t = 0; t < n; ++t)
 					pattern[t] = t;
 			int white[MAX_NOTE_TRACKS], blue[MAX_NOTE_TRACKS];
@@ -3129,17 +3137,7 @@ BMSArrangeMapping(int arrange,
 		}
 		case BMSArrange_Custom: {
 			// must use every lane exactly once, otherwise play it as is
-			if (static_cast<int>(lanes.size()) != n)
-				return false;
-			bool used[MAX_NOTE_TRACKS] = {};
-			for (auto t = 0; t < n; ++t) {
-				const auto lane = lanes[t] - '1';
-				if (lane < 0 || lane >= n || used[lane])
-					return false;
-				used[lane] = true;
-				iTakeFromTrack[t] = lane;
-			}
-			return true;
+			return ParseBMSLaneOrder(lanes, n, iTakeFromTrack);
 		}
 		default:
 			return false;

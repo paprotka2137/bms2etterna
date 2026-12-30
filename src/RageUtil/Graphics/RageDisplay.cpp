@@ -1,4 +1,7 @@
 #include "Etterna/Globals/global.h"
+#include "Etterna/Singletons/ReplayRender.h"
+#include "RageUtil/Misc/RageTimer.h"
+#include "RageUtil/Graphics/FramePacer.h"
 #include "Etterna/Models/Misc/DisplaySpec.h"
 #include "Etterna/Models/Misc/LocalizedString.h"
 #include "Etterna/Models/Misc/Preference.h"
@@ -26,7 +29,7 @@
 #endif
 
 // Statistics stuff
-auto g_LastCheckTimer = std::chrono::steady_clock::now();
+auto g_LastCheckTimer = RageTimer::Now();
 int g_iNumVerts;
 int g_iFPS, g_iVPF, g_iCFPS;
 
@@ -48,12 +51,12 @@ RageDisplay::GetCumFPS() const
 
 static int g_iFramesRenderedSinceLastCheck, g_iFramesRenderedSinceLastReset,
   g_iVertsRenderedSinceLastCheck, g_iNumChecksSinceLastReset;
-static auto g_LastFrameEndedAt = std::chrono::steady_clock::now();
+static auto g_LastFrameEndedAt = RageTimer::Now();
 static std::chrono::nanoseconds g_LastFrameDuration =
   std::chrono::duration<int64_t>();
 static std::chrono::nanoseconds g_FrameCorrection =
   std::chrono::duration<int64_t>(0);
-static auto g_FrameRenderTime = std::chrono::steady_clock::now();
+static auto g_FrameRenderTime = RageTimer::Now();
 static std::chrono::nanoseconds g_LastFrameRenderTime;
 static std::chrono::nanoseconds g_LastFramePresentTime;
 
@@ -166,11 +169,11 @@ RageDisplay::ProcessStatsOnFlip()
 		g_iFramesRenderedSinceLastReset++;
 
 		const std::chrono::duration<double> timeDelta =
-		  std::chrono::steady_clock::now() - g_LastCheckTimer;
+		  RageTimer::Now() - g_LastCheckTimer;
 		const auto checkTime = timeDelta.count();
 		if (checkTime >= 1.0) // update stats every 1 sec.
 		{
-			g_LastCheckTimer = std::chrono::steady_clock::now();
+			g_LastCheckTimer = RageTimer::Now();
 			g_iNumChecksSinceLastReset++;
 			g_iFPS = static_cast<int>(
 			  g_iFramesRenderedSinceLastCheck / checkTime + 0.5);
@@ -198,7 +201,7 @@ RageDisplay::ResetStats()
 		g_iFramesRenderedSinceLastCheck = g_iFramesRenderedSinceLastReset = 0;
 		g_iNumChecksSinceLastReset = 0;
 		g_iVertsRenderedSinceLastCheck = 0;
-		g_LastCheckTimer = std::chrono::steady_clock::now();
+		g_LastCheckTimer = RageTimer::Now();
 	}
 }
 
@@ -1147,6 +1150,11 @@ RageDisplay::GetFrameTimingAdjustment(std::chrono::steady_clock::time_point now)
 		return 0;
 	}
 
+	// the clock is already exact
+	if (ReplayRender::IsRendering()) {
+		return 0;
+	}
+
 	if (IsPredictiveFrameLimit()) {
 		return 0;
 	}
@@ -1182,12 +1190,29 @@ targetFrameTime() -> double
 	return result;
 }
 
+#ifdef __APPLE__
+double
+GetFrameLimitTime()
+{
+	return targetFrameTime();
+}
+#endif
+
 void
 RageDisplay::FrameLimitBeforeVsync()
 {
+	// as fast as the computer can
+	if (ReplayRender::IsRendering())
+		return;
+
+#ifdef __APPLE__
+	if (AreFramesPaced())
+		return;
+#endif
+
 	auto waitTime = targetFrameTime();
 	if (g_fPredictiveFrameLimit.Get()) {
-		const auto afterRender = std::chrono::steady_clock::now();
+		const auto afterRender = RageTimer::Now();
 		const auto endTime = afterRender - g_FrameRenderTime;
 
 		g_LastFrameRenderTime = endTime;
@@ -1217,7 +1242,7 @@ RageDisplay::FrameLimitBeforeVsync()
 
 		auto estimatedTimeToWait = waitNanoseconds + g_FrameCorrection;
 		auto t = g_LastFrameEndedAt + estimatedTimeToWait;
-		while (t > std::chrono::steady_clock::now()) {
+		while (t > RageTimer::Now()) {
 			std::this_thread::yield();
 		}
 	} else {
@@ -1238,7 +1263,10 @@ RageDisplay::FrameLimitBeforeVsync()
 void
 RageDisplay::FrameLimitAfterVsync(int iFPS)
 {
-	const auto frameEndedAt = std::chrono::steady_clock::now();
+	if (ReplayRender::IsRendering())
+		return;
+
+	const auto frameEndedAt = RageTimer::Now();
 	g_LastFrameDuration = frameEndedAt - g_LastFrameEndedAt;
 	g_LastFrameEndedAt = frameEndedAt;
 
@@ -1291,7 +1319,7 @@ RageDisplay::FrameLimitAfterVsync(int iFPS)
 		std::this_thread::sleep_for(startLoopTime);
 	}
 
-	g_FrameRenderTime = std::chrono::steady_clock::now();
+	g_FrameRenderTime = RageTimer::Now();
 }
 
 void

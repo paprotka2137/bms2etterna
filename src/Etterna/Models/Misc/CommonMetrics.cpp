@@ -12,6 +12,9 @@ ThemeMetric<std::string> CommonMetrics::OPERATOR_MENU_SCREEN(
   "OperatorMenuScreen");
 ThemeMetric<std::string> CommonMetrics::DEFAULT_MODIFIERS("Common",
 														  "DefaultModifiers");
+ThemeMetric<std::string> CommonMetrics::RX_DEFAULT_MODIFIERS(
+  "Common",
+  "ResExtensaDefaultModifiers");
 LocalizedString CommonMetrics::WINDOW_TITLE("Common", "WindowTitle");
 ThemeMetric<float> CommonMetrics::TICK_EARLY_SECONDS("ScreenGameplay",
 													 "TickEarlySeconds");

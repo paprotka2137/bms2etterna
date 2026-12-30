@@ -312,12 +312,18 @@ RageSoundReader_Chain::GetStreamToSourceRatio() const
 int
 RageSoundReader_Chain::Read(float* pBuffer, int iFrames)
 {
-	while (m_iNextSound < m_aSounds.size() &&
-		   m_iCurrentFrame ==
-			 m_aSounds[m_iNextSound].GetOffsetFrame(m_iActualSampleRate)) {
+	while (m_iNextSound < m_aSounds.size()) {
 		Sound* pSound = &m_aSounds[m_iNextSound];
+		const int iLate =
+		  m_iCurrentFrame - pSound->GetOffsetFrame(m_iActualSampleRate);
+		if (iLate < 0)
+			break;
 		ActivateSound(pSound);
 		++m_iNextSound;
+		// A sound that starts before the chain does (a chart with notes
+		// before 0): only what's left of it.
+		if (iLate > 0 && pSound->pSound->SetPosition(iLate) <= 0)
+			ReleaseSound(pSound);
 	}
 
 	if (m_iNextSound == m_aSounds.size() && m_apActiveSounds.empty())

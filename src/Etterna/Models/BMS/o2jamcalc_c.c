@@ -10,16 +10,5 @@
 #define o2shape o2jc_shape
 #define o2shape_all o2jc_shape_all
 #define shape_n o2jc_shape_n
-// MSVC has no __builtin_popcount (the note model uses it for the row masks)
-#ifdef _MSC_VER
-static int
-o2jc_popcount(unsigned int v)
-{
-	int n = 0;
-	for (; v; v &= v - 1)
-		n++;
-	return n;
-}
-#define __builtin_popcount o2jc_popcount
-#endif
+#include "msvc_popcount.h"
 #include "o2jamcalc.c"

@@ -64,6 +64,13 @@ local titles = {
 	ScreenOptionsSystemDirection = "SYSTEM",
 }
 function rxoTitle(name)
+	-- a theme can name its own screens (Res Extensa: Scripts/03 RXSettings.lua)
+	if rxoThemeTitle then
+		local s = rxoThemeTitle(name)
+		if s then
+			return s
+		end
+	end
 	if titles[name] then
 		return titles[name]
 	end

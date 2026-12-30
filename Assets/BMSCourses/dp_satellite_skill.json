@@ -1,0 +1,889 @@
+{
+ "format": 1,
+ "set": "DPSatellite Skill Analyzer",
+ "keymode": "dp",
+ "source": {
+  "maker": "DP Satellite",
+  "page": "https://stellabms.xyz/dp/table.html",
+  "course_file": "https://stellabms.xyz/dp/header.json",
+  "note": "built by tools/make_dp_dan_courses.py from the DP Satellite header"
+ },
+ "courses": [
+  {
+   "id": "dp_satellite_skill_sl0",
+   "name": "DPSatellite Skill Analyzer sl0",
+   "short": "DP Satellite sl0",
+   "rank": 1,
+   "constraint": [
+    "grade_mirror",
+    "gauge_lr2",
+    "ln"
+   ],
+   "trophy": [
+    {
+     "name": "silvermedal",
+     "missrate": 5.0,
+     "scorerate": 70.0
+    },
+    {
+     "name": "goldmedal",
+     "missrate": 2.5,
+     "scorerate": 85.0
+    }
+   ],
+   "charts": [
+    {
+     "md5": "71bc274a1042e15361058fc79dda3745",
+     "sha256": "75aa00a6d8fba8fc8c204fc659e86ead91f7938dcbb217537096c2fa9ace8ac4",
+     "title": "Estella [DP ANOTHER]",
+     "table_title": "Estella [DP ANOTHER]",
+     "artist": "Gabriel illust : VARD / movie : lapelistar / obj : Sobrem",
+     "level": "DP★1",
+     "url": "http://manbow.nothing.sh/event/event.cgi?action=More_def&event=127&num=340",
+     "chartkey": "X10e94e7efad84750fb9bec59971b0e44a4cca250"
+    },
+    {
+     "md5": "ea2807ec3ef16bb50dba561ea8e5cb29",
+     "sha256": "2320a3451465295138fe4e278ef42e16b2593a651aebf4b6448f246fd7592f0b",
+     "title": "MANHATTAN [DP ANOTHER]",
+     "table_title": "MANHATTAN [DP ANOTHER]",
+     "artist": "ゆんゆん",
+     "level": "DPsl0",
+     "url": "http://manbow.nothing.sh/event/event.cgi?action=More_def&num=108&event=104",
+     "chartkey": "X7164e512796d74cd329e6c73466a417fafdbc756"
+    },
+    {
+     "md5": "fa736e9530e3c7170c570efd03b69b07",
+     "sha256": "8e0404fb315aebdbb2852ed14d4154ff5e0c2389db374988364adf806890a12e",
+     "title": "Postliminium [DP ANOTHER]",
+     "table_title": "Postliminium [DP ANOTHER]",
+     "artist": "ARForest / ブー / Limite",
+     "level": "DPsl0",
+     "url": "https://manbow.nothing.sh/event/event.cgi?action=More_def&num=178&event=137",
+     "chartkey": "X7c4a104eae8a9d21fa293dfa672c2af9d7fb4a91"
+    },
+    {
+     "md5": "de22bde8f104e132afdc15ac65c14021",
+     "sha256": "8f881f66651fadfc3122682bb35f720541657293a9fe655926128cc9fb6f9869",
+     "title": "ノーザンブルー・デイブリーズ [DP-sagANOTHER]",
+     "table_title": "ノーザンブルー・デイブリーズ [DP-sagANOTHER]",
+     "artist": "みーにと琴葉葵 / obj:sagoo",
+     "level": "DPsl0",
+     "url": "http://manbow.nothing.sh/event/event.cgi?action=More_def&num=28&event=133",
+     "url_diff": "https://ux.getuploader.com/dpbms/download/1030",
+     "chartkey": "X36be25b43c66d88a617c54ae0fcff6d342736a2e"
+    }
+   ]
+  },
+  {
+   "id": "dp_satellite_skill_sl1",
+   "name": "DPSatellite Skill Analyzer sl1",
+   "short": "DP Satellite sl1",
+   "rank": 2,
+   "constraint": [
+    "grade_mirror",
+    "gauge_lr2",
+    "ln"
+   ],
+   "trophy": [
+    {
+     "name": "silvermedal",
+     "missrate": 5.0,
+     "scorerate": 70.0
+    },
+    {
+     "name": "goldmedal",
+     "missrate": 2.5,
+     "scorerate": 85.0
+    }
+   ],
+   "charts": [
+    {
+     "md5": "bc9f6970a45fa7fdefd7c2265b132651",
+     "sha256": "ad7c77a9665ded258ba75c17fede0d93261cea1eec9f02c94262b65e1d7e81cf",
+     "title": "黄昏のメロディア [DP ANOTHER]",
+     "table_title": "黄昏のメロディア [DP ANOTHER]",
+     "artist": "秋月アキラ feat. 保堂 京 / obj:marquee",
+     "level": "DPsl1",
+     "url": "http://manbow.nothing.sh/event/event.cgi?action=More_def&num=325&event=127",
+     "url_diff": "https://yaruki0.net/sabun/dp2019.html",
+     "chartkey": "X153960c14f85c13f5843b91a2f8826a5cbbb30e6"
+    },
+    {
+     "md5": "ffbe7d2200a82384f2d3a29c003a24e2",
+     "sha256": "a493fcd40c01b44a6201e48b2d9d35b0339b18dcb7565eec3c3c502edcb835f2",
+     "title": "A.O. [DP]",
+     "table_title": "A.O. [DP]",
+     "artist": "Enterskip obj:ka2o",
+     "level": "DPsl1",
+     "url": "https://manbow.nothing.sh/event/event.cgi?action=More_def&num=260&event=137&s=09",
+     "url_diff": "https://ux.getuploader.com/dpbms/download/1297",
+     "chartkey": "X214d241f57cf41324c0573134338fc63c8c07104"
+    },
+    {
+     "md5": "dff6930e3435fe6552d4670c689d2270",
+     "sha256": "e7a9df5194ea26c3a6f9afbd367c30cbf3df5f7d809c0c9fe9fcc4c2c284ae17",
+     "title": "Is This Your Memory? [Another]",
+     "table_title": "Is This Your Memory? [Another]",
+     "artist": "Cosine BGA:うまうや、Kaoru Miyazaki / obj:Thulium",
+     "level": "DPsl2",
+     "url": "http://manbow.nothing.sh/event/event.cgi?action=More_def&num=313&event=116",
+     "url_diff": "https://ux.getuploader.com/dpbms/download/349",
+     "chartkey": "X4826ef7bf7b723a9272eb4e7ec3fff7a47e5e426"
+    },
+    {
+     "md5": "d02c8e12c4678a01566f42937444eb79",
+     "title": "",
+     "artist": "",
+     "level": ""
+    }
+   ]
+  },
+  {
+   "id": "dp_satellite_skill_sl2",
+   "name": "DPSatellite Skill Analyzer sl2",
+   "short": "DP Satellite sl2",
+   "rank": 3,
+   "constraint": [
+    "grade_mirror",
+    "gauge_lr2",
+    "ln"
+   ],
+   "trophy": [
+    {
+     "name": "silvermedal",
+     "missrate": 5.0,
+     "scorerate": 70.0
+    },
+    {
+     "name": "goldmedal",
+     "missrate": 2.5,
+     "scorerate": 85.0
+    }
+   ],
+   "charts": [
+    {
+     "md5": "81ed3f5c9df93ce4e98a623052a526ac",
+     "sha256": "c79fdfe3385acf4a9690677c53257417bde63e8000bc90385806ce988312c120",
+     "title": "Event Horizon [DP ANOTHER]",
+     "table_title": "Event Horizon [DP ANOTHER]",
+     "artist": "nmk / Obj:ゆ～兎",
+     "level": "DPsl2",
+     "url": "http://web.archive.org/web/20140111152110/http://miohosina.moe.hm/nmk_Event_Horizon.zip",
+     "url_diff": "http://web.archive.org/web/20140921042604/http://timetorain.web.fc2.com/sabun/nmk_Event_Horizon_YH.zip",
+     "chartkey": "X56089507dddac1b866685e650b8260cba49f4f2f"
+    },
+    {
+     "md5": "2981f0481ec485193832293599820e19",
+     "sha256": "6f8ec505500516bcd9d8770482af38f80081422d53c75ceaef1b3f13caf1bbf4",
+     "title": "Blooming [DP HYPER]",
+     "table_title": "Blooming [DP HYPER]",
+     "artist": "Trish Movie:Vergil / Obj:ゆ〜兎",
+     "level": "DP★2",
+     "url": "http://manbow.nothing.sh/event/event.cgi?action=More_def&num=19&event=91",
+     "url_diff": "https://ux.getuploader.com/dpbms/download/117",
+     "chartkey": "X0c7a9b216cf8bad6ac9d1d5fcf7db675300d3420"
+    },
+    {
+     "md5": "dfecee0e19120dcdc4f92271699016fa",
+     "sha256": "786286b4ecf3a8d9490406c0c764fbecfc2f7a9e40f263eaab2b53f26c5d674a",
+     "title": "XALICE [DP WONDERLAND]",
+     "table_title": "XALICE [DP WONDERLAND]",
+     "artist": "ShiraiC4 obj: misty.ls04",
+     "level": "DPsl2",
+     "url": "http://manbow.nothing.sh/event/event.cgi?action=More_def&num=355&event=127",
+     "url_diff": "https://yaruki0.net/sabun/dp2019.html",
+     "chartkey": "Xd08f82a8aa408a504ce0e0444fd35045ee1f1011"
+    },
+    {
+     "md5": "a52cd28568ed5d56a571362f94a35007",
+     "sha256": "56296cd981b8509e49e069dc15e422554945a98d607d7ca58a555007f71c6e65",
+     "title": "Good Life [y_phANOTHER]",
+     "table_title": "Good Life [y_phANOTHER]",
+     "artist": "litmus* / movie : Kazari / obj : yphan",
+     "level": "DPsl3",
+     "url": "http://manbow.nothing.sh/event/event.cgi?action=More_def&num=44&event=123",
+     "url_diff": "https://ux.getuploader.com/dpbms/download/592",
+     "chartkey": "X27304d8adac17995cea5b910a85e08dead803da5"
+    }
+   ]
+  },
+  {
+   "id": "dp_satellite_skill_sl3",
+   "name": "DPSatellite Skill Analyzer sl3",
+   "short": "DP Satellite sl3",
+   "rank": 4,
+   "constraint": [
+    "grade_mirror",
+    "gauge_lr2",
+    "ln"
+   ],
+   "trophy": [
+    {
+     "name": "silvermedal",
+     "missrate": 5.0,
+     "scorerate": 70.0
+    },
+    {
+     "name": "goldmedal",
+     "missrate": 2.5,
+     "scorerate": 85.0
+    }
+   ],
+   "charts": [
+    {
+     "md5": "fdc6f8e3e78e78f45e763ef20ef848a6",
+     "sha256": "64f67da68056f1f31f1284222832a05945ac9fa9fe70c40530f7c2e6c833191d",
+     "title": "☆ウィンドサンバランド☆ -DP ANOTHER-",
+     "table_title": "☆ウィンドサンバランド☆ -DP ANOTHER-",
+     "artist": "SAMBA MASTER 佐藤 -SATOH- Remixed by Yosk!",
+     "level": "DPsl3",
+     "url": "http://manbow.nothing.sh/event/event.cgi?action=More_def&num=13&event=123",
+     "chartkey": "Xeee9933b29ef431d1f9c132aad74c534b49a3060"
+    },
+    {
+     "md5": "5c1c97a00af7b108e2a53afecba82cc3",
+     "sha256": "8efd8615e1f1f87816d15fc187485793e9f837ad64c187e9772af2395f9035c7",
+     "title": "雪肌玉惚少女 [DP Another]",
+     "table_title": "雪肌玉惚少女 [DP Another]",
+     "artist": "G4zan (obj.TARO)",
+     "level": "DPsl3",
+     "url": "https://manbow.nothing.sh/event/event.cgi?action=More_def&num=161&event=137",
+     "chartkey": "Xb8ea806cfb64e6061ed912ec0c96b23ffc59ca94"
+    },
+    {
+     "md5": "4b09fc33f71a32e2c6bbc7602048ab21",
+     "sha256": "836bca8ba12e82855966a60fe10fc9b804742557c0c60a0ee52c709d04fdb35a",
+     "title": "Central Nucleus [DP ANOTHER]",
+     "table_title": "Central Nucleus [DP ANOTHER]",
+     "artist": "8284 / Obj:ゆ～兎",
+     "level": "DPsl3",
+     "url": "https://mega.nz/folder/FNFDCQaT#wfv-iI4UuSIaGpP0oFZdtQ/folder/UB8gABwB",
+     "url_diff": "https://ux.getuploader.com/dpbms/download/117",
+     "chartkey": "Xa934a35392582d01fde6b8ec084bdd8150b9cbb7"
+    },
+    {
+     "md5": "386b1e2c965fd5feb15e82e6cced53ca",
+     "sha256": "24bf78cf2a9725c8341483c3121c4777176dfe965bbadaa21a3e2481e939d661",
+     "title": "The Crack of Dawn [SUNRISE]",
+     "table_title": "The Crack of Dawn [SUNRISE]",
+     "artist": "shimizushi BGA : AnD ILLUST : a.a obj:フォルティッシモ",
+     "level": "DPsl4",
+     "url": "http://manbow.nothing.sh/event/event.cgi?action=More_def&num=23&event=133",
+     "chartkey": "Xc51fab5025f7befd1751e0382e19a7b4c45b7034"
+    }
+   ]
+  },
+  {
+   "id": "dp_satellite_skill_sl4",
+   "name": "DPSatellite Skill Analyzer sl4",
+   "short": "DP Satellite sl4",
+   "rank": 5,
+   "constraint": [
+    "grade_mirror",
+    "gauge_lr2",
+    "ln"
+   ],
+   "trophy": [
+    {
+     "name": "silvermedal",
+     "missrate": 5.0,
+     "scorerate": 70.0
+    },
+    {
+     "name": "goldmedal",
+     "missrate": 2.5,
+     "scorerate": 85.0
+    }
+   ],
+   "charts": [
+    {
+     "md5": "aee587970d848afb5259956b8f184d2c",
+     "sha256": "c7820499159ce2964afc0194cabdd6dacdd46a94937e9e8072ce3d95dbec4649",
+     "title": "YASAKANI [DP INSANE+]",
+     "table_title": "YASAKANI [DP INSANE+]",
+     "artist": "daisan / object by meteor*",
+     "level": "DPsl4",
+     "url": "http://manbow.nothing.sh/event/event.cgi?action=More_def&num=33&event=88",
+     "url_diff": "http://www42.tok2.com/home/dpbms/cgi-bin/uploader/",
+     "chartkey": "X250b04ac0f9e4a0b0660bc0221ffa3849d6e85b7"
+    },
+    {
+     "md5": "ce7d6db9389dea40079e947f2d83a2c5",
+     "sha256": "467327c4e152eacff3b9da399e23d4d07a61349775f00d3e365c687b227ef96a",
+     "title": "Eisenschweif (DPA)",
+     "table_title": "Eisenschweif (DPA)",
+     "artist": "STASTA TEKINA",
+     "level": "DPsl4",
+     "url": "http://manbow.nothing.sh/event/event.cgi?action=More_def&num=401&event=104",
+     "url_diff": "https://www8.atwiki.jp/14key?cmd=upload&act=open&pageid=23&file=Eisenschweif_D.zip",
+     "chartkey": "X6f5b3b0f56fb5a4c6c25f70e712c6000e1a2ebe5"
+    },
+    {
+     "md5": "adaba76dca4f2d8eb5518f79d6a0dbd3",
+     "sha256": "ae63d02e83e74ebc43e479625dd833eb869c80ca4de3855db3d177f0a81cdbbc",
+     "title": "Black or White",
+     "table_title": "Black or White",
+     "artist": "Yonder Voice",
+     "level": "DPsl4",
+     "url": "http://manbow.nothing.sh/event/event.cgi?action=More_def&num=49&event=129",
+     "chartkey": "X0b899fb09e0b94658af8065a6df9be56e552b71b"
+    },
+    {
+     "md5": "7413baf27804bd657cb0e8aea502ba7c",
+     "sha256": "2784dcd97013f6d212abfde786b5deadf438e2aa130e13b9a93f4ea736472f28",
+     "title": "Midnight o'clock [sub another]",
+     "table_title": "Midnight o'clock [sub another]",
+     "artist": "mossari feat.TEA obj:kuro",
+     "level": "DPsl4",
+     "url": "https://dropbox.bms.ms/u/59367462/Midnight%20o%27clock.rar",
+     "url_diff": "http://ux.getuploader.com/dpbms/download/82/Midnight+o%27clock.rar",
+     "chartkey": "X86773cfbebd5eff9ad74a4aa95dbab114e2408c0"
+    }
+   ]
+  },
+  {
+   "id": "dp_satellite_skill_sl5",
+   "name": "DPSatellite Skill Analyzer sl5",
+   "short": "DP Satellite sl5",
+   "rank": 6,
+   "constraint": [
+    "grade_mirror",
+    "gauge_lr2",
+    "ln"
+   ],
+   "trophy": [
+    {
+     "name": "silvermedal",
+     "missrate": 5.0,
+     "scorerate": 70.0
+    },
+    {
+     "name": "goldmedal",
+     "missrate": 2.5,
+     "scorerate": 85.0
+    }
+   ],
+   "charts": [
+    {
+     "md5": "637302837e71bae8d1e6528eb1464481",
+     "sha256": "671aa80488c70869d245b9691c462dcef5972b8d69094bb857f2fd8f3c7e76dd",
+     "title": "リリカと魔法の言葉 [DP Lyrical]",
+     "table_title": "リリカと魔法の言葉 [DP Lyrical]",
+     "artist": "Nameless14 Sound Team \"alfear vs crim\" obj.にゃむ",
+     "level": "DPsl5",
+     "url": "https://event.yaruki0.net/VSevent/impression/46",
+     "url_diff": "https://ux.getuploader.com/dpbms/download/525",
+     "chartkey": "Xed94371f2fb21ecc3084e362cc51573cea4f88d0"
+    },
+    {
+     "md5": "09d1c8ce11ca00865862fd4a94d00250",
+     "sha256": "1495dce5c9b287e9f9123a8044019487ba8d34a1feaacb90c41249d498aba270",
+     "title": "Granblaze [DP ANOTHER]",
+     "table_title": "Granblaze [DP ANOTHER]",
+     "artist": "カラフル・サウンズ・ポート / obj.LetsOTL",
+     "level": "DPsl5",
+     "url": "https://mega.nz/folder/FNFDCQaT#wfv-iI4UuSIaGpP0oFZdtQ/folder/UB8gABwB",
+     "url_diff": "http://www.dropbox.com/s/5wfbukhp6wsuhe1/granblaze_dp.zip?dl=0",
+     "chartkey": "X3aa5cac3af020f0705138a5f7327304046b6f6b3"
+    },
+    {
+     "md5": "99662346a80bd6fdb7c777aba68e9bd8",
+     "sha256": "4c5828a153b61b3b076cc7131e1a61baeb1bebca41e7bbb31bf7f5e439c37dcf",
+     "title": "F4C4D3 [DPA]",
+     "table_title": "F4C4D3 [DPA]",
+     "artist": "Multipleton / Trompeuse",
+     "level": "DPsl5",
+     "url": "http://manbow.nothing.sh/event/event.cgi?action=More_def&num=22&event=112",
+     "url_diff": "https://www8.atwiki.jp/14key?cmd=upload&act=open&pageid=23&file=f4c4d3.zip",
+     "chartkey": "Xcf13885381604513c120d043cd1d3e8680cc75c9"
+    },
+    {
+     "md5": "5a71ac30e80907739a14741a8c26ca5d",
+     "sha256": "79c911a48b1e53c31942bfec6d63cd961ecd1a50952b6ce82d2e68c3e6609acb",
+     "title": "浮世絵横丁",
+     "table_title": "浮世絵横丁",
+     "artist": "魔界都市ニイガタ（黄泉路テヂーモ×dawn-system×かゆき） BGA:自動車原付 / Obj:ゆ～兎",
+     "level": "DPsl5",
+     "url": "http://manbow.nothing.sh/event/event.cgi?action=More_def&num=482&event=116",
+     "chartkey": "X0949d3a2c52b229b9445c35199a6c792d5faa289"
+    }
+   ]
+  },
+  {
+   "id": "dp_satellite_skill_sl6",
+   "name": "DPSatellite Skill Analyzer sl6",
+   "short": "DP Satellite sl6",
+   "rank": 7,
+   "constraint": [
+    "grade_mirror",
+    "gauge_lr2",
+    "ln"
+   ],
+   "trophy": [
+    {
+     "name": "silvermedal",
+     "missrate": 5.0,
+     "scorerate": 70.0
+    },
+    {
+     "name": "goldmedal",
+     "missrate": 2.5,
+     "scorerate": 85.0
+    }
+   ],
+   "charts": [
+    {
+     "md5": "0927a8e429d04fb821bd166947c8bcd1",
+     "sha256": "1eb442f21586212e07cab28b685412a403e221bc07f70bcb59f2c760b6003d73",
+     "title": "PPBQ",
+     "table_title": "PPBQ",
+     "artist": "ぽんきち",
+     "level": "DPsl7",
+     "url": "http://manbow.nothing.sh/event/event.cgi?action=More_def&num=394&event=133",
+     "chartkey": "X0bb27588e45cdf4f6f0e81333daec355caedf4b7"
+    },
+    {
+     "md5": "cc2151f6ba99e25ee52cf2fb2899c2eb",
+     "sha256": "7dabc17e34f5386da3041ca431a04088431b7f3a723fc809adc7b0f231fee47b",
+     "title": "PLASTIC GIRLS (ft. Seorryang) [DP MANIAC]",
+     "table_title": "PLASTIC GIRLS (ft. Seorryang) [DP MANIAC]",
+     "artist": "wigen mov.Lepusnette / obj.quad",
+     "level": "DPsl7",
+     "url": "http://k-bms.com/party_pabat/party2014.jsp?board_num=11&num=38&order=reg&odtype=a",
+     "url_diff": "https://ux.getuploader.com/dpbms/download/641",
+     "chartkey": "X70b7fd0136a341bb06eb1bf9dd01c5ac2a211b4a"
+    },
+    {
+     "md5": "f4c22271fa6556baa900d799df05371c",
+     "sha256": "c16a34f9fcfc3f72e302479cc84082fe8f6e28f66b43da33cac18c9ce4cb58ca",
+     "title": "Chaotic☆Dream★Festival [DP ANOTHER]",
+     "table_title": "Chaotic☆Dream★Festival [DP ANOTHER]",
+     "artist": "Fleur de Lapin / kaito / Limite",
+     "level": "DPsl6",
+     "url": "http://manbow.nothing.sh/event/event.cgi?action=More_def&num=76&event=123",
+     "chartkey": "Xefc41e7cb0a7c47d9863e6905a0e1ef6a45a41ec"
+    },
+    {
+     "md5": "bea9dcaf2cf21b7bfbce7da243b1a68b",
+     "sha256": "199d6c49063e2b4cc2565ede5c62e825bf7cf26ec0d96dc4b490842778a7be99",
+     "title": "Old Pal",
+     "table_title": "Old Pal",
+     "artist": "ゆんゆん",
+     "level": "DPsl6",
+     "url": "http://manbow.nothing.sh/event/event.cgi?action=More_def&num=396&event=133",
+     "chartkey": "X040d57015b8d0e2b1c1ac1cd366ee03db7a35767"
+    }
+   ]
+  },
+  {
+   "id": "dp_satellite_skill_sl7",
+   "name": "DPSatellite Skill Analyzer sl7",
+   "short": "DP Satellite sl7",
+   "rank": 8,
+   "constraint": [
+    "grade_mirror",
+    "gauge_lr2",
+    "ln"
+   ],
+   "trophy": [
+    {
+     "name": "silvermedal",
+     "missrate": 5.0,
+     "scorerate": 70.0
+    },
+    {
+     "name": "goldmedal",
+     "missrate": 2.5,
+     "scorerate": 85.0
+    }
+   ],
+   "charts": [
+    {
+     "md5": "f7498e0befb9d2e581871430d9670ecc",
+     "sha256": "6c2e6075f2cfbd69d0361b9ea5054c7ee908d2d31ab3615f31243bbca2c2446e",
+     "title": "Emptiness [DP ANOTHER]",
+     "table_title": "Emptiness [DP ANOTHER]",
+     "artist": "Xect. / obj:nono22 MOVIE: SeibaR",
+     "level": "DPsl7",
+     "url": "https://www.dropbox.com/s/39qrje1f1j7wqyx/Emptiness.zip?dl=0",
+     "url_diff": "https://ux.getuploader.com/dpbms/download/453",
+     "chartkey": "X5ea47cab2c9e5d499d7dc25fcb42e04595bd32eb"
+    },
+    {
+     "md5": "8060e0d74d653ee380c684caae0656b0",
+     "sha256": "5914c26b8630e81c7a01ede657c8e0faf1ba6e9ca6b3223e1d516b3ebd4cc9d4",
+     "title": "Summer White [DP NOSTALGIC]",
+     "table_title": "Summer White [DP NOSTALGIC]",
+     "artist": "shimizushi BGA : AnD (Based on illustration by a.a)　obj:フォルティッシモ",
+     "level": "DPsl7",
+     "url": "https://manbow.nothing.sh/event/event.cgi?action=More_def&num=36&event=137",
+     "chartkey": "Xcd3b3e4e55c4f452f0f8439fd63812a184ddbfb4"
+    },
+    {
+     "md5": "c00887580bcdb3dd9dd594f2eef5c63d",
+     "sha256": "af7b64a3ce23eca513092ab7c9d3d91d8603b5ffdcb5bc94dbf7bfdcf62a77fe",
+     "title": "Divided Montage [14KEYS ANOTHER]",
+     "table_title": "Divided Montage [14KEYS ANOTHER]",
+     "artist": "atmbzk obj : iremiha",
+     "level": "DPsl7",
+     "url": "http://manbow.nothing.sh/event/event.cgi?action=More_def&num=57&event=132",
+     "chartkey": "Xebac6e150d61afddbefed2fd34192d421603bfba"
+    },
+    {
+     "md5": "8b64dfa0cfcc8bf659f8f863e9dea811",
+     "sha256": "269d1252e29792ade5bc02efe6df4c354b23bedb6a13bbbaada0bbbad5d79e87",
+     "title": "Ladymade corestar [14kumanother]",
+     "table_title": "Ladymade corestar [14kumanother]",
+     "artist": "ESTi remixed by bbangsami / LeaH & SMIN(obj:k)",
+     "level": "DP★7",
+     "url": "http://www1.axfc.net/uploader/O/so/208666.rar",
+     "url_diff": "http://dpbms.at-ninja.jp/bms/ladymade_corestar_kuma.zip",
+     "chartkey": "X87a053553ca8b4aea6e902601187b907d6a06229"
+    }
+   ]
+  },
+  {
+   "id": "dp_satellite_skill_sl8",
+   "name": "DPSatellite Skill Analyzer sl8",
+   "short": "DP Satellite sl8",
+   "rank": 9,
+   "constraint": [
+    "grade_mirror",
+    "gauge_lr2",
+    "ln"
+   ],
+   "trophy": [
+    {
+     "name": "silvermedal",
+     "missrate": 5.0,
+     "scorerate": 70.0
+    },
+    {
+     "name": "goldmedal",
+     "missrate": 2.5,
+     "scorerate": 85.0
+    }
+   ],
+   "charts": [
+    {
+     "md5": "d73cdd6d5d1897e2d3052b74263b5283",
+     "sha256": "e168590d536011ca96dcf023bf0c818913b0b9cbca7d9efcb71cc315bf8e6fc2",
+     "title": "IN [HAORSE MUSIC / DP譜面]",
+     "table_title": "IN [HAORSE MUSIC / DP譜面]",
+     "artist": "Zris feat. Katie / Limite",
+     "level": "DPsl8",
+     "url": "http://manbow.nothing.sh/event/event.cgi?action=More_def&num=354&event=127",
+     "url_diff": "https://bms.limiteknj.net",
+     "chartkey": "Xc80a734d3ae437e760dfea1695a3d9504e9ae900"
+    },
+    {
+     "md5": "97120ea69565c29f8acae5551caa6d0b",
+     "sha256": "192071a7f4ac5d686eb857f9a4d30b28e263363b9a3f164440ec1fceb3b07746",
+     "title": "Dreamy Fall [DP INSANE]",
+     "table_title": "Dreamy Fall [DP INSANE]",
+     "artist": "Lian",
+     "level": "DPsl8",
+     "url": "http://manbow.nothing.sh/event/event.cgi?action=More_def&num=12&event=129",
+     "chartkey": "Xfc8e2e44b856e0b3793d07942685520e403f9867"
+    },
+    {
+     "md5": "5ad08be587d9d42971084fc701df0693",
+     "sha256": "a4ca31aba3c55802c8bf651a017bceb464c9a18b87085f79de5721616a7f65e2",
+     "title": "witchcraft [14A]",
+     "table_title": "witchcraft [14A]",
+     "artist": "paraoka",
+     "level": "DPsl8",
+     "url": "http://web.archive.org/web/20020919173139/http://homepage1.nifty.com/paraoka/bms/wc.html",
+     "url_diff": "https://w.atwiki.jp/14key/pages/23.html",
+     "chartkey": "X9847ecbcf3e40359e9390b4a34af375be77fe692"
+    },
+    {
+     "md5": "09ddc29dfc8ac70ceba82c7755efd84f",
+     "sha256": "3dd5c2b1364047e776e590c02a50fb073d9b18197064738ef91a8113af18e70f",
+     "title": "Evanescent [DP ANOTHER]",
+     "table_title": "Evanescent [DP ANOTHER]",
+     "artist": "LeaF Movie:Optie / obj:alt",
+     "level": "DPsl8",
+     "url": "https://drive.google.com/file/d/1bd-0z9K0zIg5ravIvov2F_rKZYGx0Tch/view?usp=sharing",
+     "url_diff": "http://nekokan.dyndns.info/~lobsak/genocide/grade.html",
+     "chartkey": "X755b6dafefbde54dee89773270d8acb1ab36c45c"
+    }
+   ]
+  },
+  {
+   "id": "dp_satellite_skill_sl9",
+   "name": "DPSatellite Skill Analyzer sl9",
+   "short": "DP Satellite sl9",
+   "rank": 10,
+   "constraint": [
+    "grade_mirror",
+    "gauge_lr2",
+    "ln"
+   ],
+   "trophy": [
+    {
+     "name": "silvermedal",
+     "missrate": 5.0,
+     "scorerate": 70.0
+    },
+    {
+     "name": "goldmedal",
+     "missrate": 2.5,
+     "scorerate": 85.0
+    }
+   ],
+   "charts": [
+    {
+     "md5": "3d03c5f1f609206bd51d852ebe5b4b74",
+     "sha256": "efcc9f3fe32326b1efb3d151da2981d22f00edf989a1a7d4cc9323f214c96c21",
+     "title": "Yorixiro [OyaxiroSama]",
+     "table_title": "Yorixiro [OyaxiroSama]",
+     "artist": "Reku Mochizuki obj:RaiN",
+     "level": "DPsl10",
+     "url": "http://k-bms.com/party_pabat/party.jsp?board_num=20&num=5&order=reg&odtype=a",
+     "url_diff": "https://ux.getuploader.com/dpbms/download/862",
+     "chartkey": "X3ea485a553c7856d317089fbedf8c003df8e9956"
+    },
+    {
+     "md5": "8a03405fa7a6a3b0f93880e81ccc3f46",
+     "sha256": "6d0b31e132af0b406330fd5b9d078db8961eea87abc186d93a4c650216ddf221",
+     "title": "DELIGHTS -EXTREME14-",
+     "table_title": "DELIGHTS -EXTREME14-",
+     "artist": "scytheleg / obj:OSR",
+     "level": "DPsl9",
+     "url": "http://scytheleg.sakura.ne.jp/",
+     "url_diff": "https://web.archive.org/web/20181105024558/http://www.geocities.jp/osrbms/",
+     "chartkey": "X0406758bd82ce7bcf4d6c20368da6e0ee64cf195"
+    },
+    {
+     "md5": "3af95ce4ad9e59bcdd001bd151225200",
+     "sha256": "ba7b397eb86ae9c2ff4dc0872d80f5a98d5f5f23a7987b1ba099a13c7f4ccc31",
+     "title": "XVOTO",
+     "table_title": "XVOTO",
+     "artist": "ETIA. feat. Jenga MV: わっふゑ / obj: shiba",
+     "level": "DPsl9",
+     "url": "http://manbow.nothing.sh/event/event.cgi?action=More_def&num=4&event=127",
+     "url_diff": "https://ux.getuploader.com/dpbms/download/646",
+     "chartkey": "X4e900b1ae95c4cfeebc70a504f726898d447e2e3"
+    },
+    {
+     "md5": "de1b0b31e2a9a2d5eef92f2395f13c26",
+     "sha256": "b8fd4cbaa5b7868b1d927cb9bbc5af6b2e2696e23863a51a960ea8009ab425be",
+     "title": "Kaleidoscope [DP_Li]",
+     "table_title": "Kaleidoscope [DP_Li]",
+     "artist": "Lycoris vs. Pied d'Alouette obj:LIEF",
+     "level": "DPsl9",
+     "url": "https://venue.bmssearch.net/mutualfaith3/4",
+     "url_diff": "https://www.dropbox.com/s/9zo444cgcc49zll/_kaleidoscope_dpLi.bms?dl=0",
+     "chartkey": "X655b0162851d6534de943dd2dde0e765a4fd9e0c"
+    }
+   ]
+  },
+  {
+   "id": "dp_satellite_skill_sl10",
+   "name": "DPSatellite Skill Analyzer sl10",
+   "short": "DP Satellite sl10",
+   "rank": 11,
+   "constraint": [
+    "grade_mirror",
+    "gauge_lr2",
+    "ln"
+   ],
+   "trophy": [
+    {
+     "name": "silvermedal",
+     "missrate": 5.0,
+     "scorerate": 70.0
+    },
+    {
+     "name": "goldmedal",
+     "missrate": 2.5,
+     "scorerate": 85.0
+    }
+   ],
+   "charts": [
+    {
+     "md5": "61296a55d89ae86f957873df1cd011f1",
+     "sha256": "af7029a6352e4b3edd0a632a8ff50c18ba8ed2d5d53ec4d0168f6eb64c52c373",
+     "title": "IKAROS [DP Nymph]",
+     "table_title": "IKAROS [DP Nymph]",
+     "artist": "ETIA. feat. Jenga obj:けろりん Movie: HDLV",
+     "level": "DPsl10",
+     "url": "http://manbow.nothing.sh/event/event.cgi?action=More_def&num=2&event=110",
+     "url_diff": "http://favokiti.info/bms/",
+     "chartkey": "X6e3fd9dd499c1b46573ce4409856a8c430e28bcc"
+    },
+    {
+     "md5": "67717946ae51422ad272a230f39c76eb",
+     "sha256": "f1a012efa795de24b6d78e6298866a4c5bfb50d85af68120afebeffad63e3fac",
+     "title": "現実をカットアップしてみた [DPINSA.NE]",
+     "table_title": "現実をカットアップしてみた [DPINSA.NE]",
+     "artist": "Yu^ta/obj:LLL",
+     "level": "DPsl10",
+     "url": "https://famousbms.web.fc2.com/",
+     "url_diff": "https://ux.getuploader.com/dpbms/download/1147",
+     "chartkey": "X99d85ac2f5c888391d2d64baca48ec531a332fd8"
+    },
+    {
+     "md5": "badd87bc03a1b5657c4f9061e3bbd083",
+     "sha256": "56aa264516930fda7651d997914025fe051f1004b6d137550395fcbd2d24afdb",
+     "title": "Danse de Romani",
+     "table_title": "Danse de Romani",
+     "artist": "MUE / mov : Lyrebird Ferdinant obj: shiba",
+     "level": "DPst0",
+     "url": "http://manbow.nothing.sh/event/event.cgi?action=More_def&num=28&event=104",
+     "url_diff": "https://ux.getuploader.com/dpbms/download/998",
+     "chartkey": "X8db8507012df032be364e46d415b3ddd5116b6fc"
+    },
+    {
+     "md5": "8dfba7248b732cf93d0bb5cf0e91878b",
+     "sha256": "b0518b2a1b8b1658fea7277a52aaa87226f569a99c04d8140d7e60f951c8168f",
+     "title": "ELIMINATOR [DP INSANE]",
+     "table_title": "ELIMINATOR [DP INSANE]",
+     "artist": "Cosmograph / yusi. obj. Limite",
+     "level": "DPst0",
+     "url": "http://manbow.nothing.sh/event/event.cgi?action=More_def&num=41&event=133",
+     "chartkey": "Xbd9d3c6576214214592f3d98a3ccd394939f3a60"
+    }
+   ]
+  },
+  {
+   "id": "dp_satellite_skill_sl11",
+   "name": "DPSatellite Skill Analyzer sl11",
+   "short": "DP Satellite sl11",
+   "rank": 12,
+   "constraint": [
+    "grade_mirror",
+    "gauge_lr2",
+    "ln"
+   ],
+   "trophy": [
+    {
+     "name": "silvermedal",
+     "missrate": 5.0,
+     "scorerate": 70.0
+    },
+    {
+     "name": "goldmedal",
+     "missrate": 2.5,
+     "scorerate": 85.0
+    }
+   ],
+   "charts": [
+    {
+     "md5": "ad27797ac54d934ad13ee1dcafdd329d",
+     "sha256": "8a84e29419cc8e575147e188ef27312a0f8c36980218d18ce1b26eecf4f110e9",
+     "title": "#be_fortunate [DPYoitherEASY]",
+     "table_title": "#be_fortunate [DPYoitherEASY]",
+     "artist": "翡乃イスカ / obj:十六夜",
+     "level": "DPst0",
+     "url": "http://manbow.nothing.sh/event/event.cgi?action=More_def&num=387&event=123",
+     "url_diff": "https://stellabms.xyz/upload/231",
+     "chartkey": "X38d4946b283e71ff2782c61a52119fd716c1301a"
+    },
+    {
+     "md5": "f11ba440f47e6485789b507d7ca5b450",
+     "sha256": "f7eeff7c0ca52c37e774bba03fcdb9cbf220c4bdbfdc214dc05ad5924486a6f7",
+     "title": "new earth -dp stella-",
+     "table_title": "new earth -dp stella-",
+     "artist": "er obj:Yosk!",
+     "level": "DPst1",
+     "url": "https://dropbox.bms.ms/u/28765267/er_new-earth.zip",
+     "url_diff": "https://stellabms.xyz/upload/144",
+     "chartkey": "X6e130d82475c14b801b7f43a74e6652854b70e97"
+    },
+    {
+     "md5": "c11998a30371142374cd158c995d9de3",
+     "sha256": "c2280dcca0e1d0f162092eb481601b0b6313c2fcfdf4bcefa731e6eb960a6daa",
+     "title": "ALICE IN PICOPICO NIGHT (DP ANOTHER)",
+     "table_title": "ALICE IN PICOPICO NIGHT (DP ANOTHER)",
+     "artist": "帽子屋 BGI : はしたかさん",
+     "level": "DPst0",
+     "url": "https://event.yaruki0.net/BMSquare/impression/11",
+     "chartkey": "X6956a62b0abf5d130e306365231a1425d03cac0b"
+    },
+    {
+     "md5": "37cc734cb35cc8f74fa0f36d2ae0e916",
+     "sha256": "9c1326cd262a970475d94b2f3fb3411a1249d64d6ead9a91caee25573f13d7ce",
+     "title": "夜間飛行トラベラー [DP MANIAC]",
+     "table_title": "夜間飛行トラベラー [DP MANIAC]",
+     "artist": "qfeileadh BGA: Maeus obj.quad",
+     "level": "DPst1",
+     "url": "https://event.yaruki0.net/VSevent/impression/9",
+     "url_diff": "https://stellabms.xyz/upload/3031",
+     "chartkey": "Xb982a71697605f814147b2a33c7a25975e4b1797"
+    }
+   ]
+  },
+  {
+   "id": "dp_satellite_skill_sl12",
+   "name": "DPSatellite Skill Analyzer sl12",
+   "short": "DP Satellite sl12",
+   "rank": 13,
+   "constraint": [
+    "grade_mirror",
+    "gauge_lr2",
+    "ln"
+   ],
+   "trophy": [
+    {
+     "name": "silvermedal",
+     "missrate": 5.0,
+     "scorerate": 70.0
+    },
+    {
+     "name": "goldmedal",
+     "missrate": 2.5,
+     "scorerate": 85.0
+    }
+   ],
+   "charts": [
+    {
+     "md5": "6f9b11e0ff8d347672bbd8e715f04ccd",
+     "sha256": "fa3b9fb3314a23d229c433273a8d0f6d32e21c6c8e9bc4a7f9fce4aa26859030",
+     "title": "Apollo [1970.04.11]",
+     "table_title": "Apollo [1970.04.11]",
+     "artist": "xelloscope / Limite",
+     "level": "DP★12",
+     "url": "http://www.luzeria.net/?m=199808",
+     "url_diff": "https://www.limiteknj.net/BMS/",
+     "chartkey": "Xbd79b794f1647f8734e853c9a8e88a50c003fb2a"
+    },
+    {
+     "md5": "cfb9622768f5b5415e6a82169266eacf",
+     "sha256": "e4483bcf9bcd09f5ac489070ed12d0b17953d4d8c3b78a8abb44bc5801401d2d",
+     "title": "ハードルネッサンバ -DP MID BOSS-",
+     "table_title": "ハードルネッサンバ -DP MID BOSS-",
+     "artist": "HARD RENAISSAMBA MASTER 佐藤 -SATOH- / obj.KENIN*",
+     "level": "DPst1",
+     "url": "http://manbow.nothing.sh/event/event.cgi?action=More_def&num=409&event=104",
+     "url_diff": "https://www.dropbox.com/s/obtkshiedykhvya/dpsabun_kenin_200408.rar?dl=1",
+     "chartkey": "X1540d6d703d1677a7ae4234667ab69a15ac65310"
+    },
+    {
+     "md5": "a3ed09fedd0af81df96743f8671fccd4",
+     "sha256": "8f185a0f360d88a32e97f8b000214604eb0f82153e6b970c2a5b863faa46a709",
+     "title": "take me to the moon [DP Disaster]",
+     "table_title": "take me to the moon [DP Disaster]",
+     "artist": "uma feat. ましろ obj:JHS",
+     "level": "DPst1",
+     "url": "http://manbow.nothing.sh/event/event.cgi?action=More_def&num=34&event=129",
+     "url_diff": "https://drive.google.com/open?id=1xjQXDWfseJyHKPytF_VRvkb0BkzFz6vI",
+     "chartkey": "Xff556ac53318ae6e831f10ed5cc180b0d3323dbc"
+    },
+    {
+     "md5": "0b1234798d2da9bbde81c1eaf6111005",
+     "sha256": "a258144dc76242398aea272c75e6e670669b357a5a3a9a881219f70fe5b6071e",
+     "title": "WHIRLWIND [Twin Blast]",
+     "table_title": "WHIRLWIND [Twin Blast]",
+     "artist": "Linne X SCTL Visualized by Keiyuu & RED-FOX / obj. RaiN",
+     "level": "DPst2",
+     "url": "https://k-bms.com/party_pabat/party2016.jsp?board_num=17&num=43&order=reg&odtype=a",
+     "url_diff": "https://ux.getuploader.com/dpbms/download/801",
+     "chartkey": "X8a3e3a54762bb7c056cd748e9189151ebd7e9bea"
+    }
+   ]
+  }
+ ]
+}

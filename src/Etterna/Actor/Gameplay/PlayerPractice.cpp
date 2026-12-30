@@ -1,4 +1,5 @@
 #include "Etterna/Globals/global.h"
+#include "RageUtil/Misc/RageTimer.h"
 #include "Etterna/Models/Misc/PlayerState.h"
 #include "ArrowEffects.h"
 #include "NoteField.h"
@@ -42,7 +43,7 @@ PlayerPractice::Init(const std::string& sType,
 void
 PlayerPractice::Update(const float fDeltaTime)
 {
-	const auto now = std::chrono::steady_clock::now();
+	const auto now = RageTimer::Now();
 	if (!m_bLoaded || GAMESTATE->m_pCurSong == nullptr) {
 		return;
 	}

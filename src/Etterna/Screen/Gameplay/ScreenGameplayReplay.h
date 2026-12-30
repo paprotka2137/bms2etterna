@@ -9,6 +9,7 @@ class ScreenGameplayReplay : public ScreenGameplay
 	void FillPlayerInfo(std::vector<PlayerInfo>& playerInfoOut) override;
 	ScreenGameplayReplay();
 	void Init() override;
+	void BeginScreen() override;
 	~ScreenGameplayReplay() override;
 
 	void Update(float fDeltaTime) override;
@@ -31,6 +32,10 @@ class ScreenGameplayReplay : public ScreenGameplay
 	void LoadPlayer() override;
 	void ReloadPlayer() override;
 	void LoadScoreKeeper() override;
+
+  private:
+	// this replay was judged from its recorded keys (set in SaveStats)
+	bool m_bJudgedLive = false;
 };
 
 #endif

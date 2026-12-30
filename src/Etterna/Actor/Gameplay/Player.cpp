@@ -1,4 +1,5 @@
 #include "Etterna/Globals/global.h"
+#include "RageUtil/Misc/RageTimer.h"
 #include "Etterna/Actor/Base/ActorUtil.h"
 #include "Etterna/Models/Misc/AdjustSync.h"
 #include "ArrowEffects.h"
@@ -189,7 +190,7 @@ JudgedRows::Resize(size_t iMin)
 // scale. LR2's BAD reaches 200ms on every rank, so on 7k the miss window
 // starts there instead of at 180ms.
 static constexpr float LR2_BAD_WINDOW_SEC = BMS_LR2_BAD_WINDOW_SEC;
-#define LR2_WINDOWS BMS_LR2_WINDOWS
+static constexpr const auto& LR2_WINDOWS = BMS_LR2_WINDOWS;
 
 // The judge rank the gauge plays on: the chart's own #RANK, whatever judge
 // rank was picked to play on (that one gives the judgments, the score and
@@ -556,7 +557,9 @@ Player::Init(const std::string& sType,
 			}
 		}
 
-		ASSERT(fMaxBPM > 0);
+		// a broken chart can have no BPM above 0
+		if (!(fMaxBPM > 0))
+			fMaxBPM = 120.F;
 		m_pPlayerState->m_fReadBPM = fMaxBPM;
 	}
 
@@ -686,6 +689,55 @@ Player::IsColumnDown(int col, const std::vector<GameInput>& GameI) const
 	return INPUTMAPPER->IsBeingPressed(GameI, m_pPlayerState->m_mp);
 }
 
+void
+Player::ResetBMSJudgingState()
+{
+	m_O2JamHolds.assign(m_NoteData.GetNumTracks(), O2JamHold{});
+	m_vfLastReleaseSeconds.assign(m_NoteData.GetNumTracks(), -FLT_MAX);
+	m_iO2JamCoolStreak = 0;
+	m_iO2JamPills = 0;
+	m_bStopJudging = false;
+}
+
+auto
+Player::IsColumnDown(int col) const -> bool
+{
+	std::vector<GameInput> GameI;
+	GAMESTATE->GetCurrentStyle(GetPlayerState()->m_PlayerNumber)
+	  ->StyleInputToGameInput(col, GameI);
+	return IsColumnDown(col, GameI);
+}
+
+void
+Player::HandleTapRowScoreOfColumn(unsigned row, int col)
+{
+	m_iTapRowScoreCol = col;
+	HandleTapRowScore(row);
+	m_iTapRowScoreCol = -1;
+}
+
+void
+Player::StepLiveInputEvents(const std::vector<InputDataEvent>& inputs,
+							size_t& taken)
+{
+	const auto now = RageTimer::Now();
+	const auto fNow = GAMESTATE->m_Position.m_fMusicSeconds;
+	const auto cols = static_cast<int>(m_vbLiveDown.size());
+	while (taken < inputs.size()) {
+		const auto& e = inputs[taken];
+		if (e.songPositionSeconds > fNow)
+			break;
+		++taken;
+		if (e.column < 0 || e.column >= cols)
+			continue;
+		m_vbLiveDown[e.column] = e.is_press;
+		m_bLiveStepTime = true;
+		m_fLiveStepSeconds = e.songPositionSeconds;
+		Player::Step(e.column, -1, now, false, !e.is_press, 0.F);
+		m_bLiveStepTime = false;
+	}
+}
+
 static TapNoteScore
 GetAutoplayTapNoteScore(const PlayerState* pPlayerState)
 {
@@ -724,11 +776,7 @@ Player::Load()
 			->m_iCurMissCombo); // combo can persist between songs and games
 	}
 
-	m_O2JamHolds.assign(m_NoteData.GetNumTracks(), O2JamHold{});
-	m_vfLastReleaseSeconds.assign(m_NoteData.GetNumTracks(), -FLT_MAX);
-	m_iO2JamCoolStreak = 0;
-	m_iO2JamPills = 0;
-	m_bStopJudging = false;
+	ResetBMSJudgingState();
 
 	// Mina garbage - Mina
 	m_Timing = GAMESTATE->m_pCurSteps->GetTimingData();
@@ -873,11 +921,7 @@ Player::Reload()
 	// but not all of it
 
 	m_LastTapNoteScore = TNS_None;
-	m_O2JamHolds.assign(m_NoteData.GetNumTracks(), O2JamHold{});
-	m_vfLastReleaseSeconds.assign(m_NoteData.GetNumTracks(), -FLT_MAX);
-	m_iO2JamCoolStreak = 0;
-	m_iO2JamPills = 0;
-	m_bStopJudging = false;
+	ResetBMSJudgingState();
 
 	const auto iNoteRow = BeatToNoteRow(GAMESTATE->m_Position.m_fSongBeat);
 	m_iFirstUncrossedRow = iNoteRow - 1;
@@ -1169,7 +1213,7 @@ void
 Player::Update(float fDeltaTime)
 {
 	// const RageTimer now;
-	const auto now = std::chrono::steady_clock::now();
+	const auto now = RageTimer::Now();
 	// Don't update if we haven't been loaded yet.
 	if (!m_bLoaded) {
 		return;
@@ -1338,10 +1382,7 @@ Player::UpdateHoldNotes(int iSongRow,
 			if (iTrack < static_cast<int>(m_O2JamHolds.size())) {
 				m_O2JamHolds[iTrack] = { iStartRow, &tn };
 			}
-			std::vector<GameInput> GameI;
-			GAMESTATE->GetCurrentStyle(GetPlayerState()->m_PlayerNumber)
-			  ->StyleInputToGameInput(iTrack, GameI);
-			if (!IsColumnDown(iTrack, GameI)) {
+			if (!IsColumnDown(iTrack)) {
 				// a release Step has not judged yet
 				O2JamRelease(iTrack, fMusicSeconds, MusicRate());
 				continue;
@@ -1454,11 +1495,7 @@ Player::UpdateHoldNotes(int iSongRow,
 						if (t < 0 ||
 							t >= static_cast<int>(m_vfLastReleaseSeconds.size()))
 							continue;
-						std::vector<GameInput> GameI;
-						GAMESTATE
-						  ->GetCurrentStyle(GetPlayerState()->m_PlayerNumber)
-						  ->StyleInputToGameInput(t, GameI);
-						if (IsColumnDown(t, GameI))
+						if (IsColumnDown(t))
 							continue;
 						const auto r = m_vfLastReleaseSeconds[t];
 						if (r >= fHeadSeconds - LR2_BAD_WINDOW_SEC && r < fLetGo)
@@ -2116,16 +2153,22 @@ IsLR2UnjudgedNote(const TapNote& tn) -> bool
 		   tn.result.tns == TNS_None;
 }
 
+// the first row a press at fMusicSeconds can reach on 7k: a BAD window back
+auto
+Player::LR2SearchStartRow(float fMusicSeconds, float fMusicRate) const -> int
+{
+	return max(0,
+			   BeatToNoteRow(m_Timing->GetBeatFromElapsedTime(
+				 fMusicSeconds - LR2_BAD_WINDOW_SEC * fMusicRate)) -
+				 1);
+}
+
 auto
 Player::GetLR2LowestNote(int col, float fMusicSeconds, float fMusicRate) const
   -> int
 {
 	const auto fGood = GetWindowSeconds(TW_W3);
-	const auto iStartRow = max(
-	  0,
-	  BeatToNoteRow(m_Timing->GetBeatFromElapsedTime(
-		fMusicSeconds - LR2_BAD_WINDOW_SEC * fMusicRate)) -
-		1);
+	const auto iStartRow = LR2SearchStartRow(fMusicSeconds, fMusicRate);
 	auto iBest = -1;
 	auto fBestOffset = 0.F;
 	for (auto it = m_NoteData.lower_bound(col, iStartRow);
@@ -2169,11 +2212,7 @@ Player::DoLR2MultiBad(int col,
 	// GOOD one, only the ones before the pressed note unless the press is a
 	// BAD on a normal note, and no long notes before the first normal one
 	const auto fGood = GetWindowSeconds(TW_W3);
-	const auto iStartRow = max(
-	  0,
-	  BeatToNoteRow(m_Timing->GetBeatFromElapsedTime(
-		fMusicSeconds - LR2_BAD_WINDOW_SEC * fMusicRate)) -
-		1);
+	const auto iStartRow = LR2SearchStartRow(fMusicSeconds, fMusicRate);
 	std::vector<std::pair<int, float>> bads;
 	for (auto it = m_NoteData.lower_bound(col, iStartRow);
 		 it != m_NoteData.end(col);
@@ -2219,9 +2258,7 @@ Player::DoLR2MultiBad(int col,
 		AddNoteToReplayData(
 		  GAMESTATE->CountNotesSeparately() ? col : -1, &tn, iRow);
 		SetJudgment(iRow, col, tn);
-		m_iTapRowScoreCol = col;
-		HandleTapRowScore(iRow);
-		m_iTapRowScoreCol = -1;
+		HandleTapRowScoreOfColumn(iRow, col);
 	}
 }
 
@@ -2258,6 +2295,23 @@ Player::GetO2JamNote(int col, float fMusicSeconds, float fMusicRate) const
 	return -1;
 }
 
+// COOL, GOOD or BAD for a press fSeconds off a note at row, on the windows
+// of the bpm there; TNS_None outside the BAD window
+auto
+Player::O2JamJudgeOffset(float fSeconds, int row) const -> TapNoteScore
+{
+	if (fSeconds <= GetO2JamWindowSeconds(TW_W1, row)) {
+		return TNS_W1;
+	}
+	if (fSeconds <= GetO2JamWindowSeconds(TW_W3, row)) {
+		return TNS_W3;
+	}
+	if (fSeconds <= GetO2JamWindowSeconds(TW_W4, row)) {
+		return TNS_W4;
+	}
+	return TNS_None;
+}
+
 // O2Jam long note: letting go judges the tail on the same windows as a
 // note. Letting go earlier than its BAD window is a MISS.
 void
@@ -2274,16 +2328,12 @@ Player::O2JamRelease(int col, float fMusicSeconds, float fMusicRate)
 	// positive: let go early
 	const auto fOffset =
 	  (m_Timing->GetTimeFromRowFast(iTailRow) - fMusicSeconds) / fMusicRate;
-	const auto fAbs = fabsf(fOffset);
-	auto tns = TNS_Miss;
-	if (fAbs <= GetO2JamWindowSeconds(TW_W1, iTailRow)) {
-		tns = TNS_W1;
-	} else if (fAbs <= GetO2JamWindowSeconds(TW_W3, iTailRow)) {
-		tns = TNS_W3;
-	} else if (fAbs <= GetO2JamWindowSeconds(TW_W4, iTailRow)) {
-		tns = TNS_W4;
-	}
-	O2JamJudgeTail(col, hold.row, *hold.tn, tns, fOffset);
+	const auto judged = O2JamJudgeOffset(fabsf(fOffset), iTailRow);
+	O2JamJudgeTail(col,
+				   hold.row,
+				   *hold.tn,
+				   judged == TNS_None ? TNS_Miss : judged,
+				   fOffset);
 }
 
 // O2Jam pills: every 15 COOLs in a row give a pill, 5 at most. A BAD uses
@@ -2862,20 +2912,12 @@ Player::Step(int col,
 							}
 						}
 						if ((pTN->type == TapNoteType_Lift) == bRelease) {
-							const auto iJudgedRow = iRowOfOverlappingNoteOrRow;
 							if (bO2Jam) {
 								// COOL, GOOD, BAD on the note's own bpm
-								if (fSecondsFromExact <=
-									GetO2JamWindowSeconds(TW_W1, iJudgedRow)) {
-									score = TNS_W1;
-								} else if (fSecondsFromExact <=
-										   GetO2JamWindowSeconds(TW_W3,
-																 iJudgedRow)) {
-									score = TNS_W3;
-								} else if (fSecondsFromExact <=
-										   GetO2JamWindowSeconds(TW_W4,
-																 iJudgedRow)) {
-									score = TNS_W4;
+								const auto o2 = O2JamJudgeOffset(
+								  fSecondsFromExact, iRowOfOverlappingNoteOrRow);
+								if (o2 != TNS_None) {
+									score = o2;
 								}
 							} else if (fSecondsFromExact <= GetWindowSeconds(TW_W1)) {
 								score = TNS_W1;
@@ -3057,9 +3099,7 @@ Player::Step(int col,
 
 				if (pTN->result.tns != TNS_None) {
 					SetJudgment(iRowOfOverlappingNoteOrRow, col, *pTN);
-					m_iTapRowScoreCol = col;
-					HandleTapRowScore(iRowOfOverlappingNoteOrRow);
-					m_iTapRowScoreCol = -1;
+					HandleTapRowScoreOfColumn(iRowOfOverlappingNoteOrRow, col);
 				}
 			}
 		} else if (NoteDataWithScoring::IsRowCompletelyJudged(
@@ -3430,9 +3470,7 @@ Player::UpdateTapNotesMissedOlderThan(float fMissIfOlderThanSeconds)
 			}
 			if (GAMESTATE->CountNotesSeparately()) {
 				SetJudgment(iter.Row(), iter.Track(), tn);
-				m_iTapRowScoreCol = iter.Track();
-				HandleTapRowScore(iter.Row());
-				m_iTapRowScoreCol = -1;
+				HandleTapRowScoreOfColumn(iter.Row(), iter.Track());
 			}
 			// O2Jam: a missed long note head misses its tail too
 			if (bO2Jam && tn.type == TapNoteType_HoldHead &&

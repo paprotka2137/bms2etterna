@@ -1885,6 +1885,11 @@ PlayerOptions::ResetPrefs(ResetPrefsType type)
 			CPY(m_fScrollSpeed);
 			CPY(m_fScrollBPM);
 			CPY(m_fMaxScrollBPM);
+			// res extensa: Reverse is saved only when on, so with downscroll as
+			// the theme's default (ResExtensaDefaultModifiers) a profile saved
+			// without it must get upscroll back, not the default
+			CPY(m_fScrolls[SCROLL_REVERSE]);
+			CPY(m_SpeedfScrolls[SCROLL_REVERSE]);
 			break;
 	}
 	CPY(m_LifeType);

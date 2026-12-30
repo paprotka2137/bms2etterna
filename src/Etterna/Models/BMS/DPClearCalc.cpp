@@ -2,6 +2,7 @@
 #include "DPClearCalc.h"
 #include "BMSClearCalc.h"
 #include "DPCalcModel.h"
+#include "CalcTimes.h"
 #include "Etterna/Models/NoteData/NoteDataStructures.h"
 #include "Etterna/Models/StepsAndStyles/Steps.h"
 
@@ -73,7 +74,7 @@ DPClearCalc::Compute(const std::vector<NoteInfo>& rows, float total, float rate)
 	std::vector<int> col;
 	ReadNotes(rows, rate, t, col);
 	const auto n = static_cast<int>(t.size());
-	if (n < 2)
+	if (n < 2 || !CalcTimesUsable(t))
 		return r;
 	double out[3];
 	dp_calc(n, t.data(), col.data(), total, out);
@@ -94,7 +95,7 @@ DPClearCalc::Debug(const std::vector<NoteInfo>& rows, float total, float rate)
 		return r;
 	ReadNotes(rows, rate > 0.F ? rate : 1.F, r.t, r.col);
 	const auto n = r.t.size();
-	if (n < 2)
+	if (n < 2 || !CalcTimesUsable(r.t))
 		return r;
 	r.total = total;
 	r.parts.resize(n * 4);

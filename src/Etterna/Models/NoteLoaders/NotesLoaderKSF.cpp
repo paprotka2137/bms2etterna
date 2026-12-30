@@ -358,6 +358,10 @@ LoadFromKSFFile(const std::string& sPath,
 		if (out.m_StepsType == StepsType_pump_halfdouble)
 			sRowString.erase(0, 2);
 
+		// a row that is cut short has no notes in the columns it lacks
+		if (static_cast<int>(sRowString.size()) < notedata.GetNumTracks())
+			sRowString.resize(notedata.GetNumTracks(), '0');
+
 		for (t = 0; t < notedata.GetNumTracks(); t++) {
 			if (sRowString[t] == '4') {
 				/* Remember when each hold starts; ignore the middle. */

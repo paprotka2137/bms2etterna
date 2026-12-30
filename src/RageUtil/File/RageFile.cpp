@@ -83,8 +83,9 @@ RageFile::Close()
 	if (m_File == NULL)
 		return;
 	if (m_Mode & WRITE)
-		FILEMAN->CacheFile(m_File, m_Path);
-	delete m_File;
+		FILEMAN->CloseWrittenFile(m_File, m_Path);
+	else
+		delete m_File;
 	m_File = NULL;
 }
 

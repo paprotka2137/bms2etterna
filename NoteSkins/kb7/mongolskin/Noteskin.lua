@@ -2,7 +2,16 @@
 -- by Applemango, [Mania] Keys: 7 section of Skin.ini.
 --
 -- osu! 7K setup: taps and LN heads use mania-note1 / note2 / noteS (white, blue, gold),
--- the LN is Notes4K/LN.png (grey bar with a rounded end), keys are mania/arrows/key1b.
+-- the LN is Notes4K/LN.png (grey bar), keys are mania/arrows/key1b.
+-- The LN end images are empty, so the bar just stops at the LN's end.
+--
+-- 2026-12-24 LN fix (same as the arfukskin fix of 2026-12-16):
+--  * the up/downscroll swap of the LN head and tail is done by the engine at draw
+--    time (FlipHeadAndTailWhenReverse=1 in metrics.ini) instead of being guessed
+--    once when the skin loads. That guess depended on when the scroll option was
+--    applied, so on some setups it came out wrong and the LN head (the note) was
+--    drawn on the far end of the LN, with nothing on the end that reaches the keys.
+--  * the half-note "front edge" offset is re-checked while playing, for the same reason
 
 local ret = ... or {}
 
@@ -25,7 +34,7 @@ ret.ElementRedir = {
 	["Roll Body Inactive"] = "Hold Body Inactive"
 }
 
--- the LN bar is the same in every column
+-- the LN bar (and its empty end) is the same in every column
 ret.Shared = {
 	["Hold Body Active"] = true,
 	["Hold Body Inactive"] = true,
@@ -43,16 +52,14 @@ ret.Blank = {
 	["Roll BottomCap Inactive"] = true
 }
 
--- note height in the textures; osu! times a note on its front edge, so notes
--- are drawn half a note back from the timing point
+-- height of the note images; osu! times a note on its front edge, so notes are
+-- drawn half a note back from the timing point (away from the keys)
 local NOTE_HEIGHT = 38
 ret.FrontEdge = {
 	["Tap Note"] = true,
 	["Tap Mine"] = true,
 	["Hold Head Active"] = true
 }
--- the LN end (rounded cap) is drawn from the tail's timing point toward the head
-local TAIL_HEIGHT = 29
 
 -- Etterna / StepMania pass element names with different capitalisation
 -- (Topcap vs TopCap, Bottomcap vs BottomCap), and Lua tables are case-sensitive,
@@ -73,29 +80,16 @@ local function canonical(sElement)
 	return canon[sElement:lower()] or sElement
 end
 
--- scroll direction; check the preferred options too, because the current ones
--- may not be applied yet when the noteskin is loaded
--- If the LN end (the rounded cap) points the wrong way, or the heads sit half a
--- note off, the scroll direction was detected wrongly. Set this to true
--- (downscroll) or false (upscroll) to override the detection.
-local FORCE_REVERSE = nil
-
--- In downscroll the engine draws the LN head graphic on the far (tail) end and the
--- tail graphic on the near (head) end, which made the LN look upside down.
--- true = swap the two graphics in downscroll (default), false = leave as the engine draws them.
-local SWAP_HEAD_TAIL_WHEN_REVERSE = true
-
+-- current scroll direction (true = downscroll)
 local function reverse()
-	if FORCE_REVERSE ~= nil then return FORCE_REVERSE end
-	local function try(level)
-		local ok, rev = pcall(function()
-			local ps = GAMESTATE:GetPlayerState()
-			local po = level and ps:GetPlayerOptions(level) or ps:GetCurrentPlayerOptions()
-			return po:UsingReverse()
-		end)
-		return ok and rev == true
-	end
-	return try("ModsLevel_Preferred") or try("ModsLevel_Current") or try(nil)
+	local ok, rev = pcall(function()
+		return GAMESTATE:GetPlayerState():GetCurrentPlayerOptions():UsingReverse()
+	end)
+	if ok and rev ~= nil then return rev == true end
+	ok, rev = pcall(function()
+		return GAMESTATE:GetPlayerState():GetPlayerOptions("ModsLevel_Preferred"):UsingReverse()
+	end)
+	return ok and rev == true
 end
 
 ret.Redir = function(sButton, sElement)
@@ -125,64 +119,27 @@ local function func()
 	end
 
 	local sButtonToLoad, sElementToLoad = ret.Redir(sButton, sElement)
-	if SWAP_HEAD_TAIL_WHEN_REVERSE and reverse() then
-		if sElementToLoad == "Hold Head Active" then
-			-- drawn on the far end of the LN: put the rounded cap there (apex away from the body)
-			local cap = LoadActor("_tailup")
-			if Var "SpriteOnly" then return cap end
-			return Def.ActorFrame {
-				cap .. {
-					InitCommand = function(self)
-						self:y(TAIL_HEIGHT / 2)
-					end
-				}
-			}
-		elseif sElementToLoad == "Hold Tail Active" then
-			-- drawn on the near end of the LN: this is where the head note belongs
-			local head = LoadActor(NOTESKIN:GetPath(ret.ColumnColor[sButton] or "White", "Hold Head Active"))
-			if Var "SpriteOnly" then return head end
-			return Def.ActorFrame {
-				head .. {
-					InitCommand = function(self)
-						self:y(-NOTE_HEIGHT / 2)
-					end
-				}
-			}
-		end
-	end
-
 	local actor = LoadActor(NOTESKIN:GetPath(sButtonToLoad, sElementToLoad))
-	if Var "SpriteOnly" then
+	if Var "SpriteOnly" or not ret.FrontEdge[sElementToLoad] then
 		return actor
 	end
 
-	if ret.FrontEdge[sElementToLoad] then
-		local off = reverse() and -NOTE_HEIGHT / 2 or NOTE_HEIGHT / 2
-		return Def.ActorFrame {
-			actor .. {
-				InitCommand = function(self)
-					self:y(off)
-				end
-			}
-		}
+	-- shift the note half its height away from the keys; the direction is
+	-- checked again while playing, so a scroll change after loading is followed
+	local function place(frame)
+		local child = frame:GetChild("note")
+		if child then
+			child:y(reverse() and -NOTE_HEIGHT / 2 or NOTE_HEIGHT / 2)
+		end
 	end
-
-	if sElementToLoad == "Hold Tail Active" then
-		-- the flip is baked into the textures (the engine ignored zoom/rotation here):
-		-- "Fallback Hold Tail Active.png" has its rounded end pointing down (upscroll),
-		-- "_tailup.png" has it pointing up (downscroll)
-		local rev = reverse()
-		local tail = rev and LoadActor("_tailup") or actor
-		return Def.ActorFrame {
-			tail .. {
-				InitCommand = function(self)
-					self:y(rev and TAIL_HEIGHT / 2 or -TAIL_HEIGHT / 2)
-				end
-			}
-		}
-	end
-
-	return actor
+	return Def.ActorFrame {
+		InitCommand = function(self)
+			place(self)
+			self:SetUpdateFunction(place)
+			self:SetUpdateFunctionInterval(0.5)
+		end,
+		actor .. { Name = "note" }
+	}
 end
 
 ret.Load = func

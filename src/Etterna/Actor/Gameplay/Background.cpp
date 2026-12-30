@@ -470,8 +470,9 @@ BackgroundImpl::LoadFromRandom(float fFirstBeat,
 		auto time_signature_start = std::max(ts->GetRow(), iStartRow);
 		for (auto j = time_signature_start;
 			 j < std::min(iEndRow, iSegmentEndRow);
-			 j += static_cast<int>(RAND_BG_CHANGE_MEASURES *
-								   ts->GetNoteRowsPerMeasure())) {
+			 j += std::max(static_cast<int>(RAND_BG_CHANGE_MEASURES *
+											ts->GetNoteRowsPerMeasure()),
+						   1)) {
 			// Don't fade. It causes frame rate dip, especially on slower
 			// machines.
 			auto bd = m_Layer[0].CreateRandomBGA(

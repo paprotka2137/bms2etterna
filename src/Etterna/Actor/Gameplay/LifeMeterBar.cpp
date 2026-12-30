@@ -26,9 +26,12 @@
 #include "Etterna/Models/NoteData/NoteData.h"
 #include "Etterna/Models/Misc/TimingData.h"
 
+#include <mutex>
 #include <algorithm>
 #include <cctype>
+#include <iterator>
 #include <limits>
+#include <type_traits>
 #include <unordered_map>
 
 static std::string
@@ -207,6 +210,39 @@ LifeMeterBar::Load(const PlayerState* pPlayerState,
 	AfterLifeChanged();
 }
 
+void
+LifeMeterBar::OnSongEnded()
+{
+	// the last song is saved already. A dead gauge has to go right now, or
+	// it fails the next song while that one is still loading
+	m_bNextSong = true;
+	StartOver();
+}
+
+void
+LifeMeterBar::OnLoadSong()
+{
+	// the first song starts on the gauge Load gave it
+	if (!m_bNextSong)
+		return;
+	m_bNextSong = false;
+	// again, now that the new chart is set: TOTAL, the note count and the
+	// O2Jam gauge are the chart's own
+	StartOver();
+}
+
+void
+LifeMeterBar::StartOver()
+{
+	// a dan course keeps its gauge
+	if (m_pPlayerStageStats == nullptr || m_iBMSClassGauge >= 0)
+		return;
+	m_pPlayerStageStats->m_fLifeRecord.clear();
+	m_pPlayerStageStats->m_BMSGaugeRecord.clear();
+	Load(m_pPlayerState, m_pPlayerStageStats);
+	m_pPlayerStageStats->SetLifeRecordAt(m_fLifePercentage, 0.f);
+}
+
 // LR2 gauge tables, as lr2oraja Endless Dream has them (GaugeProperty.LR2).
 // Groove type gauges scale recovery by TOTAL, Hard scales damage up for low
 // TOTAL / short charts. A survival gauge that drops below its death value
@@ -277,6 +313,48 @@ LR2DamageScale(float total, float notes)
 		fix2 = 1.f;
 	return std::max(fix1, fix2);
 }
+
+// A gauge's change per judgment (PG GR GD BD PR MS) on a chart: a groove
+// type gauge's recovery is scaled by TOTAL / notes, the hard and EX hard
+// gauges' damage by LR2DamageScale
+static void
+ScaledBMSGaugeChange(int gauge, float total, float notes, float* change)
+{
+	const auto& prop = BMS_GAUGES[gauge];
+	const auto damageScale = gauge == BMSGauge_Hard || gauge == BMSGauge_ExHard
+							   ? LR2DamageScale(total, notes)
+							   : 1.f;
+	for (size_t i = 0; i < std::size(prop.change); i++) {
+		auto f = prop.change[i];
+		if (f > 0 && !prop.survival)
+			f *= total / notes;
+		else if (f < 0)
+			f *= damageScale;
+		change[i] = f;
+	}
+}
+
+// One judgment on a gauge value (in gauge percent): damage is softened while
+// the value is below gutsBelow, the value stays within min..100, and a
+// survival gauge that drops below its death value is dead (0). lr2 false
+// (the O2Jam gauge): no softening, and dead only at 0.
+static float
+StepBMSGauge(const BMSGaugeProperty& prop,
+			 float value,
+			 float inc,
+			 bool lr2 = true)
+{
+	if (inc < 0 && value < prop.gutsBelow && lr2)
+		inc *= prop.gutsScale;
+	value = std::clamp(value + inc, prop.min, 100.f);
+	if (value < prop.death && lr2)
+		value = 0.f;
+	return value;
+}
+
+static const char* const BMS_CLASS_GAUGE_NAMES[3] = { "CLASS",
+													  "EX CLASS",
+													  "EX HARD CLASS" };
 
 // Lookup of BMS #TOTAL and #RANK values. Every json in Songs/total/
 // (insane_total.json from the table script, bms_total.json from
@@ -364,34 +442,51 @@ ReadBMSHeaderValue(const std::string& path,
 // TOTAL / RANK shows up after Ctrl+Shift+R
 std::unordered_map<std::string, float> smValueCache; // "TAG:path" -> value
 std::unordered_map<std::string, std::string> md5Cache; // bms path -> md5
+// for both: charts are rated by several threads while songs load. Not held
+// while a file is read, so they don't wait for each other's files.
+std::mutex valueCacheMutex;
+
+// cache[key], worked out with make when it isn't there yet
+template<typename Value, typename Make>
+Value
+CachedValue(std::unordered_map<std::string, Value>& cache,
+			const std::string& key,
+			Make make)
+{
+	{
+		std::lock_guard<std::mutex> lk(valueCacheMutex);
+		const auto hit = cache.find(key);
+		if (hit != cache.end())
+			return hit->second;
+	}
+	Value value = make();
+	std::lock_guard<std::mutex> lk(valueCacheMutex);
+	return cache.emplace(key, std::move(value)).first->second;
+}
 
 float
 ReadSMValue(const std::string& path, const std::string& tag)
 {
-	auto& cache = smValueCache;
-	const auto key = tag + ":" + path;
-	const auto cached = cache.find(key);
-	if (cached != cache.end())
-		return cached->second;
-	auto value = -1.f;
-	const auto prefix = "#" + tag + ":";
-	std::vector<std::string> lines;
-	if (GetFileContents(path, lines)) {
-		for (auto line : lines) {
-			TrimLeft(line);
-			if (line.size() > prefix.size() &&
-				make_upper(line.substr(0, prefix.size())) == prefix) {
-				line = line.substr(prefix.size(),
-								   line.find(';') - prefix.size());
-				Trim(line);
-				if (!line.empty())
-					value = StringToFloat(line);
-				break;
+	return CachedValue(smValueCache, tag + ":" + path, [&] {
+		auto value = -1.f;
+		const auto prefix = "#" + tag + ":";
+		std::vector<std::string> lines;
+		if (GetFileContents(path, lines)) {
+			for (auto line : lines) {
+				TrimLeft(line);
+				if (line.size() > prefix.size() &&
+					make_upper(line.substr(0, prefix.size())) == prefix) {
+					line = line.substr(prefix.size(),
+									   line.find(';') - prefix.size());
+					Trim(line);
+					if (!line.empty())
+						value = StringToFloat(line);
+					break;
+				}
 			}
 		}
-	}
-	cache[key] = value;
-	return value;
+		return value;
+	});
 }
 
 // merge what one source knows about a chart; bms values beat table comments
@@ -429,6 +524,8 @@ BMSTotalTable&
 GetBMSTotalTable()
 {
 	static BMSTotalTable table;
+	static std::mutex tableMutex;
+	std::lock_guard<std::mutex> lk(tableMutex);
 	if (table.loaded)
 		return table;
 	table.loaded = true;
@@ -616,24 +713,19 @@ FindBMSValue(const Song* song,
 		if (ext == "bms" || ext == "bme" || ext == "bml" || ext == "pms") {
 			// kept until the song is reloaded (ForgetBMSFileValues): the song
 			// select read the whole bms again on every wheel step
-			const auto key = "BMS " + tag + ":" + fn;
-			auto hv = smValueCache.find(key);
-			if (hv == smValueCache.end())
-				hv = smValueCache.emplace(key, ReadBMSHeaderValue(fn, tag)).first;
-			const auto value = hv->second;
+			const auto value =
+			  CachedValue(smValueCache, "BMS " + tag + ":" + fn, [&] {
+				  return ReadBMSHeaderValue(fn, tag);
+			  });
 			if (valid(value)) {
 				source = "#" + tag;
 				return value;
 			}
-			auto cached = md5Cache.find(fn);
-			if (cached == md5Cache.end())
-				cached =
-				  md5Cache
-					.emplace(fn,
-							 make_lower(BinaryToHex(
-							   CryptManager::GetMD5ForFile(fn))))
-					.first;
-			const auto hit = table.byHash.find(cached->second);
+			const auto hit =
+			  table.byHash.find(CachedValue(md5Cache, fn, [&] {
+				  return make_lower(
+					BinaryToHex(CryptManager::GetMD5ForFile(fn)));
+			  }));
 			if (hit != table.byHash.end() && get(hit->second) >= 0.f) {
 				source = "json md5";
 				return get(hit->second);
@@ -706,6 +798,7 @@ FindBMSValue(const Song* song,
 void
 LifeMeterBar::ForgetBMSFileValues()
 {
+	std::lock_guard<std::mutex> lk(valueCacheMutex);
 	smValueCache.clear();
 	md5Cache.clear();
 }
@@ -832,9 +925,8 @@ LifeMeterBar::LoadBMSGauge()
 		m_fBMSBorder = BMS_CLASS_GAUGES[m_iBMSClassGauge].border;
 		m_fLifePercentage = m_fBMSClassValues[m_iBMSClassGauge] / 100.f;
 		RecordBMSClassGauge(0.f);
-		static const char* names[] = { "CLASS", "EX CLASS", "EX HARD CLASS" };
 		Locator::getLogger()->info("BMS course gauge: {}{}",
-								   names[m_iBMSClassGauge],
+								   BMS_CLASS_GAUGE_NAMES[m_iBMSClassGauge],
 								   m_bBMSClassAutoShift ? " (auto shift)" : "");
 		return;
 	}
@@ -874,23 +966,176 @@ LifeMeterBar::LoadBMSGauge()
 		m_bBMSTracked[g] =
 		  g == m_BMSGauge ||
 		  (m_bBMSAutoShift && g < m_BMSGauge && g >= m_BMSMinGauge);
-		const auto& prop = BMS_GAUGES[g];
-		const auto damageScale =
-		  g == BMSGauge_Hard || g == BMSGauge_ExHard
-			? LR2DamageScale(total, notes)
-			: 1.f;
-		for (auto i = 0; i < NUM_BMSJudge; i++) {
-			auto f = prop.change[i];
-			if (f > 0 && !prop.survival)
-				f *= total / notes;
-			else if (f < 0)
-				f *= damageScale;
-			m_fBMSChange[g][i] = f;
-		}
-		m_fBMSValue[g] = prop.init;
+		static_assert(std::extent_v<decltype(BMSGaugeProperty::change)> ==
+					  NUM_BMSJudge);
+		ScaledBMSGaugeChange(g, total, notes, m_fBMSChange[g]);
+		m_fBMSValue[g] = BMS_GAUGES[g].init;
 	}
 	SetBMSCurrentGauge(m_BMSGauge);
 	RecordBMSGauges(0.f);
+}
+
+// The O2Jam gauge of a saved play from its replay, for ReplayBMSGauge. Heads
+// and tails of long notes are judged on their own, a tail by when its key was
+// let go (the input data; without it a tail counts as a COOL unless the
+// replay has it let go), and a lost head loses its tail (Player.cpp's
+// O2JamJudgeTail). Pills turn BADs into COOLs (Player::O2JamPill).
+bool
+LifeMeterBar::ReplayO2JamGauge(HighScore& hs, std::map<float, float>& out)
+{
+	auto* steps = SONGMAN->GetStepsByChartkey(hs.GetChartKey());
+	if (steps == nullptr)
+		return false;
+	auto* td = steps->GetTimingData();
+	auto* replay = hs.GetReplay();
+	if (td == nullptr || replay == nullptr)
+		return false;
+	if (replay->GetInputDataVector().empty())
+		replay->LoadReplayData();
+	if (replay->GetOffsetVector().empty())
+		replay->GeneratePrimitiveVectors();
+	const auto& offsets = replay->GetOffsetVector();
+	const auto& rows = replay->GetNoteRowVector();
+	const auto& tracks = replay->GetTrackVector();
+	const auto& types = replay->GetTapNoteTypeVector();
+	if (offsets.empty() || rows.size() != offsets.size() ||
+		tracks.size() != offsets.size())
+		return false;
+	const auto typed = types.size() == offsets.size();
+	// the notes as they were played (lane options, FLN)
+	const auto nd = replay->GetNoteData(steps, true);
+	auto rate = hs.GetMusicRate();
+	if (rate <= 0.f)
+		rate = 1.f;
+
+	// The windows of Player.cpp: COOL 6, GOOD 18, BAD 25 units of 1/48 beat, at
+	// 30 BPM or faster, in real seconds
+	const auto unitAt = [&](int row) {
+		return 1.25f / std::max(std::fabs(td->GetBPMAtRow(row)), 30.f) / rate;
+	};
+	const auto badWindow = [&](int row) { return 25.f * unitAt(row); };
+	// a hit or a release this many real seconds off a note, BMS_PR outside
+	// the BAD window
+	const auto judgeOffset = [&](float seconds, int row) {
+		const auto units = std::fabs(seconds) / unitAt(row);
+		return units <= 6.f	   ? BMS_PG
+			   : units <= 18.f ? BMS_GD
+			   : units <= 25.f ? BMS_BD
+							   : BMS_PR;
+	};
+
+	// chart seconds of the releases, by lane
+	std::map<int, std::vector<float>> releases;
+	const auto hasInputs = !replay->GetInputDataVector().empty() &&
+						   !replay->HasGeneratedInputData();
+	if (hasInputs) {
+		// recorded with the offsets of that day, the notes are on today's
+		const auto shift =
+		  replay->GetSongOffset() - td->m_fBeat0OffsetInSeconds +
+		  rate * (replay->GetGlobalOffset() -
+				  PREFSMAN->m_fGlobalOffsetSeconds.Get());
+		for (const auto& in : replay->GetInputDataVector())
+			if (!in.is_press && in.column >= 0)
+				releases[in.column].push_back(in.songPositionSeconds + shift);
+		for (auto& r : releases)
+			std::sort(r.second.begin(), r.second.end());
+	}
+	std::map<int, std::vector<int>> dropped;
+	for (const auto& h : replay->GetHoldReplayDataVector())
+		dropped[h.track].push_back(h.row);
+	for (auto& d : dropped)
+		std::sort(d.second.begin(), d.second.end());
+
+	struct Ev
+	{
+		BMSJudge judge;
+		float pressed; // chart second of a head's press
+		int row, track, length; // length of a long note, 0 for anything else
+	};
+	// by chart second; a long note adds its tail once its head is judged
+	std::multimap<float, Ev> evs;
+	for (size_t i = 0; i < offsets.size(); ++i) {
+		const auto row = rows[i];
+		const auto track = tracks[i];
+		auto type = typed ? types[i] : TapNoteType_Tap;
+		auto length = 0;
+		if (track >= 0 && track < nd.GetNumTracks()) {
+			const auto& tn = nd.GetTapNote(track, row);
+			if (!typed && tn.type != TapNoteType_Empty)
+				type = tn.type;
+			if (tn.type == TapNoteType_HoldHead)
+				length = tn.iDuration;
+		}
+		if (type == TapNoteType_Mine || type == TapNoteType_Fake ||
+			type == TapNoteType_AutoKeysound || type == TapNoteType_HoldTail)
+			continue;
+		const auto second = td->GetTimeFromRowFast(row);
+		const auto judge = judgeOffset(offsets[i], row);
+		// a miss is judged once the note is out of the BAD window
+		const auto at =
+		  second + (judge == BMS_PR ? badWindow(row) : offsets[i]) * rate;
+		evs.emplace(at, Ev{ judge, at, row, track, length });
+	}
+
+	const auto tail = [&](const Ev& head) {
+		const auto row = head.row + head.length;
+		const auto second = td->GetTimeFromRowFast(row);
+		if (!hasInputs) {
+			const auto& d = dropped[head.track];
+			const auto it = std::lower_bound(d.begin(), d.end(), head.row);
+			const auto lost = it != d.end() && *it <= row;
+			evs.emplace(
+			  lost ? std::max(head.pressed, td->GetTimeFromRowFast(*it))
+				   : std::max(head.pressed, second),
+			  Ev{ lost ? BMS_PR : BMS_PG, 0.f, row, head.track, 0 });
+			return;
+		}
+		// still held once the BAD window is over: a MISS
+		auto at = second + badWindow(row) * rate;
+		auto judge = BMS_PR;
+		const auto& r = releases[head.track];
+		const auto it = std::upper_bound(r.begin(), r.end(), head.pressed);
+		if (it != r.end() && *it <= at) {
+			at = *it;
+			judge = judgeOffset((at - second) / rate, row);
+		}
+		evs.emplace(at, Ev{ judge, 0.f, row, head.track, 0 });
+	};
+
+	const auto& prop = BMS_GAUGES[BMSGauge_Hard];
+	auto value = prop.init;
+	auto pills = 0;
+	auto streak = 0;
+	const auto judged = [&](BMSJudge& judge, float second) {
+		if (judge == BMS_BD && pills > 0) {
+			pills--;
+			streak = 0;
+			judge = BMS_PG;
+		} else if (judge == BMS_PG) {
+			if (++streak >= 15) {
+				streak = 0;
+				pills = std::min(pills + 1, 5);
+			}
+		} else
+			streak = 0;
+		value = StepBMSGauge(prop, value, O2JAM_HARD_CHANGE[judge], false);
+		out[std::max(second / rate, 0.f)] = value / 100.f;
+	};
+	out[0.f] = value / 100.f;
+	// a dead gauge stays dead
+	for (auto it = evs.begin(); it != evs.end() && value > 0.f; ++it) {
+		auto& e = it->second;
+		judged(e.judge, it->first);
+		if (e.length <= 0)
+			continue;
+		if (e.judge == BMS_PG || e.judge == BMS_GD)
+			tail(e);
+		else if (value > 0.f) {
+			auto lost = BMS_PR;
+			judged(lost, it->first);
+		}
+	}
+	return true;
 }
 
 // A gauge of a saved play from its replay, for the result screen graph of
@@ -914,8 +1159,9 @@ LifeMeterBar::ReplayBMSGauge(HighScore& hs,
 		return static_cast<char>(std::tolower(c));
 	});
 	// O2Jam and dan course gauges run by their own rules
-	if (mods.find("o2jamhard") != std::string::npos ||
-		mods.find("classgauge") != std::string::npos)
+	if (mods.find("o2jamhard") != std::string::npos)
+		return gauge == BMSGauge_Hard && ReplayO2JamGauge(hs, out);
+	if (mods.find("classgauge") != std::string::npos)
 		return false;
 	auto* steps = SONGMAN->GetStepsByChartkey(hs.GetChartKey());
 	if (steps == nullptr)
@@ -948,18 +1194,8 @@ LifeMeterBar::ReplayBMSGauge(HighScore& hs,
 	std::string source;
 	const auto total = GetBMSTotal(steps->m_pSong, steps, source);
 	const auto& prop = BMS_GAUGES[gauge];
-	const auto damageScale = gauge == BMSGauge_Hard || gauge == BMSGauge_ExHard
-							   ? LR2DamageScale(total, notes)
-							   : 1.f;
 	float change[NUM_BMSJudge];
-	for (auto i = 0; i < NUM_BMSJudge; i++) {
-		auto f = prop.change[i];
-		if (f > 0 && !prop.survival)
-			f *= total / notes;
-		else if (f < 0)
-			f *= damageScale;
-		change[i] = f;
-	}
+	ScaledBMSGaugeChange(gauge, total, notes, change);
 
 	auto rate = hs.GetMusicRate();
 	if (rate <= 0.f)
@@ -1109,12 +1345,7 @@ LifeMeterBar::ReplayBMSGauge(HighScore& hs,
 		// a dead survival gauge stays dead
 		if (value <= 0.f)
 			break;
-		auto inc = change[e.judge];
-		if (inc < 0 && value < prop.gutsBelow)
-			inc *= prop.gutsScale;
-		value = std::clamp(value + inc, prop.min, 100.f);
-		if (value < prop.death)
-			value = 0.f;
+		value = StepBMSGauge(prop, value, change[e.judge]);
 		put(e.second, value / 100.f);
 	}
 	return true;
@@ -1172,12 +1403,7 @@ LifeMeterBar::ChangeBMSClassLife(BMSJudge judge)
 		// a dead course gauge stays dead
 		if (value <= 0.f)
 			continue;
-		auto inc = prop.change[judge];
-		if (inc < 0 && value < prop.gutsBelow)
-			inc *= prop.gutsScale;
-		value = std::clamp(value + inc, prop.min, 100.f);
-		if (value < prop.death)
-			value = 0.f;
+		value = StepBMSGauge(prop, value, prop.change[judge]);
 	}
 	// shown: the strongest one still alive, else the bottom one (dead)
 	auto shown = lowest;
@@ -1185,9 +1411,8 @@ LifeMeterBar::ChangeBMSClassLife(BMSJudge judge)
 		if (m_fBMSClassValues[g] > 0.f)
 			shown = g;
 	if (shown != m_iBMSClassGauge) {
-		static const char* names[] = { "CLASS", "EX CLASS", "EX HARD CLASS" };
 		Locator::getLogger()->info("BMS course gauge shifts to {}",
-								   names[shown]);
+								   BMS_CLASS_GAUGE_NAMES[shown]);
 		m_iBMSClassGauge = shown;
 		m_fBMSMin = BMS_CLASS_GAUGES[shown].min;
 		m_fBMSBorder = BMS_CLASS_GAUGES[shown].border;
@@ -1246,15 +1471,10 @@ LifeMeterBar::ChangeBMSLife(BMSJudge judge)
 		// hard gauges stay dead once they hit 0
 		if (!m_bBMSTracked[g] || value <= 0.f)
 			continue;
-		const auto& prop = BMS_GAUGES[g];
-		auto inc = m_fBMSChange[g][judge];
-		// hard gauge takes less damage below 32% (not O2Jam's)
-		if (inc < 0 && value < prop.gutsBelow && !m_bO2Jam)
-			inc *= prop.gutsScale;
-		value = std::clamp(value + inc, prop.min, 100.f);
-		// the O2Jam gauge is dead at 0, the LR2 ones below 2
-		if (value < prop.death && !m_bO2Jam)
-			value = 0.f;
+		// hard gauge takes less damage below 32% (not O2Jam's); the O2Jam
+		// gauge is dead at 0, the LR2 ones below 2
+		value = StepBMSGauge(
+		  BMS_GAUGES[g], value, m_fBMSChange[g][judge], !m_bO2Jam);
 	}
 
 	RecordBMSGauges(GAMESTATE->m_Position.m_fMusicSeconds /

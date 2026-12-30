@@ -5,6 +5,7 @@
 #include <AppKit/AppKit.h>
 #include <Metal/Metal.h>
 #include <mach-o/dyld.h>
+#include <pthread/qos.h>
 #include <sys/sysctl.h>
 #include <vector>
 
@@ -217,14 +218,14 @@ namespace Core::Platform {
 
     bool boostPriority()
     {
-        Locator::getLogger()->warn("Core::Platform::boostPriority not implemented");
-		return true;
+        // For the thread that calls this, the game loop: keeps it on the
+        // performance cores and wakes it up on time.
+        return pthread_set_qos_class_self_np(QOS_CLASS_USER_INTERACTIVE, 0) == 0;
     }
 
 	bool unboostPriority()
     {
-        Locator::getLogger()->warn("Core::Platform::unboostPriority not implemented");
-		return true;
+        return pthread_set_qos_class_self_np(QOS_CLASS_DEFAULT, 0) == 0;
     }
 
     bool requestUserAttention()

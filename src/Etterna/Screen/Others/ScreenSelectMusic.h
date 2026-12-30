@@ -80,6 +80,7 @@ class ScreenSelectMusic : public ScreenWithMenuElements
 	// live spectating (Scripts/BMSSpectate.lua): picks exactly these steps
 	// and goes on to ScreenGameplaySpectate. NSMAN:StartLiveSpectate first.
 	bool StartLiveSpectate(Steps* steps);
+	bool PickSongAndSteps(Steps* steps);
 	// Lua
 	void PushSelf(lua_State* L) override;
 

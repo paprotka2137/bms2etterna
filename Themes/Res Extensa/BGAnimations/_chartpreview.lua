@@ -133,7 +133,7 @@ local function previewShifts(steps, cols)
 	pcall(function()
 		local sizes = playerConfig:get_data(pn_to_profile_slot(PLAYER_1)).GameplaySizes[km]
 		-- gameplay zooms the lanes by the Width but not the gap: the same share here
-		gap = math.max(0, sizes.NotefieldGap or 0) / math.max(0.1, sizes.NotefieldWidth or 1)
+		gap = math.max(0, sizes.NotefieldGap or 0) / math.max(0.1, (sizes.NotefieldWidth or 1) * (sizes.NotefieldNoteWidth or 1))
 	end)
 	if gap > 0 then
 		local h = math.floor(cols / 2)
@@ -590,6 +590,158 @@ if rx then
 		self:settext(live.total and "CLICK TO SEEK" or "")
 	end)
 
+	-- Where the gauges of a saved play (of the picked mode and rate) ran out,
+	-- replayed from its replay: with fail off the play went on after it.
+	-- O2Jam: the latest failed play, a red line with its time over the graph.
+	-- BMS: the latest play, a line per gauge that emptied with its name and
+	-- time under the graph. EASY and GROOVE never empty, they fail at the end
+	-- under 80%: what they ended with stands at the end of the graph.
+	local HARD = 3 -- the only one an O2Jam play has
+	local gauges = {
+		{name = "EASY", color = rxColor("easy"), border = 0.8},
+		{name = "GROOVE", color = rxColor("clear"), border = 0.8},
+		{name = "HARD", color = rxColor("hard")},
+		{name = "EX HARD", color = rxColor("exhard")},
+		{name = "DEATH", color = rxColor("muted")},
+	}
+	-- {[gauge] = {fail = second it emptied at or nil, left = 0-1 at the end,
+	-- last = second of the last judgment}} by score key, false without a replay
+	local gaugeCache = {}
+	local function gaugesOf(score, o2)
+		local key = score:GetScoreKey()
+		if gaugeCache[key] == nil then
+			local r = {}
+			for g = o2 and HARD or 1, o2 and HARD or #gauges do
+				local fail, left, last = score:GetBMSGaugeFail(g - 1)
+				if left == nil then
+					r = false
+					break
+				end
+				r[g] = {fail = fail, left = left, last = last}
+			end
+			gaugeCache[key] = r
+		end
+		return gaugeCache[key]
+	end
+	-- the gauges of the latest play that has a replay (O2Jam: of the failed ones)
+	local function latestGauges(steps, o2)
+		local plays = {}
+		for _, hsl in pairs(SCOREMAN:GetScoresByKey(steps:GetChartKey()) or {}) do
+			for _, s in ipairs(hsl:GetScores()) do
+				if s.GetBMSGaugeFail and bmsScoreInView(s, steps) and (not o2 or s:GetWifeGrade() == "Grade_Failed") then
+					plays[#plays + 1] = s
+				end
+			end
+		end
+		table.sort(plays, function(x, y) return x:GetDate() > y:GetDate() end)
+		for _, s in ipairs(plays) do
+			local r = gaugesOf(s, o2)
+			if r and o2 and not r[HARD].fail and not string.lower(s:GetModifiers()):find("failoff", 1, true) then
+				-- without fail off the play stopped where it failed
+				r[HARD].fail = r[HARD].last
+			end
+			if r and (not o2 or r[HARD].fail) then
+				return r
+			end
+		end
+		return nil
+	end
+	local marks = Def.ActorFrame {
+		Name = "FailPoints",
+		ChartCommand = function(self)
+			for g = 1, #gauges do
+				self:GetChild("Line" .. g):visible(false)
+				self:GetChild("Text" .. g):visible(false)
+				self:GetChild("Back" .. g):visible(false)
+			end
+			local steps = GAMESTATE:GetCurrentSteps()
+			-- also runs with the preview closed, on every chart of the wheel
+			if not steps or not self:GetParent():GetParent():GetVisible() then
+				return
+			end
+			local o2 = isO2JamPlayOf(steps)
+			local r = latestGauges(steps, o2)
+			if not r then
+				return
+			end
+			local rate = getCurRateValue()
+			local total = steps:GetFirstSecond() / rate + steps:GetLengthSeconds()
+			local function xOf(sec)
+				return RX.L + math.min(1, sec / total) * (RX.R - RX.L)
+			end
+			local h = RX.graphBottom - RX.graphTop
+			if o2 then
+				local sec = r[HARD].fail
+				self:GetChild("Line" .. HARD):visible(true):xy(xOf(sec), RX.graphTop - 6)
+					:zoomto(3, h + 6):diffuse(rxColor("failed"))
+				-- between the words at both ends of the row
+				self:GetChild("Text" .. HARD):visible(true):halign(0.5):diffuse(rxColor("failed"))
+					:settext("FAILED  " .. clock(sec))
+					:xy(math.max(RX.L + 290, math.min(RX.R - 190, xOf(sec))), RX.graphTop - 16)
+				return
+			end
+			local names = {}
+			for g, info in ipairs(gauges) do
+				local line, text = self:GetChild("Line" .. g), self:GetChild("Text" .. g)
+				if r[g].fail then
+					line:visible(true):xy(xOf(r[g].fail), RX.graphTop - 4):zoomto(3, h + 4):diffuse(info.color)
+					text:visible(true):halign(0.5):diffuse(info.color):settext(info.name .. "  " .. clock(r[g].fail))
+					names[#names + 1] = {actor = text, x = xOf(r[g].fail), w = text:GetZoomedWidth()}
+				elseif info.border and r[g].left < info.border and r[g].last > steps:GetLastSecond() / rate - 3 then
+					-- (a play that stopped on the way has no end to tell of)
+					local y = RX.graphTop + (g - 1) * h / 2
+					line:visible(true):xy(RX.R - 1.5, y + 1):zoomto(3, h / 2 - 2):diffuse(info.color)
+					text:visible(true):halign(1):diffuse(info.color):xy(RX.R - 10, y + h / 4)
+						:settext(string.format("%s %d%%", info.name, math.floor(r[g].left * 100)))
+					-- dark behind it: it stands over the bars
+					self:GetChild("Back" .. g):visible(true):xy(RX.R - 4, y + 1)
+						:zoomto(text:GetZoomedWidth() + 12, h / 2 - 2)
+				end
+			end
+			-- the names next to each other when their lines are close: each right
+			-- of the one before, then back from the right edge
+			table.sort(names, function(a, b) return a.x < b.x end)
+			local gap = 16
+			local edge = RX.L
+			for _, n in ipairs(names) do
+				n.x = math.max(n.x, edge + n.w / 2)
+				edge = n.x + n.w / 2 + gap
+			end
+			edge = RX.R
+			for i = #names, 1, -1 do
+				local n = names[i]
+				n.x = math.min(n.x, edge - n.w / 2)
+				edge = n.x - n.w / 2 - gap
+				n.actor:xy(n.x, RX.graphBottom + 12)
+			end
+		end,
+	}
+	for g = 1, #gauges do
+		marks[#marks + 1] = Def.Quad {
+			Name = "Line" .. g,
+			InitCommand = function(self)
+				self:valign(0):visible(false)
+			end,
+		}
+	end
+	for g = 1, #gauges do
+		marks[#marks + 1] = Def.Quad {
+			Name = "Back" .. g,
+			InitCommand = function(self)
+				self:halign(1):valign(0):diffuse(0, 0, 0, 0.75):visible(false)
+			end,
+		}
+	end
+	for g = 1, #gauges do
+		marks[#marks + 1] = LoadFont(rxFont.heavy) .. {
+			Name = "Text" .. g,
+			InitCommand = function(self)
+				self:zoom(rxZoom(rxFont.heavy, 13)):shadowlength(1):shadowcolor(0, 0, 0, 1):visible(false)
+			end,
+		}
+	end
+	c[#c + 1] = marks
+
 	-- the panel: 1px sides and a white rule on top, like the poster's
 	c[#c + 1] = rxBox(RX.L, RX.panelTop - 2, panelR - RX.L, 2, rxColor("white", 0.9))
 	c[#c + 1] = rxVLine(RX.L, RX.panelTop, (RX.panelBottom - ecfnY(RX.panelTop)) / sc, rxColor("white", 0.12))
@@ -942,6 +1094,44 @@ if hideMSD() and getBMSClearDebug then
 		}
 	end
 	t[#t + 1] = f
+end
+
+-- 7k: SV (Scripts/BMSScrollSV.lua) in the preview too, while it is up; the
+-- player's own speed is back as soon as it goes. Not in multiplayer rooms:
+-- the room is told the speed the player has picked.
+if applyBMSSV then
+	local svUp, svUsed = false, false
+	local function svTick(self)
+		local top = SCREENMAN:GetTopScreen()
+		local net = top and top:GetName() == "ScreenNetSelectMusic"
+		if svUp and not net and self:GetParent():GetVisible() then
+			svUsed = applyBMSSV(GAMESTATE:GetCurrentSteps(), getCurRateValue(), "ModsLevel_Preferred") or svUsed
+		elseif svUsed then
+			restoreBMSSV("ModsLevel_Preferred")
+			svUsed = false
+		end
+	end
+	t[#t + 1] = Def.ActorFrame {
+		Name = "SVPreview",
+		BeginCommand = function(self)
+			self:SetUpdateFunction(svTick)
+			self:SetUpdateFunctionInterval(0.1)
+		end,
+		ChartPreviewOnMessageCommand = function(self)
+			svUp = true
+		end,
+		ChartPreviewOffMessageCommand = function(self)
+			svUp = false
+			svTick(self)
+		end,
+		BMSOptionChangedMessageCommand = function(self)
+			svTick(self)
+		end,
+		OffCommand = function(self)
+			svUp = false
+			svTick(self)
+		end,
+	}
 end
 
 return t

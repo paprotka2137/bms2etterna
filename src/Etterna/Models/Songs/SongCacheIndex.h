@@ -30,7 +30,8 @@ class SongCacheIndex
 	~SongCacheIndex();
 	inline std::pair<std::string, int> SongFromStatement(
 	  Song* song,
-	  SQLite::Statement& query) const;
+	  SQLite::Statement& query,
+	  SQLite::Database& from) const;
 	void LoadHyperCache(LoadingWindow* ld,
 						std::map<std::string, Song*>& hyperCache);
 	void LoadCache(

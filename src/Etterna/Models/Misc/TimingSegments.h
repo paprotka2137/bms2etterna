@@ -1,6 +1,8 @@
 #ifndef TIMING_SEGMENTS_H
 #define TIMING_SEGMENTS_H
 
+#include <algorithm>
+#include <cstdint>
 #include <utility>
 
 #include "NoteTypes.h" // Converting rows to beats and vice~versa.
@@ -692,11 +694,14 @@ struct TimeSignatureSegment : public TimingSegment
 	 * be 1/m_iDenominator notes, then we should have BeatToNoteRow(1)*4 is rows
 	 * per whole note and thus BeatToNoteRow(1)*4/m_iDenominator is rows per
 	 * beat. Multiplying by m_iNumerator gives rows per measure.
-	 * @returns the number of note rows per measure.
+	 * @returns the number of note rows per measure, at least 1: a BMS measure
+	 * can be shorter than a row, and 0 would make loops over measures endless.
 	 */
 	[[nodiscard]] auto GetNoteRowsPerMeasure() const -> int
 	{
-		return BeatToNoteRow(1) * 4 * m_iNumerator / m_iDenominator;
+		const auto rows = static_cast<int64_t>(BeatToNoteRow(1)) * 4 *
+						  m_iNumerator / m_iDenominator;
+		return static_cast<int>(std::clamp<int64_t>(rows, 1, MAX_NOTE_ROW));
 	}
 
 	auto operator==(const TimeSignatureSegment& other) const -> bool

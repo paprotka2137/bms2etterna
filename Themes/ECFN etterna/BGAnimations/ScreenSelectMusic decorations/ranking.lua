@@ -515,8 +515,8 @@ local graphX, graphY = 8, panelY + 120
 local graphW, graphH = frameWidth - 16, 74
 local panelBG = color("#0b0f18")
 local gaugeStyle = {
-	EASY = {bg = {color("#004444cc"), color("#440000cc")}, line = {color("#00ffff"), color("#ff0000")}, border = 0.8},
-	GROOVE = {bg = {color("#004400cc"), color("#440000cc")}, line = {color("#00ff00"), color("#ff0000")}, border = 0.8},
+	EASY = {bg = {color("#004400cc"), color("#440000cc")}, line = {color("#00ff00"), color("#ff0000")}, border = 0.8},
+	GROOVE = {bg = {color("#002244cc"), color("#440000cc")}, line = {color("#3399ff"), color("#ff0000")}, border = 0.8},
 	HARD = {bg = {color("#440000cc")}, line = {color("#ff0000")}},
 	EXHARD = {bg = {color("#444400cc")}, line = {color("#ffff00")}},
 	DEATH = {bg = {color("#444444cc")}, line = {color("#cccccc")}},
@@ -800,6 +800,12 @@ end)
 p[#p + 1] = playButton(80, "WATCH REPLAY", function(sc)
 	SCREENMAN:GetTopScreen():PlayReplay(sc)
 end)
+-- into a video file in Videos/, and a copy small enough for Discord
+if ReplayRenderAvailable and ReplayRenderAvailable() then
+	p[#p + 1] = playButton(172, "RENDER VIDEO", function(sc)
+		SCREENMAN:GetTopScreen():RenderReplay(sc, {discord = true})
+	end)
+end
 p[#p + 1] = text(frameWidth - 8, graphY + graphH + 46, 0.28, 1) .. {
 	PanelCommand = function(self)
 		local s = ""
@@ -858,6 +864,11 @@ end)
 t[#t + 1] = textButton(175, 0, "WATCH REPLAY", hasReplay, function()
 	SCREENMAN:GetTopScreen():PlayReplay(selected.score)
 end)
+if ReplayRenderAvailable and ReplayRenderAvailable() then
+	t[#t + 1] = textButton(262, 0, "RENDER VIDEO", hasReplay, function()
+		SCREENMAN:GetTopScreen():RenderReplay(selected.score, {discord = true})
+	end)
+end
 t[#t + 1] = Def.Actor {
 	BeginCommand = function()
 		netScreen = SCREENMAN:GetTopScreen():GetName() == "ScreenNetSelectMusic"

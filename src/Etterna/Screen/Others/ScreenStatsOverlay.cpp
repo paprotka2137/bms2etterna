@@ -1,4 +1,5 @@
 #include "Etterna/Globals/global.h"
+#include "RageUtil/Misc/RageTimer.h"
 #include "Etterna/Actor/Base/ActorUtil.h"
 #include "Etterna/Singletons/PrefsManager.h"
 #include "RageUtil/Graphics/RageDisplay.h"
@@ -73,7 +74,7 @@ ScreenStatsOverlay::Update(float fDeltaTime)
 	if (PREFSMAN->m_bShowStats && !bShowStatsWasOn) {
 		// Reset skip timer when we toggle Stats on so we don't show a large
 		// skip from the span when stats were turned off.
-		g_AccurateSkipTimer = std::chrono::steady_clock::now();
+		g_AccurateSkipTimer = RageTimer::Now();
 	}
 	bShowStatsWasOn = PREFSMAN->m_bShowStats.Get();
 
@@ -113,9 +114,9 @@ ScreenStatsOverlay::UpdateSkips()
 {
 	/* Use our own timer, so we ignore `/tab. */
 	std::chrono::duration<float> timeDelta =
-	  std::chrono::steady_clock::now() - g_AccurateSkipTimer;
+	  RageTimer::Now() - g_AccurateSkipTimer;
 	const float UpdateTime = timeDelta.count();
-	g_AccurateSkipTimer = std::chrono::steady_clock::now();
+	g_AccurateSkipTimer = RageTimer::Now();
 
 	/* FPS is 0 for a little while after we load a screen; don't report
 	 * during this time. Do clear the timer, though, so we don't report

@@ -24,6 +24,8 @@
 
 #include <algorithm>
 #include <atomic>
+#include <limits>
+#include <memory>
 #include <thread>
 #include <unordered_map>
 #include <algorithm>
@@ -59,9 +61,13 @@ const std::string CACHE_DB = SpecialFiles::CACHE_DIR + "cache.db";
 // get the row id of another thread's song or timing (CacheSong locks now). A
 // 250 or 251 cache keeps its other songs, only the mixed-up ones (and on 250
 // the ones with 8 or more columns) are read again (DropSongsToReadAgain)
-const unsigned int CACHE_DB_VERSION = 252;
+// 253: an O2Jam chart can have its own music file (a bank with a backing
+// track for each difficulty). An older cache keeps its other songs, only the
+// O2Jam ones are read again
+const unsigned int CACHE_DB_VERSION = 253;
 const unsigned int CACHE_DB_VERSION_LOST_COLUMN = 250;
 const unsigned int CACHE_DB_VERSION_UNLOCKED = 251;
+const unsigned int CACHE_DB_VERSION_OJN_MUSIC = 252;
 
 // The BMS clear calc's numbers (steps.BMSCLEAR, see BMSClearCalc.h). Charts
 // loaded from the cache with numbers of another calc version are worked out
@@ -69,7 +75,6 @@ const unsigned int CACHE_DB_VERSION_UNLOCKED = 251;
 // written back once loading is done (FlushBMSClear), not while the songs
 // table is being read.
 namespace {
-std::mutex bmsTotalMutex; // LifeMeterBar's TOTAL lookup keeps caches
 std::mutex bmsPendingMutex;
 // a row of the steps table, its chart (the row can be another chart's by the time it's written) and
 // the numbers
@@ -87,7 +92,6 @@ std::unordered_map<std::string, std::string> keptDates;
 auto
 BMSTotalOf(Steps* steps) -> float
 {
-	std::lock_guard<std::mutex> lk(bmsTotalMutex);
 	std::string source;
 	return LifeMeterBar::GetBMSTotal(steps->m_pSong, steps, source);
 }
@@ -115,6 +119,23 @@ ClearCalcOf(const Steps* steps, const std::vector<NoteInfo>& rows, float total)
 		return DPClearCalc::Compute(rows, total);
 	return BMSClearCalc::Compute(rows, total);
 }
+// the numbers the cache keeps with a chart, when they aren't there yet or are
+// of another calc version
+void
+UpdateClearCalc(Steps* steps, const NoteData& nd, const std::vector<NoteInfo>& rows)
+{
+	// the BMS clear calc, from the same notes the cache keeps
+	if (IsBMSClearSteps(steps) && !ClearCalcCurrent(steps))
+		steps->bmsClear = ClearCalcOf(steps, rows, BMSTotalOf(steps));
+	// the O2Jam level from the full notes (long note ends too), which are
+	// only here while the song file is read
+	if (steps->m_StepsType == StepsType_kb7_single &&
+		steps->bmsClear.version != 0 &&
+		steps->bmsClear.o2Version != O2JamCalc::Version()) {
+		steps->bmsClear.o2Level = O2JamCalc::Level(nd, steps->GetTimingData(), 1.F);
+		steps->bmsClear.o2Version = O2JamCalc::Version();
+	}
+}
 } // namespace
 
 void
@@ -127,6 +148,11 @@ SongCacheIndex::FlushBMSClear() const
 	}
 	if (todo.empty() || db == nullptr)
 		return;
+	// Keep up to 65536 changed pages (256 MB) in memory until the save is done. Otherwise sqlite writes
+	// them out each time its small page cache fills up, and waits for the disk every time (over 100
+	// times after a calc update), which takes many seconds when the disk is busy. (A number, because
+	// OFF does nothing while a transaction is open, like the one StepMania.cpp starts.)
+	sqlite3_exec(db->getHandle(), "PRAGMA cache_spill=65536", nullptr, nullptr, nullptr);
 	try {
 		db->exec("SAVEPOINT bmsclear");
 		SQLite::Statement up(*db, "UPDATE steps SET BMSCLEAR=? WHERE id=? AND CHARTKEY=?");
@@ -149,6 +175,7 @@ SongCacheIndex::FlushBMSClear() const
 		} catch (std::exception&) {
 		}
 	}
+	sqlite3_exec(db->getHandle(), "PRAGMA cache_spill=1", nullptr, nullptr, nullptr);
 }
 
 void
@@ -467,18 +494,8 @@ SongCacheIndex::InsertSteps(Steps* pSteps, int64_t songID) const
 					 serializednd.data(),
 					 static_cast<int>(serializednd.size() * sizeof(NoteInfo)));
 	insertSteps.bind(stepsIndex++, static_cast<int64_t>(songID));
-	// the BMS clear calc, from the same notes the cache keeps
-	if (IsBMSClearSteps(pSteps) && !ClearCalcCurrent(pSteps))
-		pSteps->bmsClear =
-		  ClearCalcOf(pSteps, serializednd, BMSTotalOf(pSteps));
-	// the O2Jam level from the full notes (long note ends too), which are
-	// only here while the song file is read
-	if (pSteps->m_StepsType == StepsType_kb7_single &&
-		pSteps->bmsClear.version != 0 &&
-		pSteps->bmsClear.o2Version != O2JamCalc::Version()) {
-		pSteps->bmsClear.o2Level = O2JamCalc::Level(nd, td, 1.F);
-		pSteps->bmsClear.o2Version = O2JamCalc::Version();
-	}
+	// (nothing left to do here when CacheSong has already done it)
+	UpdateClearCalc(pSteps, nd, serializednd);
 	insertSteps.bind(stepsIndex++, BMSClearCalc::ToString(pSteps->bmsClear));
 	try {
 		insertSteps.exec();
@@ -492,6 +509,15 @@ bool
 SongCacheIndex::CacheSong(Song& song, const std::string& dir) const
 {
 	Locator::getLogger()->debug("Caching song {}", dir);
+	// the calcs take most of the time here, so they run before the lock: the
+	// other loading threads would wait for them
+	for (auto* steps : song.GetStepsToSave()) {
+		if (steps->m_StepsType >= NUM_StepsType || steps->GetChartKey().empty())
+			continue;
+		NoteData nd;
+		steps->GetNoteData(nd);
+		UpdateClearCalc(steps, nd, nd.SerializeNoteData2(steps->GetTimingData()));
+	}
 	// songs read from disk are cached by several loading threads at once: the
 	// song, timing and steps rows of one song are written together, else
 	// sqlite3_last_insert_rowid can give the row of another thread's insert
@@ -838,6 +864,9 @@ SongCacheIndex::DropSongsToReadAgain(bool wide) const
 	SQLite::Statement mixed(*db, "SELECT count(*) FROM songs WHERE " + cond);
 	mixed.executeStep();
 	const auto mixedCount = mixed.getColumn(0).getInt();
+	// O2Jam charts: one can have its own music file now (253)
+	cond += " OR ID IN (SELECT SONGID FROM steps WHERE "
+			"lower(STEPFILENAME) LIKE '%.ojn')";
 	if (wide) {
 		std::string types;
 		FOREACH_ENUM(StepsType, st)
@@ -898,6 +927,7 @@ SongCacheIndex::OpenDB()
 		}
 		const unsigned int cacheVersion = qDBInfo.getColumn(1);
 		if (cacheVersion == CACHE_DB_VERSION ||
+			cacheVersion == CACHE_DB_VERSION_OJN_MUSIC ||
 			cacheVersion == CACHE_DB_VERSION_UNLOCKED ||
 			cacheVersion == CACHE_DB_VERSION_LOST_COLUMN) {
 			// caches from before the BMS clear calc was built in: add its
@@ -971,7 +1001,7 @@ SongCacheIndex::LoadHyperCache(LoadingWindow* ld,
 
 		while (query.executeStep()) {
 			auto* s = new Song;
-			auto songID = SongFromStatement(s, query);
+			auto songID = SongFromStatement(s, query, *db);
 			hyperCache[songID.first] = s;
 			lastDir = songID.first;
 			lastDir = lastDir.substr(0, lastDir.find_last_of('/'));
@@ -1036,75 +1066,96 @@ SongCacheIndex::LoadCache(
 	}
 	cache.reserve(count);
 	auto fivePercent = std::max(count / 100 * 5, 1);
-	const unsigned int threads = std::thread::hardware_concurrency();
-	const unsigned int limit =
-	  std::ceil(static_cast<float>(count) / static_cast<float>(threads));
+
+	/* The songs are handed out in small parts, a thread takes the next one when
+	 * it's done with its last: after a calc update the charts that take long to
+	 * work out are often next to each other (a DP pack), and used to be left to
+	 * one or two threads. */
+	const auto songsPerPart = 64;
+	std::vector<int64_t> partStart; // the first song ID of each part
+	try {
+		SQLite::Statement ids(*db, "SELECT ID FROM songs ORDER BY ID");
+		for (auto i = 0; ids.executeStep(); i++)
+			if (i % songsPerPart == 0)
+				partStart.push_back(ids.getColumn(0).getInt64());
+	} catch (std::exception& e) {
+		Locator::getLogger()->warn("Error reading cache: {}", e.what());
+	}
+	partStart.push_back(std::numeric_limits<int64_t>::max());
+	const auto parts = partStart.size() - 1;
+	const unsigned int threads = std::clamp<size_t>(
+	  std::thread::hardware_concurrency(), 1, std::max<size_t>(parts, 1));
+
+	/* Each thread reads through its own connection. On a shared one sqlite lets
+	 * only one of them in at a time. Changes that aren't committed yet (the cache
+	 * was just updated from an older version) can only be seen on the connection
+	 * they were made on, so that one start goes the old way. */
+	const auto ownConnections =
+	  sqlite3_txn_state(db->getHandle(), nullptr) != SQLITE_TXN_WRITE;
 
 	ThreadData data;
 	std::atomic<bool> abort(false);
-	auto threadCallback =
-	  [&data, fivePercent, &abort](
-		int limit,
-		int offset,
-		std::vector<std::pair<std::pair<std::string, unsigned int>, Song*>*>* cachePart,
-		int index) {
-		  auto counter = 0;
-		  auto lastUpdate = 0;
-		  try {
-			  SQLite::Statement query(*SONGINDEX->db,
-									  "SELECT * FROM songs LIMIT " +
-										std::to_string(limit) + " OFFSET " +
-										std::to_string(offset));
-			  while (query.executeStep()) {
-				  if (abort) {
-					  return;
-				  }
-				  auto* s = new Song;
-				  auto songID = SONGINDEX->SongFromStatement(s, query);
-				  cachePart->emplace_back(
-					new std::pair<std::pair<std::string, unsigned int>, Song*>(songID,
-																	 s));
-				  // this is a song directory. Load a new song.
-				  counter++;
-				  if (counter % fivePercent == 0) {
-					  data._progress += counter - lastUpdate;
-					  lastUpdate = counter;
-					  data.setUpdated(true);
-				  }
-			  }
-		  } catch (std::exception& e) {
-			  Locator::getLogger()->warn(
-				"Error reading cache - ABORTING. Error: {}", e.what());
-			  if (abort)
-				  return;
-			  abort = true;
-			  data.setUpdated(true);
-			  SONGINDEX->ResetDB();
-			  return;
-		  }
-		  Locator::getLogger()->info("LoadCache Thread {} Finished", index);
-		  data._threadsFinished++;
-		  data.setUpdated(true);
-	  };
-	std::vector<std::thread> threadpool;
+	std::atomic<size_t> nextPart(0);
 	std::vector<
 	  std::vector<std::pair<std::pair<std::string, unsigned int>, Song*>*>>
-	  cacheParts;
-	cacheParts.reserve(threads);
-	for (unsigned int i = 0; i < threads; i++)
-		cacheParts.emplace_back(
-		  std::vector<
-			std::pair<std::pair<std::string, unsigned int>, Song*>*>());
+	  cacheParts(parts);
+	auto threadCallback = [&](int index) {
+		auto counter = 0;
+		auto lastUpdate = 0;
+		try {
+			std::unique_ptr<SQLite::Database> own;
+			if (ownConnections)
+				own = std::make_unique<SQLite::Database>(
+				  FILEMAN->ResolvePath(CACHE_DB),
+				  SQLite::OPEN_READONLY | SQLITE_OPEN_NOMUTEX);
+			auto& from = own != nullptr ? *own : *SONGINDEX->db;
+			SQLite::Statement query(
+			  from, "SELECT * FROM songs WHERE ID>=? AND ID<? ORDER BY ID");
+			for (size_t part; (part = nextPart++) < parts;) {
+				query.reset();
+				query.bind(1, partStart[part]);
+				query.bind(2, partStart[part + 1]);
+				while (query.executeStep()) {
+					if (abort) {
+						return;
+					}
+					auto* s = new Song;
+					auto songID = SONGINDEX->SongFromStatement(s, query, from);
+					cacheParts[part].emplace_back(
+					  new std::pair<std::pair<std::string, unsigned int>,
+									Song*>(songID, s));
+					// this is a song directory. Load a new song.
+					counter++;
+					if (counter % fivePercent == 0) {
+						data._progress += counter - lastUpdate;
+						lastUpdate = counter;
+						data.setUpdated(true);
+					}
+				}
+			}
+		} catch (std::exception& e) {
+			Locator::getLogger()->warn(
+			  "Error reading cache - ABORTING. Error: {}", e.what());
+			abort = true;
+			data.setUpdated(true);
+			return;
+		}
+		Locator::getLogger()->info("LoadCache Thread {} Finished", index);
+		data._threadsFinished++;
+		data.setUpdated(true);
+	};
+	std::vector<std::thread> threadpool;
 	threadpool.reserve(threads);
 	for (unsigned int i = 0; i < threads; i++)
-		threadpool.emplace_back(
-		  std::thread(threadCallback, limit, i * limit, &(cacheParts[i]), i));
+		threadpool.emplace_back(std::thread(threadCallback, i));
 	Locator::getLogger()->info("LoadCache Started {} Threads", threads);
 	while (data._threadsFinished < static_cast<int>(threads)) {
 		data.waitForUpdate();
 		if (abort) {
 			for (auto& thread : threadpool)
 				thread.join();
+			// (only now: the other threads were still reading it)
+			SONGINDEX->ResetDB();
 			return;
 		}
 		if (ld != nullptr) {
@@ -1228,7 +1279,9 @@ SongCacheIndex::FinishTransaction()
 }
 
 inline std::pair<std::string, int>
-SongCacheIndex::SongFromStatement(Song* song, SQLite::Statement& query) const
+SongCacheIndex::SongFromStatement(Song* song,
+								  SQLite::Statement& query,
+								  SQLite::Database& from) const
 {
 	// SSC::StepsTagInfo reused_steps_info(&*song, &out, dir, true);
 	SSCLoader loader;
@@ -1392,7 +1445,7 @@ SongCacheIndex::SongFromStatement(Song* song, SQLite::Statement& query) const
 		Steps* pNewNotes = nullptr;
 
 		SQLite::Statement qSteps(
-		  *db, "SELECT * FROM steps WHERE SONGID=" + std::to_string(songid));
+		  from, "SELECT * FROM steps WHERE SONGID=" + std::to_string(songid));
 
 		while (qSteps.executeStep()) {
 			auto stepsIndex = 0;
@@ -1447,7 +1500,7 @@ SongCacheIndex::SongFromStatement(Song* song, SQLite::Statement& query) const
 				int timingID = qSteps.getColumn(stepsIndex++);
 				auto timingIndex = 1; // Skip the first value, the id
 				SQLite::Statement qTiming(
-				  *db,
+				  from,
 				  "SELECT * FROM timingdatas WHERE ID=" +
 					std::to_string(timingID));
 				if (qTiming.executeStep()) {
@@ -1646,7 +1699,7 @@ SongCacheIndex::LoadSongFromCache(Song* song, const std::string& dir)
 		if (!query.executeStep())
 			return false;
 
-		SongFromStatement(song, query);
+		SongFromStatement(song, query, *db);
 	} catch (std::exception& e) {
 		Locator::getLogger()->error("Error reading song {} from cache: {}", dir.c_str(), e.what());
 		ResetDB();

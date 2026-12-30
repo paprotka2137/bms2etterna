@@ -30,6 +30,7 @@
 #include "Etterna/Singletons/FilterManager.h"
 #include "Etterna/Singletons/GameState.h"
 #include "Etterna/Actor/Gameplay/LifeMeterBar.h"
+#include <cmath>
 #include <RageUtil/Sound/RageSound.h>
 
 #include <algorithm>
@@ -315,7 +316,8 @@ Song::GetSongFilePath() const
 
 /* Hack: This should be a parameter to TidyUpData, but I don't want to pull
  * in <set> into Song.h, which is heavily used. */
-static std::set<std::string> BlacklistedImages;
+// (songs load on several threads, each fills it anew for its song)
+static thread_local std::set<std::string> BlacklistedImages;
 
 /* If PREFSMAN->m_bFastLoad is true, always load from cache if possible.
  * Don't read the contents of sDir if we can avoid it. That means we can't
@@ -324,6 +326,22 @@ static std::set<std::string> BlacklistedImages;
  */
 bool
 Song::LoadFromSongDir(std::string sDir, Calc* calc)
+{
+	/* Songs come from anywhere, and are read in threads where an exception
+	 * nobody catches ends the game. Whatever a broken file sets off, it only
+	 * costs that song. */
+	const RageException::RecoverableScope recoverable;
+	try {
+		return ReadFromSongDir(sDir, calc);
+	} catch (const std::exception& e) {
+		Locator::getLogger()->warn(
+		  "Song {} is broken and was left out: {}", sDir, e.what());
+	}
+	return false;
+}
+
+bool
+Song::ReadFromSongDir(std::string sDir, Calc* calc)
 {
 	//	LOG->Trace( "Song::LoadFromSongDir(%s)", sDir.c_str() );
 	ASSERT_M(!sDir.empty(), "Songs can't be loaded from an empty directory!");
@@ -377,7 +395,22 @@ Song::LoadFromSongDir(std::string sDir, Calc* calc)
 		*/
 	}
 
+	if (m_vpSteps.empty()) {
+		Locator::getLogger()->warn(
+		  "Song {} has no charts that can be read; ignored.", sDir);
+		return false;
+	}
+
 	TidyUpData(false, true, calc);
+
+	if (m_vpSteps.empty())
+		return false;
+
+	// (before it's saved: from the cache it would come back next time)
+	if (!m_bHasMusic) {
+		Locator::getLogger()->warn("Song {} has metadata but no music; ignored.", sDir);
+		return false; // don't load this song
+	}
 
 	// save a cache file so we don't have to parse it all over again next
 	// time
@@ -385,10 +418,6 @@ Song::LoadFromSongDir(std::string sDir, Calc* calc)
 
 	FinalizeLoading();
 
-	if (!m_bHasMusic) {
-		Locator::getLogger()->warn("Song {} has metadata but no music; ignored.", sDir);
-		return false; // don't load this song
-	}
 	return true; // do load this song
 }
 
@@ -458,7 +487,7 @@ Song::ReloadFromSongDir(const std::string& sDir)
 
 	/* Then we copy as many Steps as possible on top of the old pointers.
 	 * The only pointers that change are pointers to Steps that are not in
-	 * the reverted file, which we delete, and pointers to Steps that are in
+	 * the reverted file, which we drop, and pointers to Steps that are in
 	 * the reverted file but not the original *this, which we create new
 	 * copies of. We have to go through these hoops because many places
 	 * assume the Steps pointers don't change - even though there are other
@@ -468,8 +497,10 @@ Song::ReloadFromSongDir(const std::string& sDir)
 		id.FromSteps(vOldStep);
 		auto itNew = mNewSteps.find(id);
 		if (itNew == mNewSteps.end()) {
-			// This stepchart didn't exist in the file we reverted from
-			delete vOldStep;
+			// This stepchart didn't exist in the file we reverted from.
+			// It's out of the song but not deleted: it can be the current
+			// chart, and the screens and the theme's Lua can still hold it.
+			continue;
 		} else {
 			auto* OldSteps = vOldStep;
 			*OldSteps = *(itNew->second);
@@ -507,16 +538,15 @@ Song::ReloadFromSongDir(const std::string& sDir)
 	return true;
 }
 
-// Check if the music file actually exists, if not, reload from disk, and if
-// that fails, just crash - Terra
+// Check if the music file actually exists, if not, reload from disk. If that
+// fails too, the song plays without music.
 void
 Song::ReloadIfNoMusic()
 {
 	const auto sMusicPath = GetMusicPath();
 	if (sMusicPath.empty() || !DoesFileExist(sMusicPath)) {
-		ASSERT_M(ReloadFromSongDir(),
-				 "No music, so tried to reload from song dir but "
-				 "ReloadFromSongDir failed");
+		if (!ReloadFromSongDir())
+			Locator::getLogger()->warn("{} has no music any more", GetSongDir());
 	}
 }
 
@@ -1097,6 +1127,14 @@ Song::ReCalculateRadarValuesAndLastSecond(bool fromCache,
 	auto localLast = this->specifiedLastSecond;
 
 	if (duringCache) {
+		// a BPM of 0 or nearly 0 and the like: notes that never come, which
+		// nothing that shows or plays a chart can handle
+		std::vector<Steps*> unplayable;
+		const auto possible = [](float second) {
+			const auto day = 24.F * 60.F * 60.F;
+			return std::isfinite(second) && std::abs(second) < day;
+		};
+
 		for (auto& n : m_vpSteps) {
 			// Cache etterna stuff and 'radar values'
 
@@ -1112,11 +1150,23 @@ Song::ReCalculateRadarValuesAndLastSecond(bool fromCache,
 			// string with a compressed format for both cache and internal
 			// use but not yet
 			n->CalcEtternaMetadata(calc);
+			if (!possible(n->firstsecond) || !possible(n->lastsecond)) {
+				unplayable.push_back(n);
+				continue;
+			}
 			n->CalculateRadarValues();
 
 			// calculate lastSecond
 			localFirst = std::min(localFirst, n->firstsecond);
 			localLast = std::max(localLast, n->lastsecond);
+		}
+
+		for (auto* n : unplayable) {
+			Locator::getLogger()->warn(
+			  "A chart in {} has notes at impossible times (its BPMs or stops "
+			  "are broken) and was left out.",
+			  GetSongDir());
+			DeleteSteps(n);
 		}
 	}
 

@@ -1,4 +1,5 @@
 #include "Etterna/Globals/global.h"
+#include "RageUtil/Misc/RageTimer.h"
 #include "archutils/Win32/AppInstance.h"
 #include "archutils/Win32/DirectXHelpers.h"
 #include "archutils/Win32/ErrorStrings.h"
@@ -784,10 +785,10 @@ InputHandler_DInput::Update()
 
 	for (unsigned i = 0; i < Devices.size(); ++i) {
 		if (!Devices[i].buffered) {
-			UpdatePolled(Devices[i], std::chrono::steady_clock::now());
+			UpdatePolled(Devices[i], RageTimer::Now());
 		} else if (!m_InputThread.IsCreated()) {
 			// If we have an input thread, it'll handle buffered devices.
-			UpdateBuffered(Devices[i], std::chrono::steady_clock::now());
+			UpdateBuffered(Devices[i], RageTimer::Now());
 		}
 	}
 
@@ -861,7 +862,7 @@ InputHandler_DInput::InputThreadMain()
 
 			/* Update devices even if no event was triggered, since this also
 			 * checks for focus loss. */
-			auto now = std::chrono::steady_clock::now();
+			auto now = RageTimer::Now();
 			for (unsigned i = 0; i < BufferedDevices.size(); ++i)
 				UpdateBuffered(*BufferedDevices[i], now);
 		}

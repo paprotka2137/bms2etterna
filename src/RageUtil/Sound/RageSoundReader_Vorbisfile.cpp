@@ -146,11 +146,8 @@ RageSoundReader_Vorbisfile::GetLength() const
 #else
 	auto len = static_cast<int>(ov_time_total(vf, -1) * 1000);
 #endif
-	if (len == OV_EINVAL)
-		RageException::Throw("RageSoundReader_Vorbisfile::GetLength: "
-							 "ov_time_total returned OV_EINVAL.");
-
-	return len;
+	// a negative length: the file is broken
+	return len < 0 ? -1 : len;
 }
 
 int
@@ -229,18 +226,26 @@ RageSoundReader_Vorbisfile::Read(float* buf, int iFrames)
 				auto vi = ov_info(vf, -1);
 				ASSERT(vi != NULL);
 
-				if (static_cast<unsigned>(vi->channels) != channels)
-					RageException::Throw("File \"%s\" changes channel count "
-										 "from %i to %i; not supported.",
-										 filename.c_str(),
-										 channels,
-										 static_cast<int>(vi->channels));
+				if (static_cast<unsigned>(vi->channels) != channels) {
+					SetError(ssprintf("\"%s\" changes channel count "
+									  "from %i to %i; not supported.",
+									  filename.c_str(),
+									  channels,
+									  static_cast<int>(vi->channels)));
+					return RageSoundReader::RSRERROR;
+				}
 			}
 
 			if (ret == OV_HOLE)
 				continue;
 			if (ret == OV_EBADLINK) {
 				SetError(ssprintf("Read: OV_EBADLINK"));
+				return RageSoundReader::RSRERROR;
+			}
+
+			// any other error stays: asking again would never end
+			if (ret < 0) {
+				SetError(ov_ssprintf(ret, "Read failed"));
 				return RageSoundReader::RSRERROR;
 			}
 

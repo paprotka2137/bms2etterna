@@ -1,4 +1,5 @@
 #include "Etterna/Globals/global.h"
+#include "RageUtil/Misc/RageTimer.h"
 #include "Etterna/Actor/Base/ActorUtil.h"
 #include "Etterna/Models/Misc/InputEventPlus.h"
 #include "Etterna/Singletons/InputMapper.h"
@@ -400,7 +401,7 @@ Screen::PassInputToLua(const InputEventPlus& input)
 	Lua* L = LUA->Get();
 
 	std::chrono::duration<float> timeDelta =
-	  std::chrono::steady_clock::now() - input.DeviceI.ts;
+	  RageTimer::Now() - input.DeviceI.ts;
 	float inputAgo = timeDelta.count();
 
 	// Construct the table once, and reuse it.

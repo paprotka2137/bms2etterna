@@ -4,6 +4,7 @@
 #include "Etterna/Globals/global.h"
 #include "Etterna/Singletons/PrefsManager.h"
 
+#include <algorithm>
 #include <mutex>
 #include <atomic>
 #include <thread>
@@ -107,6 +108,54 @@ parallelExecution(std::vector<T> vec,
 	for (auto& thread : threadpool)
 		thread.join();
 }
+/** @brief How many threads to load things with (the ThreadsToUse preference). */
+inline auto
+loadingThreadCount() -> int
+{
+	const auto cores =
+	  std::max(static_cast<int>(std::thread::hardware_concurrency()), 1);
+	const int wanted = PREFSMAN->ThreadsToUse;
+	return wanted <= 0 ? cores : std::min(wanted, cores);
+}
+
+/** @brief Does count jobs on several threads, each thread taking the next job
+ * when it's done with one. Better than parallelExecution when some jobs take
+ * much longer than others: that one splits the work up front, so a thread
+ * with the long ones is still going when the others have finished.
+ *
+ * makeWorker is called once in every thread, for what the thread keeps
+ * between jobs, and returns the function that does job i. update is called
+ * now and then in the calling thread with the number of jobs done. */
+inline void
+parallelJobs(size_t count,
+			 const std::function<void(int)>& update,
+			 const std::function<std::function<void(size_t)>()>& makeWorker)
+{
+	const auto threads =
+	  std::min(static_cast<size_t>(loadingThreadCount()), count);
+	std::atomic<size_t> next{ 0 };
+	ThreadData data;
+	std::vector<std::thread> pool;
+	pool.reserve(threads);
+	for (size_t t = 0; t < threads; t++)
+		pool.emplace_back([&] {
+			const auto work = makeWorker();
+			for (auto i = next++; i < count; i = next++) {
+				work(i);
+				data._progress++;
+			}
+			data._threadsFinished++;
+			data.setUpdated(true);
+		});
+	while (data._threadsFinished < static_cast<int>(threads)) {
+		data.waitForUpdate();
+		update(data._progress);
+		data.setUpdated(false);
+	}
+	for (auto& thread : pool)
+		thread.join();
+}
+
 template<typename T>
 void
 parallelExecution(std::vector<T> vec,

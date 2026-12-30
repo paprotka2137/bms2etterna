@@ -1,4 +1,5 @@
 #include "Etterna/Globals/global.h"
+#include "RageUtil/Misc/RageTimer.h"
 #include "Etterna/Models/Misc/Foreach.h"
 #include "Etterna/Models/Misc/GameInput.h"
 #include "InputFilter.h"
@@ -219,7 +220,7 @@ InputFilter::ButtonPressed(const DeviceInput& di)
 
 	// Flush any delayed input, like Update() (in case Update() isn't being
 	// called).
-	auto now = std::chrono::steady_clock::now();
+	auto now = RageTimer::Now();
 	CheckButtonChange(bs, di, now);
 
 	bs.m_DeviceInput = di;
@@ -260,7 +261,7 @@ InputFilter::ResetDevice(InputDevice device)
 		const DeviceButtonPair& db = b.first;
 		if (db.device == device)
 			ButtonPressed(DeviceInput(
-			  device, db.button, 0, std::chrono::steady_clock::now()));
+			  device, db.button, 0, RageTimer::Now()));
 	}
 }
 
@@ -342,7 +343,7 @@ InputFilter::MakeButtonStateList(std::vector<DeviceInput>& aInputOut) const
 void
 InputFilter::Update(float fDeltaTime)
 {
-	auto now = std::chrono::steady_clock::now();
+	auto now = RageTimer::Now();
 
 	INPUTMAN->Update();
 
@@ -452,7 +453,7 @@ InputFilter::GetSecsHeld(const DeviceInput& di,
 		return 0;
 
 	std::chrono::duration<float> inputLength =
-	  std::chrono::steady_clock::now() - pDI->ts;
+	  RageTimer::Now() - pDI->ts;
 	return inputLength.count();
 }
 

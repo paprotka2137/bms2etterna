@@ -9,7 +9,10 @@
 --  * 7K:  keys 1 3 5 7 white, 2 4 6 lime
 --  * 9K:  keys 1-9 alternate white/lime (1 3 5 7 9 white, 2 4 6 8 lime)
 --  * 10K: per side keys 1 3 5 white, 2 4 lime
---  * DP:  per side as 7K, plus red scratch notes and LNs on the outer lanes
+--  * DP (double14): the LR2 DP skin's colours (lr2skin): per side keys
+--    1 3 5 7 white, 2 4 6 blue ("DPBlue" files), red scratch notes on the outer lanes
+--  * LN bodies are the dark grey of paprotka-grey-ln (88,88,88) in every keymode;
+--    only the DP scratch LN stays dark red
 
 local ret = ... or {}
 
@@ -70,6 +73,24 @@ local function isBlank(l)
 		or l:find("tail", 1, true) ~= nil
 end
 
+-- DP styles follow the LR2 DP skin's colours: the lime keys become LR2 blue.
+-- The style is read when the notefield loads its columns (as lr2skin's 9K check).
+local dpStyles = { double14 = true }
+function ret.IsDP()
+	local ok, name = pcall(function()
+		return GAMESTATE:GetCurrentStyle():GetName()
+	end)
+	return ok and dpStyles[name] == true
+end
+
+function ret.LaneColor(sButton)
+	local c = ret.ColumnColor[sButton] or "White"
+	if c == "Blue" and ret.IsDP() then
+		return "DPBlue"
+	end
+	return c
+end
+
 ret.Redir = function(sButton, sElement)
 	local e = redir[sElement:lower()]
 	if not e then
@@ -83,7 +104,7 @@ ret.Redir = function(sButton, sElement)
 		end
 		return "Fallback", e
 	end
-	return ret.ColumnColor[sButton] or "White", e
+	return ret.LaneColor(sButton), e
 end
 
 local function func()

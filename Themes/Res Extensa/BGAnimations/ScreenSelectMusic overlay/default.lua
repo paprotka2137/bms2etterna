@@ -307,6 +307,8 @@ if ecfn then
 	-- the DP calc's debug view, F5 on a DP chart
 	t[#t + 1] = LoadActor(THEME:GetPathB("", "_dpcalcdebug"))
 end
+-- the game's settings without leaving the screen (Ctrl+O)
+t[#t + 1] = LoadActor("settings")
 t[#t + 1] = LoadActor("../_cursor")
 t[#t + 1] = LoadActor("../_halppls")
 

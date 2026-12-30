@@ -625,8 +625,9 @@ SMLoader::ProcessBPMsAndStops(TimingData& out,
 //						 this->GetSongTitle(),
 //						 "has no valid BPMs.  Defaulting to 60.");
 		} else {
-			// Yep.  Get the next BPM.
-			ibpm++;
+			// Yep.  Get the next BPM. (With only one, it's that one.)
+			if (ibpm + 1 != ibpmend)
+				ibpm++;
 			bpm = ibpm->second;
 //			LOG->UserLog("Song file",
 //						 this->GetSongTitle(),
@@ -932,12 +933,6 @@ SMLoader::ProcessSpeeds(TimingData& out,
 	for (auto& s1 : vs1) {
 		std::vector<std::string> vs2;
 		split(s1, "=", vs2);
-
-		if (vs2[0].c_str() == nullptr &&
-			vs2.size() == 2) // First one always seems to have 2.
-		{
-			vs2.emplace_back("0");
-		}
 
 		if (vs2.size() == 3) // use beats by default.
 		{
@@ -1308,6 +1303,11 @@ SMLoader::TidyUpData(Song& song, bool bFromCache)
 	 */
 	auto& bg = song.GetBackgroundChanges(BACKGROUND_LAYER_1);
 	if (!bg.empty()) {
+		// (no beat can be worked out without a BPM, and a broken file can have
+		// none; it gets the default one here instead of later)
+		if (song.m_SongTiming.GetTimingSegments(SEGMENT_BPM).empty())
+			song.m_SongTiming.TidyUpData(false);
+
 		/* BGChanges have been sorted. On the odd chance that a BGChange exists
 		 * with a very high beat, search the whole list. */
 		auto bHasNoSongBgTag = false;

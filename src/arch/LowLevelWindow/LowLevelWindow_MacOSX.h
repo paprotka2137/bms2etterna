@@ -6,7 +6,6 @@
 #include <objc/objc.h>
 
 typedef const struct __CFDictionary* CFDictionaryRef;
-typedef uint32_t CGDirectDisplayID;
 
 class LowLevelWindow_MacOSX : public LowLevelWindow
 {
@@ -15,8 +14,6 @@ class LowLevelWindow_MacOSX : public LowLevelWindow
 	id m_WindowDelegate;
 	id m_Context;
 	id m_BGContext;
-	CFDictionaryRef m_CurrentDisplayMode;
-	CGDirectDisplayID m_DisplayID;
 
   public:
 	LowLevelWindow_MacOSX();
@@ -40,8 +37,6 @@ class LowLevelWindow_MacOSX : public LowLevelWindow
 	void BeginConcurrentRendering();
 
   private:
-	void ShutDownFullScreen();
-	int ChangeDisplayMode(const VideoModeParams& p);
 	void SetActualParamsFromMode(CFDictionaryRef mode);
 };
 

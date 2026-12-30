@@ -796,15 +796,16 @@ end
 
 -- beatoraja gauge graph colors
 local gaugeBG = {
-	Easy = {color("#004444aa"), color("#440000aa")},
-	Groove = {color("#004400aa"), color("#440000aa")},
+	-- EASY green and GROOVE blue, like the gauge in play and the clear lamps
+	Easy = {color("#004400aa"), color("#440000aa")},
+	Groove = {color("#002244aa"), color("#440000aa")},
 	Hard = {color("#440000aa"), color("#440000aa")},
 	ExHard = {color("#444400aa"), color("#444400aa")},
 	Death = {color("#444444aa"), color("#444444aa")},
 }
 local gaugeLine = {
-	Easy = {color("#00ffff"), color("#ff0000")},
-	Groove = {color("#00ff00"), color("#ff0000")},
+	Easy = {color("#00ff00"), color("#ff0000")},
+	Groove = {color("#3399ff"), color("#ff0000")},
 	Hard = {color("#ff0000"), color("#ff0000")},
 	ExHard = {color("#ffff00"), color("#ffff00")},
 	Death = {color("#cccccc"), color("#cccccc")},

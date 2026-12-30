@@ -342,7 +342,16 @@ Steps::Decompress()
 	if (!m_sFilename.empty() && m_sNoteDataCompressed.empty()) {
 		// We have NoteData on disk and not in memory. Load it.
 		HitchProf::Timer profFile("  notes from file", 1.0);
-		if (!this->GetNoteDataFromSimfile()) {
+		auto loaded = false;
+		try {
+			// the file can have changed since the song was loaded
+			const RageException::RecoverableScope recoverable;
+			loaded = this->GetNoteDataFromSimfile();
+		} catch (const std::exception& e) {
+			Locator::getLogger()->warn(
+			  "\"{}\" is broken: {}", m_sFilename, e.what());
+		}
+		if (!loaded) {
             Locator::getLogger()->warn("Couldn't load the {} chart's NoteData from \"{}\"",
 					  DifficultyToString(m_Difficulty).c_str(),
 					  m_sFilename.c_str());
@@ -350,6 +359,11 @@ Steps::Decompress()
 		}
 
 		profFile.Stop();
+		// some loaders (.ojn, .bms, .osu) give the notes themselves, not .sm
+		// text: writing them as text to read them back changes nothing
+		if (m_bNoteDataIsFilled) {
+			return;
+		}
 		HitchProf::Timer profSM("  notes to sm text", 1.0);
 		this->GetSMNoteData(m_sNoteDataCompressed);
 	}
@@ -738,6 +752,21 @@ Steps::SetCachedRadarValues(const RadarValues& rv)
 	m_bAreCachedRadarValuesJustLoaded = true;
 }
 
+// The last second the NPS graphs go to. A broken chart can have no notes, notes
+// before 0, or notes at times no graph can hold (then it ends at a day).
+static auto
+LastNPSInterval(const std::vector<float>& etaner,
+				const std::map<int, int>& intervals_to_counts,
+				float rate) -> int
+{
+	const auto longest = 24 * 60 * 60;
+	const auto last = etaner.empty() ? 0.F : etaner.back() / rate;
+	auto sz = last > 0.F ? static_cast<int>(std::min<float>(last, longest)) : 0;
+	if (!intervals_to_counts.empty())
+		sz = std::max(sz, intervals_to_counts.rbegin()->first);
+	return std::min(sz, longest);
+}
+
 auto
 Steps::GetNPSVector(const NoteData& nd,
 					const std::vector<float>& etaner,
@@ -755,18 +784,12 @@ Steps::GetNPSVector(const NoteData& nd,
 		}
 	}
 
-	auto sz = 0;
-	if (intervals_to_counts.size() > 0) {
-		sz = std::max(static_cast<int>(etaner.back() / rate),
-					  intervals_to_counts.rbegin()->first);
-	} else {
-		sz = static_cast<int>(etaner.back() / rate);
-	}
+	const auto sz = LastNPSInterval(etaner, intervals_to_counts, rate);
 	std::vector<int> doot(sz + 1);
 	for (const auto& p : intervals_to_counts) {
-		if (p.first < 0) {
+		if (p.first < 0 || p.first > sz) {
 			Locator::getLogger()->error(
-			  "BAD FILE PRODUCED NEGATIVE ETANER itv {}", p.first);
+			  "BAD FILE PRODUCED IMPOSSIBLE ETANER itv {}", p.first);
 			continue;
 		}
 		doot[p.first] = p.second;
@@ -794,18 +817,12 @@ Steps::GetNPSVectorForType(const NoteData& nd,
 		}
 	}
 
-	auto sz = 0;
-	if (intervals_to_counts.size() > 0) {
-		sz = std::max(static_cast<int>(etaner.back() / rate),
-					  intervals_to_counts.rbegin()->first);
-	} else {
-		sz = static_cast<int>(etaner.back() / rate);
-	}
+	const auto sz = LastNPSInterval(etaner, intervals_to_counts, rate);
 	std::vector<int> doot(sz + 1);
 	for (const auto& p : intervals_to_counts) {
-		if (p.first < 0) {
+		if (p.first < 0 || p.first > sz) {
 			Locator::getLogger()->error(
-			  "BAD FILE PRODUCED NEGATIVE ETANER itv {}", p.first);
+			  "BAD FILE PRODUCED IMPOSSIBLE ETANER itv {}", p.first);
 			continue;
 		}
 		doot[p.first] = p.second;
@@ -878,19 +895,13 @@ Steps::GetCNPSVector(const NoteData& nd,
 		}
 	}
 
-	auto sz = 0;
-	if (intervals_to_counts.size() > 0) {
-		sz = std::max(static_cast<int>(etaner.back() / rate),
-					  intervals_to_counts.rbegin()->first);
-	} else {
-		sz = static_cast<int>(etaner.back() / rate);
-	}
+	const auto sz = LastNPSInterval(etaner, intervals_to_counts, rate);
 	
 	std::vector<int> doot(sz + 1);
 	for (const auto& p : intervals_to_counts) {
-		if (p.first < 0) {
+		if (p.first < 0 || p.first > sz) {
 			Locator::getLogger()->error(
-			  "BAD FILE PRODUCED NEGATIVE ETANER itv {}", p.first);
+			  "BAD FILE PRODUCED IMPOSSIBLE ETANER itv {}", p.first);
 			continue;
 		}
 		doot[p.first] = p.second;
@@ -907,6 +918,67 @@ Steps::GetCNPSVector(const NoteData& nd,
 #include "Etterna/Models/BMS/BMSClearCalc.h"
 #include <unordered_map>
 #include "Etterna/Actor/Gameplay/LifeMeterBar.h"
+
+// "<chart key>@<rate in hundredths>", for the BMS calcs' caches of numbers
+// worked out per chart and rate
+static auto
+ChartRateKey(const Steps* steps, float rate) -> std::string
+{
+	return steps->GetChartKey() + "@" +
+		   std::to_string(static_cast<int>(std::lround(rate * 100)));
+}
+
+// The BMS or DP clear calc's numbers for a chart at a rate: the song cache's
+// at 1.0x when they come from the calc in the game (cachedIsCurrent), else
+// worked out once per chart and rate from its notes (compute is the calc's
+// Compute)
+template<typename Compute>
+static auto
+ClearCalcAtRate(Steps* p,
+				float rate,
+				bool cachedIsCurrent,
+				std::unordered_map<std::string, BMSClearResult>& cache,
+				Compute compute) -> const BMSClearResult*
+{
+	if (std::lround(rate * 100) == 100 && cachedIsCurrent) {
+		return &p->bmsClear;
+	}
+	const auto key = ChartRateKey(p, rate);
+	auto it = cache.find(key);
+	if (it == cache.end()) {
+		NoteData nd;
+		p->GetNoteData(nd);
+		const auto rows = nd.SerializeNoteData2(p->GetTimingData());
+		std::string source;
+		const auto total = LifeMeterBar::GetBMSTotal(p->m_pSong, p, source);
+		it = cache.emplace(key, compute(rows, total, rate)).first;
+	}
+	return &it->second;
+}
+
+// a clear calc's numbers for Lua: version, {EASY, GROOVE, HARD (ln) skill}
+// (nil when the chart has too few notes to rate); nil alone when they were
+// never worked out
+static auto
+PushClearCalcSkills(lua_State* L, const BMSClearResult& r) -> int
+{
+	if (r.version == 0) {
+		lua_pushnil(L);
+		return 1;
+	}
+	lua_pushnumber(L, r.version);
+	if (!r.rated) {
+		lua_pushnil(L);
+		return 2;
+	}
+	lua_createtable(L, 3, 0);
+	for (auto i = 0; i < 3; i++) {
+		lua_pushnumber(L, r.skill[i]);
+		lua_rawseti(L, -2, i + 1);
+	}
+	return 2;
+}
+
 /** @brief Allow Lua to have access to the Steps. */
 class LunaSteps : public Luna<Steps>
 {
@@ -941,7 +1013,7 @@ class LunaSteps : public Luna<Steps>
 			lua_pushnumber(L, O2JamCalc::Version());
 			return 2;
 		}
-		const auto key = p->GetChartKey() + "@" + std::to_string(static_cast<int>(std::lround(rate * 100)));
+		const auto key = ChartRateKey(p, rate);
 		auto it = cache.find(key);
 		if (it == cache.end()) {
 			const auto nd = p->GetNoteData();
@@ -975,39 +1047,15 @@ class LunaSteps : public Luna<Steps>
 		}
 		auto rate = lua_isnumber(L, 1) ? FArg(1) : 1.F;
 		rate = std::clamp(rate, MIN_MUSIC_RATE, MAX_MUSIC_RATE);
-		const BMSClearResult* r = nullptr;
-		if (std::lround(rate * 100) == 100 && p->bmsClear.dp &&
-			p->bmsClear.version == DPClearCalc::Version()) {
-			r = &p->bmsClear;
-		} else {
-			const auto key = p->GetChartKey() + "@" +
-							 std::to_string(static_cast<int>(std::lround(rate * 100)));
-			auto it = cache.find(key);
-			if (it == cache.end()) {
-				NoteData nd;
-				p->GetNoteData(nd);
-				const auto rows = nd.SerializeNoteData2(p->GetTimingData());
-				std::string source;
-				const auto total = LifeMeterBar::GetBMSTotal(p->m_pSong, p, source);
-				it = cache.emplace(key, DPClearCalc::Compute(rows, total, rate)).first;
-			}
-			r = &it->second;
-		}
-		if (r->version == 0) {
-			lua_pushnil(L);
-			return 1;
-		}
-		lua_pushnumber(L, r->version);
-		if (!r->rated) {
-			lua_pushnil(L);
-			return 2;
-		}
-		lua_createtable(L, 3, 0);
-		for (auto i = 0; i < 3; i++) {
-			lua_pushnumber(L, r->skill[i]);
-			lua_rawseti(L, -2, i + 1);
-		}
-		return 2;
+		const auto* r = ClearCalcAtRate(
+		  p,
+		  rate,
+		  p->bmsClear.dp && p->bmsClear.version == DPClearCalc::Version(),
+		  cache,
+		  [](const std::vector<NoteInfo>& rows, float total, float rate) {
+			  return DPClearCalc::Compute(rows, total, rate);
+		  });
+		return PushClearCalcSkills(L, *r);
 	}
 	// everything the DP calc saw in a DP 14K chart at a music rate, for the debug view (F5 in song
 	// select, Scripts/DPClearCalc.lua): {skill = {e, g, h}, total, t = {}, col = {}, finger = {},
@@ -1078,10 +1126,6 @@ class LunaSteps : public Luna<Steps>
 		perGauge("gauge", r.gauge);
 		return 1;
 	}
-	// the BMS clear calc's numbers from the song cache (BMSClearCalc.h):
-	// version, {EASY, GROOVE, HARD (ln) skill}, {label weights in the Lua's
-	// LABELS order}; the two tables are nil when the chart has too few notes
-	// to rate. Nothing (nil) when the chart was never worked out.
 	// res extensa: the BMS clear calc (BMS/BMSClearCalc.h) on a 7k chart at a
 	// music rate (default 1): version, {EASY, GROOVE, HARD (ln) skill} (nil
 	// when it has too few notes). Nothing (nil) when the chart isn't 7k. At
@@ -1097,44 +1141,20 @@ class LunaSteps : public Luna<Steps>
 		}
 		auto rate = lua_isnumber(L, 1) ? FArg(1) : 1.F;
 		rate = std::clamp(rate, MIN_MUSIC_RATE, MAX_MUSIC_RATE);
-		const BMSClearResult* r = nullptr;
-		if (std::lround(rate * 100) == 100 && !p->bmsClear.dp &&
-			p->bmsClear.version == BMSClearCalc::Version()) {
-			r = &p->bmsClear;
-		} else {
-			const auto key =
-			  p->GetChartKey() + "@" +
-			  std::to_string(static_cast<int>(std::lround(rate * 100)));
-			auto it = cache.find(key);
-			if (it == cache.end()) {
-				NoteData nd;
-				p->GetNoteData(nd);
-				const auto rows = nd.SerializeNoteData2(p->GetTimingData());
-				std::string source;
-				const auto total =
-				  LifeMeterBar::GetBMSTotal(p->m_pSong, p, source);
-				it = cache
-					   .emplace(key, BMSClearCalc::Compute(rows, total, rate))
-					   .first;
-			}
-			r = &it->second;
-		}
-		if (r->version == 0) {
-			lua_pushnil(L);
-			return 1;
-		}
-		lua_pushnumber(L, r->version);
-		if (!r->rated) {
-			lua_pushnil(L);
-			return 2;
-		}
-		lua_createtable(L, 3, 0);
-		for (auto i = 0; i < 3; i++) {
-			lua_pushnumber(L, r->skill[i]);
-			lua_rawseti(L, -2, i + 1);
-		}
-		return 2;
+		const auto* r = ClearCalcAtRate(
+		  p,
+		  rate,
+		  !p->bmsClear.dp && p->bmsClear.version == BMSClearCalc::Version(),
+		  cache,
+		  [](const std::vector<NoteInfo>& rows, float total, float rate) {
+			  return BMSClearCalc::Compute(rows, total, rate);
+		  });
+		return PushClearCalcSkills(L, *r);
 	}
+	// the BMS clear calc's numbers from the song cache (BMSClearCalc.h):
+	// version, {EASY, GROOVE, HARD (ln) skill}, {label weights in the Lua's
+	// LABELS order}; the two tables are nil when the chart has too few notes
+	// to rate. Nothing (nil) when the chart was never worked out.
 	static int GetBMSClearCache(T* p, lua_State* L)
 	{
 		const auto& r = p->bmsClear;
@@ -1408,7 +1428,8 @@ class LunaSteps : public Luna<Steps>
 		}
 		HitchProf::Timer profT("  timing", 1.0);
 		auto nerv = nd.BuildAndGetNerv(p->GetTimingData());
-		if (nerv.back() != nd.GetLastRow()) {
+		// (no rows at all: every note lies in a warp or is a fake)
+		if (nerv.empty() || nerv.back() != nd.GetLastRow()) {
 			nerv.emplace_back(nd.GetLastRow());
 		}
 		const auto& etaner = p->GetTimingData()->BuildAndGetEtaner(nerv);
@@ -1439,7 +1460,8 @@ class LunaSteps : public Luna<Steps>
 			return 0;
 		}
 		auto nerv = nd.BuildAndGetNerv(p->GetTimingData());
-		if (nerv.back() != nd.GetLastRow()) {
+		// (no rows at all: every note lies in a warp or is a fake)
+		if (nerv.empty() || nerv.back() != nd.GetLastRow()) {
 			nerv.emplace_back(nd.GetLastRow());
 		}
 		const auto& etaner = p->GetTimingData()->BuildAndGetEtaner(nerv);
@@ -1706,7 +1728,8 @@ class LunaSteps : public Luna<Steps>
 			return 0;
 		}
 		auto nerv = nd.BuildAndGetNerv(p->GetTimingData());
-		if (nerv.back() != nd.GetLastRow()) {
+		// (no rows at all: every note lies in a warp or is a fake)
+		if (nerv.empty() || nerv.back() != nd.GetLastRow()) {
 			nerv.emplace_back(nd.GetLastRow());
 		}
 		const auto& etaner = p->GetTimingData()->BuildAndGetEtaner(nerv);

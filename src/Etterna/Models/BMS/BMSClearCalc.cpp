@@ -1,6 +1,7 @@
 #include "Etterna/Globals/global.h"
 #include "BMSClearCalc.h"
 #include "BMSCalcModel.h"
+#include "CalcTimes.h"
 #include "Etterna/Models/NoteData/NoteDataStructures.h"
 
 #include <cmath>
@@ -11,8 +12,7 @@
 extern "C" {
 int bmscc_param_count(void);
 void bmscc_set_params(const double* p, int n);
-void bmscc_calc(int n, const double* t, const int* col, double total, double* out);
-void bmscc_labels(int n, const double* t, const int* col, int* lab, double* ld);
+void bmscc_calc_labels(int n, const double* t, const int* col, double total, double* out, int* lab, double* ld);
 }
 
 namespace {
@@ -62,13 +62,12 @@ BMSClearCalc::Compute(const std::vector<NoteInfo>& rows,
 		}
 	}
 	const auto n = static_cast<int>(t.size());
-	if (n < 2)
+	if (n < 2 || !CalcTimesUsable(t))
 		return r;
 	double out[3];
-	bmscc_calc(n, t.data(), col.data(), total, out);
 	std::vector<int> lab(n);
 	std::vector<double> ld(n);
-	bmscc_labels(n, t.data(), col.data(), lab.data(), ld.data());
+	bmscc_calc_labels(n, t.data(), col.data(), total, out, lab.data(), ld.data());
 	double w[7] = { 0, 0, 0, 0, 0, 0, 0 };
 	for (auto k = 0; k < n; k++)
 		if (lab[k] >= 0 && lab[k] < 7)

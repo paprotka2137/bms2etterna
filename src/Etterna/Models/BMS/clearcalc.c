@@ -88,6 +88,25 @@ static double lr2_damage_scale(double total, double notes)
 
 static int cmpd(const void* a, const void* b) { double x = *(const double*)a, y = *(const double*)b; return x < y ? -1 : x > y; }
 
+// the value a sorted a[] would have at k (quickselect, reorders a)
+static double kth(double* a, int n, int k)
+{
+	int lo = 0, hi = n - 1;
+	while (lo < hi) {
+		double x = a[lo + (hi - lo) / 2];
+		int i = lo, j = hi;
+		while (i <= j) {
+			while (a[i] < x) i++;
+			while (a[j] > x) j--;
+			if (i <= j) { double y = a[i]; a[i++] = a[j]; a[j--] = y; }
+		}
+		if (k <= j) hi = j;
+		else if (k >= i) lo = i;
+		else break;
+	}
+	return a[k];
+}
+
 // Every note's difficulty d (not ln) and, with lab, its pattern label.
 // Notes sorted by time, col 0..6.
 static void note_diff(int n, const double* t, const int* col, double* d, int* lab)
@@ -106,6 +125,10 @@ static void note_diff(int n, const double* t, const int* col, double* d, int* la
 	double prevDt = 1e9, cavg = 0, cjf = 0, altf = 0;
 	int crow[7] = { 0 }, prevChord2 = 0, rollCol = -9, rollDir = 0, rollLen = 0;
 	double rollf = 0, chg = 0;
+	// powers the rows keep asking for: powA[h] = (h / 2)^CHORD_EXP, powJ[c] = c^(JACK_EXP - 1)
+	double powA[15], powJ[8];
+	for (int h = 0; h < 15; h++) powA[h] = pow(.5 * h, P[CHORD_EXP]);
+	for (int c = 0; c < 8; c++) powJ[c] = pow(c, P[JACK_EXP] - 1);
 	int i = 0;
 	while (i < n) {
 		// a row: the notes less than CHORD_GAP after its first note
@@ -220,13 +243,14 @@ static void note_diff(int n, const double* t, const int* col, double* d, int* la
 			// faster rows need more than their share of the density (chordjacks have CJ_SLOW for this)
 			* pow(P[SPEED_REF] / fmin(fmax(dt, .04), .16), P[SPEED_EXP] * (1 - wCj));
 		double a = P[CHORD_EXP] + P[CHSL_E] * slow;
-		double rw = pow(chord, a) * rf;
+		int plain = a == P[CHORD_EXP] && chord < 8;
+		double rw = (plain ? powA[2 * chord] : pow(chord, a)) * rf;
 		ds += rw; dl += rw;
 		fat = fat * exp(-dt / P[FAT_T]) + rw;
-		if (hc[0] > 0) hs[0] += rf * pow(hc[0], a);
-		if (hc[1] > 0) hs[1] += rf * pow(hc[1], a);
+		if (hc[0] > 0) hs[0] += rf * (plain ? powA[(int)(2 * hc[0])] : pow(hc[0], a));
+		if (hc[1] > 0) hs[1] += rf * (plain ? powA[(int)(2 * hc[1])] : pow(hc[1], a));
 		double base = (1 - P[LONG_SHARE]) * ds / ts + P[LONG_SHARE] * dl / tl;
-		double jc = (chord >= P[JACK_CHORD] ? pow(chord, P[JACK_EXP] - 1) : 1) * (same ? P[SAME_JACK] : 1)
+		double jc = (chord >= P[JACK_CHORD] ? (chord < 8 ? powJ[chord] : pow(chord, P[JACK_EXP] - 1)) : 1) * (same ? P[SAME_JACK] : 1)
 			* apply(P[CJ_JACK] * cjm, wCj);
 		double jf = P[JACK_GAP];
 		for (int k = i; k < j; k++) {
@@ -306,8 +330,7 @@ static void note_diff(int n, const double* t, const int* col, double* d, int* la
 	if (n > 10) {
 		double* tmp = malloc(sizeof(double) * n);
 		memcpy(tmp, d, sizeof(double) * n);
-		qsort(tmp, n, sizeof(double), cmpd);
-		double med = tmp[n / 2];
+		double med = kth(tmp, n, n / 2);
 		free(tmp);
 		for (int k = 0; k < n; k++) {
 			double cp = (P[LUCK_FLOW] > 0 && !rjn[k] ? P[LUCK_FLOW] : P[LUCK_SPIKE]) * med;
@@ -339,12 +362,13 @@ static void note_diff(int n, const double* t, const int* col, double* d, int* la
 	free(rjn);
 }
 
-// does the expected gauge clear with skill lnS. sum: the whole chart counted evenly (no cap)
-static int clears(int n, const double* d, int g, double lnS, double gain, double poor, int sum)
+// does the expected gauge clear with skill lnS. ld: every note's ln difficulty; sum: the whole
+// chart counted evenly (no cap)
+static int clears(int n, const double* ld, int g, double lnS, double gain, double poor, int sum)
 {
 	double k = P[MISS_K], v = g == 2 ? 100 : 20, var = 0;
 	for (int i = 0; i < n; i++) {
-		double p = 1.0 / (1.0 + exp(-k * (log(d[i]) - lnS)));
+		double p = 1.0 / (1.0 + exp(-k * (ld[i] - lnS)));
 		if (g == 2) {
 			if (p > P[HARD_MISS_MAX]) p = P[HARD_MISS_MAX];
 			// HARD takes less damage under 32%
@@ -363,22 +387,137 @@ static int clears(int n, const double* d, int g, double lnS, double gain, double
 	return v >= (sum ? 80 : P[TARGET]);
 }
 
-static double search(int n, const double* d, int g, double gain, double poor, int sum)
+// SPEED: the search below halves lo .. hi SEARCH_STEPS times. Asking clears() at every step is what
+// the calc used to spend 90% of its time on, so quick_* do the same sums with a fast exp() (right to
+// about 12 digits) and clears() itself is only asked where that could matter. The search ends on the
+// same number either way:
+//  * EASY, GROOVE: more skill never ends on a lower gauge, so there is one point where the chart
+//    starts to clear. clear_point() finds it, clears() confirms the two ends of the last step
+//  * HARD: the spread starts over whenever the gauge is full, so a little more skill can turn a clear
+//    into a fail and the steps themselves matter: all of them are taken, on quick_hard()
+#define SEARCH_STEPS 32
+
+// (built twice where the compiler can: the AVX2 one is used on processors that have it)
+#if defined(__x86_64__) && defined(__linux__) && defined(__GNUC__) && !defined(__clang__)
+#define FAST_LOOP __attribute__((target_clones("avx2", "default"), optimize("no-trapping-math")))
+#else
+#define FAST_LOOP
+#endif
+// 1 / (1 + exp(-k * (ld - lnS))) of every note
+FAST_LOOP static void miss_chances(int n, const double* ld, double lnS, double k, double* p)
 {
-	double lo = log(0.05), hi = log(500.0);
-	for (int it = 0; it < 32; it++) {
+	for (int i = 0; i < n; i++) {
+		double x = k * (lnS - ld[i]);
+		x = x < -600 ? -600 : x;
+		x = x > 600 ? 600 : x;
+		// x = q ln 2 + r; adding 1.5 * 2^52 rounds, and leaves q in the low bits
+		union { double d; unsigned long long u; } q, e;
+		q.d = x * 1.4426950408889634 + 6755399441055744.0;
+		double r = x - (q.d - 6755399441055744.0) * 0.6931471805599453;
+		e.u = (q.u + 1023) << 52;
+		double y = 1 + r * (1 + r * (1. / 2 + r * (1. / 6 + r * (1. / 24 + r * (1. / 120 + r * (1. / 720
+			+ r * (1. / 5040 + r * (1. / 40320 + r * (1. / 362880 + r * (1. / 3628800))))))))));
+		p[i] = 1.0 / (1.0 + y * e.d);
+	}
+}
+
+// EASY, GROOVE: how far over (or, negative, under) its target the gauge ends with skill lnS, and how
+// fast that grows with lnS (slope); p: work space
+static double quick_margin(int n, const double* ld, double* p, double lnS, double gain, double poor, int sum, double* slope)
+{
+	double v = 20, top = sum ? 1e300 : 100, dv = 0, w = gain - poor;
+	miss_chances(n, ld, lnS, P[MISS_K], p);
+	for (int i = 0; i < n; i++) {
+		double q = p[i];
+		v += gain - q * w;
+		dv += q * (1 - q);
+		dv = v > top || v < 2 ? 0 : dv;
+		v = v > top ? top : v;
+		v = v < 2 ? 2 : v;
+	}
+	*slope = dv * w * P[MISS_K];
+	return v - (sum ? 80 : P[TARGET]);
+}
+
+// HARD: 1 clears, 0 fails, -1 too close to call (something came within NEAR of one of the limits)
+#define NEAR 1e-7
+static int quick_hard(int n, const double* ld, double* p, double lnS, double gain, double poor)
+{
+	double v = 100, var = 0, cap = P[HARD_MISS_MAX], z = P[HARD_Z];
+	for (int from = 0; from < n; from += 256) {
+		int m = n - from < 256 ? n - from : 256;
+		miss_chances(m, ld + from, lnS, P[MISS_K], p);
+		for (int i = 0; i < m; i++) {
+			double q = p[i] > cap ? cap : p[i];
+			if (fabs(v - 32) < NEAR) return -1;
+			double dmg = v < 32 ? poor * .6 : poor;
+			v += (1 - q) * gain + q * dmg;
+			var += q * (1 - q) * (gain - dmg) * (gain - dmg);
+			if (v > 100 - NEAR) {
+				if (v < 100 + NEAR) return -1;
+				v = 100; var = 0;
+				continue;
+			}
+			// v - z * sqrt(var) against 2, squared: the root is only needed close to it
+			double over2 = v - 2, zz = z * z * var;
+			if (over2 > 0 && over2 * over2 > zz * 1.001) continue;
+			double low = over2 - z * sqrt(var);
+			if (fabs(low) < NEAR) return -1;
+			if (low < 0) return 0;
+		}
+	}
+	return 1;
+}
+
+// where quick_margin crosses 0 between a and b, looked for around x (Newton's method, kept between the
+// points already known to be under and over it)
+static double clear_point(int n, const double* ld, double* p, double gain, double poor, int sum, double a, double b, double x)
+{
+	for (int it = 0; it < 80 && b - a > 1e-10; it++) {
+		double slope, f = quick_margin(n, ld, p, x, gain, poor, sum, &slope);
+		if (f != f) return f;
+		if (f >= 0) b = x; else a = x;
+		double step = slope > 1e-3 ? -f / slope : f >= 0 ? -.5 : .5;
+		step = step > .5 ? .5 : step < -.5 ? -.5 : step;
+		if (fabs(step) < 1e-10) return x + step;
+		x += step;
+		// (a step out of a .. b, or many small ones: halve it instead)
+		if (!(x > a && x < b) || it % 8 == 7) x = .5 * (a + b);
+	}
+	return .5 * (a + b);
+}
+
+static double search(int n, const double* ld, double* p, int g, double gain, double poor, int sum, double guess)
+{
+	const double lo0 = log(0.05), hi0 = log(500.0);
+	double lo = lo0, hi = hi0;
+	if (g < 2) {
+		double x = clear_point(n, ld, p, gain, poor, sum, lo, hi, guess);
+		if (x == x) {
+			for (int it = 0; it < SEARCH_STEPS; it++) {
+				double mid = .5 * (lo + hi);
+				if (mid >= x) hi = mid; else lo = mid;
+			}
+			if ((hi == hi0 || clears(n, ld, g, hi, gain, poor, sum)) && (lo == lo0 || !clears(n, ld, g, lo, gain, poor, sum)))
+				return .5 * (lo + hi);
+			lo = lo0; hi = hi0;
+		}
+	}
+	for (int it = 0; it < SEARCH_STEPS; it++) {
 		double mid = .5 * (lo + hi);
-		if (clears(n, d, g, mid, gain, poor, sum)) hi = mid; else lo = mid;
+		int ok = g == 2 ? quick_hard(n, ld, p, mid, gain, poor) : -1;
+		if (ok < 0) ok = clears(n, ld, g, mid, gain, poor, sum);
+		if (ok) hi = mid; else lo = mid;
 	}
 	return .5 * (lo + hi);
 }
 
 // out[0..2]: the (ln) skill EASY, GROOVE and HARD need
-void calc(int n, const double* t, const int* col, double total, double* out)
+static void gauges(int n, const double* ld, double total, double* out)
 {
-	double* d = malloc(sizeof(double) * n);
-	note_diff(n, t, col, d, NULL);
-	double notes = n;
+	double* p = malloc(sizeof(double) * n);
+	double notes = n, guess = 0;
+	for (int k = 0; k < n; k++) guess += ld[k] / notes;
 	if (total <= 0) total = 160 + (notes + fmin(fmax(notes - 400, 0), 200)) * .16;
 	for (int g = 0; g < 3; g++) {
 		double gain, poor;
@@ -394,10 +533,19 @@ void calc(int n, const double* t, const int* col, double total, double* out)
 			gain = GAIN[2];
 			poor = (POOR[2] + P[EPOOR_SHARE] * EPOOR[2]) * lr2_damage_scale(total, notes);
 		}
-		out[g] = search(n, d, g, gain, poor, 0);
-		if (g < 2 && P[SUM_W] > 0) out[g] = (1 - P[SUM_W]) * out[g] + P[SUM_W] * search(n, d, g, gain, poor, 1);
+		out[g] = guess = search(n, ld, p, g, gain, poor, 0, guess);
+		if (g < 2 && P[SUM_W] > 0) out[g] = (1 - P[SUM_W]) * out[g] + P[SUM_W] * search(n, ld, p, g, gain, poor, 1, guess);
 	}
-	free(d);
+	free(p);
+}
+
+void calc(int n, const double* t, const int* col, double total, double* out)
+{
+	double* ld = malloc(sizeof(double) * n);
+	note_diff(n, t, col, ld, NULL);
+	for (int k = 0; k < n; k++) ld[k] = log(ld[k]);
+	gauges(n, ld, total, out);
+	free(ld);
 }
 
 // technical on top of the note labels (labels only, not the rating):
@@ -480,6 +628,13 @@ void labels(int n, const double* t, const int* col, int* lab, double* ld)
 	note_diff(n, t, col, ld, lab);
 	tech_labels(n, t, lab);
 	for (int k = 0; k < n; k++) ld[k] = log(ld[k]);
+}
+
+// calc and labels of one chart together: the notes are gone over once for both
+void calc_labels(int n, const double* t, const int* col, double total, double* out, int* lab, double* ld)
+{
+	labels(n, t, col, lab, ld);
+	gauges(n, ld, total, out);
 }
 
 void calc_all(int m, const int* off, const double* t, const int* col, const double* totals, double* out)

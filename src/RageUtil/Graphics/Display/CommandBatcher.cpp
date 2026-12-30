@@ -372,6 +372,19 @@ DisplayAdapter::CommandBatcher::InsertClearDepthCommand()
 }
 
 void
+DisplayAdapter::CommandBatcher::InsertCaptureCommand()
+{
+	InsertRenderTargetCommand(0, false);
+	auto& node = m_RenderNodes[m_CurrentNodeIndex];
+	node.CaptureBefore = node.DrawCalls.size();
+	// what is drawn next must not be merged into the last call of the picture
+	node.DrawCalls.push_back(
+	  DrawCall{ m_CurrentPipeline.value_or(PipelineSettings{}),
+				m_IndexBuffer.size(),
+				(size_t)0 });
+}
+
+void
 DisplayAdapter::CommandBatcher::Clear()
 {
 	m_VertexBuffer.clear();

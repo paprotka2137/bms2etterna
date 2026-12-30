@@ -19,6 +19,8 @@
 #include "Etterna/Models/StepsAndStyles/StepsUtil.h"
 
 #include <algorithm>
+#include <cmath>
+#include <stdexcept>
 
 using std::map;
 
@@ -513,7 +515,9 @@ struct bmsCommandTree
 				randomStack.push_back(0);
 
 			randomStack[currentNode->branchHeight] =
-			  random_up_to(g_RandomNumberGenerator, StringToInt(value)) + 1;
+			  random_up_to(g_RandomNumberGenerator,
+						   std::max(StringToInt(value), 1)) +
+			  1;
 		} else {
 			if (statement.size() >= 7 &&
 				('0' <= statement[1] && statement[1] <= '9') &&
@@ -578,7 +582,8 @@ BMSChart::Load(const std::string& chartPath)
 		if (channel == 2) {
 			// special channel: time signature
 			BMSMeasure m = { StringToFloat(data) };
-			this->measures[measure] = m;
+			if (m.size >= 0.F)
+				this->measures[measure] = m;
 		} else {
 			if (channel >= 51) {
 				channel -= 40;
@@ -1097,7 +1102,16 @@ toFraction(double f)
 	long long lower = 1LL;
 	df = 1;
 
+	// The search goes on for (almost) ever for a length that is negative, huge
+	// or has many digits, which a broken file can have. Such a length only
+	// gets to the nearest 192nd.
+	auto tries = 2000000;
 	while (std::abs(df - f) > 0.000001) {
+		if (--tries == 0) {
+			const auto most = static_cast<double>(1 << 30);
+			return bmFrac(
+			  std::max(std::llround(std::min(f * 48, most)), 1LL), 48LL);
+		}
 		if (df < f) {
 			upper++;
 		} else {
@@ -1355,8 +1369,11 @@ BMSChartReader::ReadNoteData()
 			// end measure size adjustment
 		}
 
-		int row =
-		  BeatToNoteRow(measureStartBeat + adjustedMeasureSize * obj.position);
+		const auto beat =
+		  measureStartBeat + adjustedMeasureSize * obj.position;
+		if (!(beat >= 0.F && beat * ROWS_PER_BEAT < MAX_NOTE_ROW))
+			throw std::runtime_error("its measures are too long");
+		int row = BeatToNoteRow(beat);
 		int channel = obj.channel;
 		bool hold = obj.flag;
 
@@ -1548,7 +1565,16 @@ BMSSongLoader::Load(const std::string& fileName)
 	steps->SetFilename(dir + fileName);
 
 	BMSChartReader reader(&chart, steps, &song);
-	if (!reader.Read()) {
+	auto read = false;
+	// one broken chart doesn't take the others in the folder with it
+	try {
+		read = reader.Read();
+	} catch (const std::exception& e) {
+		Locator::getLogger()->warn("{} is broken and was left out: {}",
+								   dir + fileName,
+								   e.what());
+	}
+	if (!read) {
 		delete steps;
 		return false;
 	}
@@ -1701,8 +1727,7 @@ BMSSongLoader::AddToSong()
 							   it->second,
 							   "",
 							   1.f,
-							   it->second.substr(it->second.length() - 4) ==
-								   ".lua"
+							   EndsWith(it->second, ".lua")
 								 ? SBE_Centered
 								 : SBE_StretchNoLoop));
 		}

@@ -31,6 +31,8 @@ void showCrashDialog(const char* message){
 #endif
 
 void NORETURN sm_crash(const char* reason) {
+	RageException::ThrowIfRecoverable(reason);
+
 #if defined(_WIN32) || defined(__APPLE__) || defined(_XDBG)
 	/* If we're being debugged, throw a debug break so it'll suspend the
 	 * process. */

@@ -11,6 +11,7 @@
 #include "Etterna/Models/Misc/PlayerState.h"
 #include "RageUtil/Graphics/RageDisplay.h"
 #include "RageUtil/Misc/RageMath.h"
+#include "RageUtil/Graphics/RageBitmapTexture.h"
 #include "RageUtil/Graphics/RageTexture.h"
 #include "Etterna/Actor/Base/Sprite.h"
 #include "Etterna/Actor/Base/ActorFrame.h"
@@ -242,13 +243,60 @@ struct NoteResource
 		m_pActor = nullptr;
 	}
 
-	~NoteResource() { delete m_pActor; }
+	~NoteResource()
+	{
+		delete m_pActor;
+		if (m_pReplacedTexture != nullptr)
+			TEXTUREMAN->UnloadTexture(m_pReplacedTexture);
+	}
 
 	const NoteSkinAndPath
 	  m_nsap; // should be refcounted along with g_NoteResource[]
 	int m_iRefCount;
 	Actor* m_pActor; // todo: AutoActor me? -aj
+	// what LoadWholeHoldBody() replaced; kept so that the other columns and
+	// colors, which load it too, don't read the file again every time
+	RageTexture* m_pReplacedTexture{ nullptr };
 };
+
+/* res extensa: an LN body always reaches the LN's real end, and that has to
+ * hold for the image too, not only for StopDrawingHoldBodyOffsetFromTail. Some
+ * skins (mostly converted from osu!) use one very tall image with empty rows
+ * at its ends, which makes every LN look shorter than it is and short LNs look
+ * like taps. Load such an image without those rows. An image whose height isn't
+ * a power of two has the same trouble, because its texture is padded with empty
+ * rows and those get tiled too.
+ *
+ * Short images are repeated along the LN, so gaps in them are a pattern the
+ * skin wants, and they keep it. */
+static void
+LoadWholeHoldBody(NoteResource& res)
+{
+	constexpr auto min_tall_ratio = 4;
+
+	auto* pSprite = dynamic_cast<Sprite*>(res.m_pActor);
+	if (pSprite == nullptr || pSprite->GetNumStates() != 1)
+		return;
+	auto* pTexture = pSprite->GetTexture();
+	if (dynamic_cast<RageBitmapTexture*>(pTexture) == nullptr ||
+		pTexture->GetNumFrames() != 1)
+		return;
+
+	auto ID = pTexture->GetID();
+	if (ID.base64 || !IsAFile(ID.filename))
+		return;
+
+	const auto tall = pTexture->GetSourceHeight() >
+					  pTexture->GetSourceWidth() * min_tall_ratio;
+	const auto padded =
+	  pTexture->GetImageHeight() != pTexture->GetTextureHeight();
+	if (!tall && !padded)
+		return;
+
+	res.m_pReplacedTexture = TEXTUREMAN->LoadTexture(ID);
+	ID.AdditionalTextureHints += RageBitmapTexture::HOLD_BODY_HINT;
+	pSprite->Load(ID);
+}
 
 static map<std::string, map<NoteSkinAndPath, NoteResource*>> g_NoteResource;
 
@@ -287,6 +335,8 @@ MakeNoteResource(const std::string& sButton,
 		pRes->m_pActor =
 		  NOTESKIN->LoadActor(sButton, sElement, nullptr, bSpriteOnly, Color);
 		ASSERT(pRes->m_pActor != NULL);
+		if (bSpriteOnly && sElement.find(" Body ") != std::string::npos)
+			LoadWholeHoldBody(*pRes);
 
 		TEXTUREMAN->m_Prefs.m_iMaxTextureResolution = tmp;
 
@@ -620,6 +670,40 @@ NoteRowToVisibleBeat(const PlayerState* pPlayerState, int iRow)
 	return NoteRowToBeat(iRow);
 }
 
+// "Hide Notes Past Receptors": how far past the hit line (in notefield
+// pixels, before scroll direction) a note has to be before it is hidden.
+// Half a receptor plus half a note, with both taken as one arrow (64 px),
+// scaled like the notes are: then the note has fully left the receptor, also
+// in skins whose notes sit behind the hit line (mongolskin: 38 px notes drawn
+// 19 px back, 44 px receptor, so fully past at 60 px).
+static auto
+HidePastReceptorsDistance(const PlayerState* pPlayerState) -> float
+{
+	return static_cast<float>(ARROW_SIZE) * ArrowEffects::GetZoom(pPlayerState);
+}
+
+// "Hide Notes Past Receptors" is on and the note at row of a column has
+// scrolled fully past the receptors (see HidePastReceptorsDistance)
+static auto
+IsHiddenPastReceptors(const PlayerState* pPlayerState, int column, int row)
+  -> bool
+{
+	return PREFSMAN->HideNotesPastReceptors &&
+		   ArrowEffects::GetYOffset(pPlayerState,
+									column,
+									NoteRowToVisibleBeat(pPlayerState, row)) <
+			 -HidePastReceptorsDistance(pPlayerState);
+}
+
+// O2Jam rules on screen: a 7k chart played in O2Jam mode, or an O2Jam chart
+// on Auto
+static auto
+IsO2JamStylePlay() -> bool
+{
+	const auto* style = GAMESTATE->GetCurrentStyle(PLAYER_1);
+	return style != nullptr && style->IsBMS() && OJNLoader::IsO2JamPlay();
+}
+
 bool
 NoteDisplay::DrawHoldsInRange(
   const NoteFieldRenderArgs& field_args,
@@ -630,12 +714,10 @@ NoteDisplay::DrawHoldsInRange(
 	// O2Jam rules (a 7k chart played in O2Jam mode, or an O2Jam chart on
 	// Auto): a missed long note (head missed or BAD, let go early, or held
 	// past its end) vanishes like in O2Jam instead of staying on screen grey.
-	const auto* style = GAMESTATE->GetCurrentStyle(PLAYER_1);
 	// Advanced Options "O2Jam Missed LNs" (O2JamHideMissedLNs): 0 = Grey,
 	// 1 = Disappear, 2 = Normal (stays on screen in normal colours).
-	const auto hide_missed_holds = PREFSMAN->O2JamHideMissedLNs == 1 &&
-								   style != nullptr && style->IsBMS() &&
-								   OJNLoader::IsO2JamPlay();
+	const auto hide_missed_holds =
+	  PREFSMAN->O2JamHideMissedLNs == 1 && IsO2JamStylePlay();
 	for (const auto& tapit : tap_set) {
 		const auto& tn = tapit->second;
 		const auto& result = tn.HoldResult;
@@ -644,13 +726,10 @@ NoteDisplay::DrawHoldsInRange(
 		if (hide_missed_holds && result.hns == HNS_LetGo)
 			continue;
 		// Advanced Options "Hide Notes Past Receptors": a long note is no
-		// longer drawn once its tail has scrolled past the receptors. Only the
-		// drawing changes, never judgment or score.
-		if (PREFSMAN->HideNotesPastReceptors &&
-			ArrowEffects::GetYOffset(
-			  m_pPlayerState,
-			  column_args.column,
-			  NoteRowToVisibleBeat(m_pPlayerState, end_row)) < 0.F)
+		// longer drawn once its tail has scrolled fully past the receptors
+		// (see HidePastReceptorsDistance). Only the drawing changes, never
+		// judgment or score.
+		if (IsHiddenPastReceptors(m_pPlayerState, column_args.column, end_row))
 			continue;
 
 		// TRICKY: If boomerang is on, then all notes in the range
@@ -741,12 +820,9 @@ NoteDisplay::DrawTapsInRange(
 		}
 
 		// Advanced Options "Hide Notes Past Receptors": a note that has
-		// scrolled past the receptors is no longer drawn (only the drawing).
-		if (PREFSMAN->HideNotesPastReceptors &&
-			ArrowEffects::GetYOffset(
-			  m_pPlayerState,
-			  column_args.column,
-			  NoteRowToVisibleBeat(m_pPlayerState, tap_row)) < 0.F) {
+		// scrolled fully past the receptors is no longer drawn (only the
+		// drawing; see HidePastReceptorsDistance).
+		if (IsHiddenPastReceptors(m_pPlayerState, column_args.column, tap_row)) {
 			continue;
 		}
 
@@ -1701,10 +1777,8 @@ NoteDisplay::DrawHold(const TapNote& tn,
 
 	// Advanced Options "O2Jam Missed LNs" = Normal: in O2Jam mode a missed
 	// long note keeps its normal colours instead of turning grey.
-	const auto* hold_style = GAMESTATE->GetCurrentStyle(PLAYER_1);
 	const auto keep_missed_hold_colour =
-	  PREFSMAN->O2JamHideMissedLNs == 2 && hold_style != nullptr &&
-	  hold_style->IsBMS() && OJNLoader::IsO2JamPlay();
+	  PREFSMAN->O2JamHideMissedLNs == 2 && IsO2JamStylePlay();
 	const auto fColorScale =
 	  keep_missed_hold_colour
 		? 1.0f

@@ -553,7 +553,7 @@ do
 	local f = Def.ActorFrame {
 		InitCommand = function(self)
 			self:xy(ecfnOX(), ecfnOY()):zoom(scale)
-			self:SetUpdateFunction(function(af)
+			self:SetUpdateFunction(function(af, delta)
 				local scr = SCREENMAN:GetTopScreen()
 				local wheel = scr and scr.GetMusicWheel and scr:GetMusicWheel()
 				local thumb = af:GetChild("Thumb")
@@ -562,9 +562,19 @@ do
 				end
 				local n = wheel:GetNumItems()
 				local pos = n > 1 and wheel:GetCurrentIndex() / (n - 1) or 0
-				thumb:y(top + (h - 48) * math.max(0, math.min(1, pos)))
+				local want = top + (h - 48) * math.max(0, math.min(1, pos))
+				-- glides to the wheel's place every frame instead of jumping
+				-- there 20 times a second
+				local y = af.thumbY or want
+				local d = want - y
+				if math.abs(d) < 0.5 then
+					y = want
+				else
+					y = y + d * math.min(1, (delta or 0.016) * 18)
+				end
+				af.thumbY = y
+				thumb:y(y)
 			end)
-			self:SetUpdateFunctionInterval(0.05)
 		end,
 	}
 	f[#f + 1] = rxVLine(1912, top, h, rxColor("white", 0.1))
@@ -800,6 +810,19 @@ p[#p + 1] = LoadFont("RX SemiBold") .. {
 		if sub ~= "" then
 			a = a .. "    " .. sub
 		end
+		-- O2Jam charts: who made the chart (the OJN header's noter field)
+		if data.steps and isO2JamSteps and isO2JamSteps(data.steps) then
+			local who = data.steps:GetAuthorCredit() or ""
+			if who == "" then
+				who = data.song:GetOrTryAtLeastToGetSimfileAuthor() or ""
+				if who == "Author Unknown" then
+					who = ""
+				end
+			end
+			if who ~= "" then
+				a = a .. "    chart by " .. who
+			end
+		end
 		local z = rxZoom("RX SemiBold", 22)
 		local _, n = chartChips()
 		local room = n > 0 and HW - n * (CHIP_W + CHIP_GAP) - 24 or HW
@@ -1031,7 +1054,7 @@ do
 	end, noTab)
 
 	-- the best score as a rate (DMJam score on O2Jam). A chart you have not
-	-- played shows the site's best in gray.
+	-- played shows a dash (the site's best used to stand here, it read as yours).
 	p[#p + 1] = rxText(rxFont.heavy, COL[3], y, BIG, 0, TEXT_W, stepsOnly(function()
 		if data.bestEx then
 			if data.o2jam then
@@ -1039,8 +1062,7 @@ do
 			end
 			return string.format("%.2f%%", math.max(data.bestEx, 0) / data.maxEx * 100)
 		end
-		local b = site.board()
-		return b and site.rate(b.rows[1]) or "–"
+		return "–"
 	end), function()
 		return data.bestEx and rxColor("white") or rxColor("#7a7a7a")
 	end)
@@ -1048,8 +1070,7 @@ do
 	local djNames = {"AAA", "AA", "A", "B", "C", "D", "E", "F"}
 	p[#p + 1] = rxText(rxFont.heavy, COL[3], labelY, LABEL, 0, TEXT_W, stepsOnly(function()
 		if not data.bestEx then
-			local b = site.board()
-			return b and "BEST ON THE SITE, " .. b.rows[1].name or "NO SCORE YET"
+			return "NO SCORE YET"
 		end
 		if data.o2jam then
 			return "GRADE " .. (data.grade or "")
@@ -1288,11 +1309,16 @@ do
 			add("JudgeRank", "Judge " .. getBMSJudgeRankName())
 		end
 		add("PlayMode", "Mode " .. getBMSPlayModeText(data.steps))
+		-- SV only when on (Scripts/BMSScrollSV.lua)
+		if getBMSSV and getBMSSV() then
+			add("SV", "SV")
+		end
 		return out
 	end
 
 	local MAX_PARTS = 8
-	local ROOM = 900
+	-- up to the keys on the right (play options, settings)
+	local ROOM = 740
 	local textColor = color("#d8d8d8")
 	local kinds = {}
 	local line = Def.ActorFrame {
@@ -1355,18 +1381,29 @@ do
 	end
 	p[#p + 1] = line
 
-	p[#p + 1] = rxLabel(rxFont.normal, 1116, y, 16, 1, "hold for options", rxColor("muted"))
-	-- the key, an outline
-	local kx, ky, kw, kh = 1130, y - 14, 70, 28
-	local edge = rxColor("dim")
-	p[#p + 1] = rxBox(kx, ky, kw, 1.5, edge)
-	p[#p + 1] = rxBox(kx, ky + kh - 1.5, kw, 1.5, edge)
-	p[#p + 1] = rxBox(kx, ky, 1.5, kh, edge)
-	p[#p + 1] = rxBox(kx + kw - 1.5, ky, 1.5, kh, edge)
-	p[#p + 1] = rxLabel(rxFont.heavy, kx + kw / 2, y, 14, 0.5, "SHIFT", color("#b8b8b8"))
-	p[#p + 1] = rxClick(L - 20, y - 24, HW + 40, 48, function(event)
+	-- a key, an outline with its name in it
+	local function key(kx, kw, name)
+		local ky, kh = y - 14, 28
+		local edge = rxColor("dim")
+		p[#p + 1] = rxBox(kx, ky, kw, 1.5, edge)
+		p[#p + 1] = rxBox(kx, ky + kh - 1.5, kw, 1.5, edge)
+		p[#p + 1] = rxBox(kx, ky, 1.5, kh, edge)
+		p[#p + 1] = rxBox(kx + kw - 1.5, ky, 1.5, kh, edge)
+		p[#p + 1] = rxLabel(rxFont.heavy, kx + kw / 2, y, 14, 0.5, name, color("#b8b8b8"))
+	end
+	p[#p + 1] = rxLabel(rxFont.normal, 926, y, 16, 1, "hold for options", rxColor("muted"))
+	key(940, 70, "SHIFT")
+	-- the game's settings (ScreenSelectMusic overlay/settings.lua)
+	p[#p + 1] = rxLabel(rxFont.normal, 1102, y, 16, 1, "settings", rxColor("muted"))
+	key(1116, 84, "CTRL+O")
+	p[#p + 1] = rxClick(L - 20, y - 24, 1030 - L, 48, function(event)
 		if event == "DeviceButton_left mouse button" then
 			MESSAGEMAN:Broadcast("RXOptionsToggle")
+		end
+	end, noTab)
+	p[#p + 1] = rxClick(1030, y - 24, RR + 20 - 1030, 48, function(event)
+		if event == "DeviceButton_left mouse button" then
+			MESSAGEMAN:Broadcast("RXSettingsToggle")
 		end
 	end, noTab)
 end

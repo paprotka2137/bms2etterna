@@ -21,6 +21,7 @@ class JudgedRows;
 class PlayerState;
 class HoldJudgment;
 class Replay;
+struct InputDataEvent;
 
 // todo: replace these with a Message and MESSAGEMAN? -aj
 AutoScreenMessage(SM_100Combo);
@@ -113,6 +114,8 @@ class Player : public ActorFrame
 										float fMusicRate) const -> bool;
 	void DoEmptyPoor(int col);
 	// LR2 column judging, 7k only
+	[[nodiscard]] auto LR2SearchStartRow(float fMusicSeconds,
+										 float fMusicRate) const -> int;
 	[[nodiscard]] auto GetLR2LowestNote(int col,
 										float fMusicSeconds,
 										float fMusicRate) const -> int;
@@ -133,6 +136,10 @@ class Player : public ActorFrame
 						TapNoteScore tns,
 						float fOffset);
 	void O2JamRelease(int col, float fMusicSeconds, float fMusicRate);
+	[[nodiscard]] auto O2JamJudgeOffset(float fSeconds, int row) const
+	  -> TapNoteScore;
+	// the LR2 / O2Jam judging state of a new or reloaded chart
+	void ResetBMSJudgingState();
 	void AddHoldToReplayData(int col,
 							 const TapNote* pTN,
 							 int RowOfOverlappingNoteOrRow) const;
@@ -225,6 +232,8 @@ class Player : public ActorFrame
 	// column of the note HandleTapRowScore is called for, when notes are
 	// judged separately (-1 = the whole row); BMS gauges need it
 	int m_iTapRowScoreCol = -1;
+	// HandleTapRowScore for the note of one column (BMS gauges)
+	void HandleTapRowScoreOfColumn(unsigned row, int col);
 	// live spectating: judged by the same rules as a human player, with the
 	// keys down that the stream says, and each press at its own song time
 	bool m_bLiveJudging = false;
@@ -235,6 +244,11 @@ class Player : public ActorFrame
 	[[nodiscard]] auto IsColumnDown(int col,
 									const std::vector<GameInput>& GameI) const
 	  -> bool;
+	[[nodiscard]] auto IsColumnDown(int col) const -> bool;
+	// live judging (BMS replays, live spectating): steps the recorded
+	// presses and releases whose song time has come, from inputs[taken] on
+	void StepLiveInputEvents(const std::vector<InputDataEvent>& inputs,
+							 size_t& taken);
 	void HandleHoldScore(const TapNote& tn) const;
 	void HandleHoldCheckpoint(int iRow,
 							  int iNumHoldsHeldThisRow,

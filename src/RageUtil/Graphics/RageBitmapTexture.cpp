@@ -46,6 +46,51 @@ GetResolutionFromFileName(std::string& sPath, int& iWidth, int& iHeight)
 	iHeight = maybe_height;
 }
 
+/* Cut the empty (fully or all but transparent) rows off the top and bottom of
+ * an image. An image that is empty all over is left alone. */
+static void
+TrimEmptyRows(RageSurface*& img)
+{
+	constexpr uint8_t max_empty_alpha = 8;
+
+	if (img->fmt.BitsPerPixel != 32 || img->fmt.Amask == 0)
+		return;
+
+	const auto row_is_empty = [img](int y) {
+		const auto* row =
+		  reinterpret_cast<const uint32_t*>(img->pixels + y * img->pitch);
+		return std::all_of(row, row + img->w, [img](uint32_t pixel) {
+			return ((pixel & img->fmt.Amask) >> img->fmt.Ashift) <=
+				   max_empty_alpha;
+		});
+	};
+
+	auto top = 0;
+	while (top < img->h && row_is_empty(top))
+		++top;
+	if (top == img->h)
+		return;
+	auto bottom = img->h;
+	while (row_is_empty(bottom - 1))
+		--bottom;
+	if (top == 0 && bottom == img->h)
+		return;
+
+	auto* trimmed = CreateSurface(img->w,
+								  bottom - top,
+								  32,
+								  img->fmt.Rmask,
+								  img->fmt.Gmask,
+								  img->fmt.Bmask,
+								  img->fmt.Amask);
+	for (auto y = top; y < bottom; ++y)
+		memcpy(trimmed->pixels + (y - top) * trimmed->pitch,
+			   img->pixels + y * img->pitch,
+			   static_cast<size_t>(img->w) * 4);
+	delete img;
+	img = trimmed;
+}
+
 RageBitmapTexture::RageBitmapTexture(const RageTextureID& name)
   : RageTexture(name)
   , m_uTexHandle(0)
@@ -115,6 +160,13 @@ RageBitmapTexture::Prepare(const RageTextureID& id, Prepared& out, bool bMainThr
 
 	if (actualID.bHotPinkColorKey)
 		RageSurfaceUtils::ApplyHotPinkColorKey(pImg);
+
+	out.untrimmedH = pImg->h;
+	if (id.AdditionalTextureHints.find(HOLD_BODY_HINT) != string::npos) {
+		TrimEmptyRows(pImg);
+		// texture wrapping only repeats an image that fills its texture
+		actualID.bStretch = true;
+	}
 
 	{
 		/* Do this after setting the color key for paletted images; it'll also
@@ -413,8 +465,16 @@ RageBitmapTexture::Create()
 	m_pSurface = pImg;
 
 	// Check for hints that override the apparent "size".
+	// They are for the whole image, so rows that were cut off come off after.
+	const auto trimmed_height = m_iSourceHeight;
+	m_iSourceHeight = prep.untrimmedH;
 	GetResolutionFromFileName(
 	  actualID.filename, m_iSourceWidth, m_iSourceHeight);
+	if (trimmed_height != prep.untrimmedH)
+		m_iSourceHeight = max(
+		  1,
+		  static_cast<int>(static_cast<int64_t>(m_iSourceHeight) *
+						   trimmed_height / prep.untrimmedH));
 
 	/* if "doubleres" (high resolution) then we want the image to appear in-game
 	 * with dimensions 1/2 of the source. So, cut down the source dimension here

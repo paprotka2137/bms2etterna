@@ -10,6 +10,10 @@ int sm_main(int argc, char* argv[]);
 /** @brief Utility functions for controlling the whole game. */
 namespace StepMania {
     void ApplyGraphicOptions();
+    // res extensa: like ApplyGraphicOptions, but a video mode the display
+    // can't take puts the previous one (and its preferences) back instead of
+    // stopping the game. false and sError when it went back.
+    bool TryApplyGraphicOptions(std::string& sError);
     void ResetPreferences();
     void ResetGame();
     std::string GetInitialScreen();

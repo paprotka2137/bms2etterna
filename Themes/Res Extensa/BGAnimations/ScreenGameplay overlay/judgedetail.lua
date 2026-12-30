@@ -40,14 +40,17 @@ local function refresh()
 	end
 end
 
--- a number that changes with refresh()
-local function LiveText(font, x, y, px, align, c, get)
+-- a number that changes with refresh(), dimmed while isOff() says so
+local function LiveText(font, x, y, px, align, c, get, isOff)
 	local z = rxZoom(font, px)
 	return LoadFont(font) .. {
 		InitCommand = function(self)
-			self:xy(x, y):halign(align):zoom(z):diffuse(c):settext("0")
+			self:xy(x, y):halign(align):zoom(z):diffuse(c):settext(tostring(get()))
 			setters[#setters + 1] = function()
 				self:settext(tostring(get()))
+				if isOff then
+					self:diffuse(isOff() and rxColor("dim") or c)
+				end
 			end
 		end,
 	}
@@ -62,16 +65,18 @@ end
 
 local o2 = isO2JamPlay()
 -- r8 Poster: laid out like the result screen's judgment table. A white rule
--- on an ink ground, TOTAL / FAST / SLOW over the columns, the judgments in
--- their colors, big counts. O2Jam has no GREAT and no empty POOR: those rows
--- are left out there.
+-- on a pitch black ground, TOTAL / FAST / SLOW over the columns, big counts.
+-- The best judgment is always lime, the others are white, and grey while they
+-- are still at 0. O2Jam has no GREAT and no empty POOR: those rows are left
+-- out there.
 local names = {"PGREAT", "GREAT", "GOOD", "BAD", "EMPTY POOR", "POOR"}
 local shown = {1, 2, 3, 4, 6, 5}
 if o2 then
 	names = {"COOL", "", "GOOD", "BAD", "", "MISS"}
 	shown = {1, 3, 4, 6}
 end
-local cols = {rxColor("pg"), rxColor("gr"), rxColor("gd"), rxColor("bd"), rxColor("pr"), rxColor("pr")}
+local best, rest = rxColor("lime"), rxColor("white")
+local cols = {best, rest, rest, rest, rest, rest}
 
 local ROW, TOP = 44, 66
 PH = TOP + ROW * #shown + 64
@@ -82,7 +87,7 @@ local panel = Def.ActorFrame {
 	end,
 	Def.Quad {
 		InitCommand = function(self)
-			self:halign(0):valign(0):zoomto(PW, PH):diffuse(color("0.04,0.04,0.04,0.92"))
+			self:halign(0):valign(0):zoomto(PW, PH):diffuse(color("0,0,0,1"))
 		end,
 	},
 	Def.Quad {
@@ -94,27 +99,64 @@ local panel = Def.ActorFrame {
 	Label(rxFont.heavy, xFast, 30, 14, 1, "FAST", rxColor("fast")),
 	Label(rxFont.heavy, xSlow, 30, 14, 1, "SLOW", rxColor("slow")),
 }
+
+-- the row's FAST/SLOW balance over its divider: blue from the left, orange
+-- from the right, nothing before the first FAST or SLOW
+local LINE, GAP = PW - 40, 2
+local function BalanceLine(y, k)
+	local function Side(x, align, c, mine, other)
+		return Def.Quad {
+			InitCommand = function(self)
+				self:halign(align):valign(0):xy(x, y):zoomto(0, 3):diffuse(c)
+				setters[#setters + 1] = function()
+					local a, b = mine()[k], other()[k]
+					local w = 0
+					if a > 0 then
+						w = b > 0 and (LINE - GAP) * a / (a + b) or LINE
+					end
+					self:zoomto(w, 3)
+				end
+			end,
+		}
+	end
+	local function getFast() return fast end
+	local function getSlow() return slow end
+	return Def.ActorFrame {
+		Side(xName, 0, rxColor("fast"), getFast, getSlow),
+		Side(xName + LINE, 1, rxColor("slow"), getSlow, getFast),
+	}
+end
+
 for n, k in ipairs(shown) do
 	local y = TOP + ROW * (n - 1)
-	panel[#panel + 1] = Label(rxFont.heavy, xName, y, 22, 0, names[k], cols[k])
-	panel[#panel + 1] = LiveText(rxFont.heavy, xCount, y, 30, 1, rxColor("white"), function()
+	local function isOff()
+		return k > 1 and counts[k] == 0
+	end
+	panel[#panel + 1] = LiveText(rxFont.heavy, xName, y, 22, 0, cols[k], function()
+		return names[k]
+	end, isOff)
+	panel[#panel + 1] = LiveText(rxFont.heavy, xCount, y, 30, 1, cols[k], function()
 		return counts[k]
-	end)
+	end, isOff)
 	if k > 1 then
 		panel[#panel + 1] = LiveText(rxFont.heavy, xFast, y, 22, 1, rxColor("fast"), function()
 			return fast[k]
-		end)
+		end, isOff)
 	end
 	if k > 1 and k ~= 5 then
 		panel[#panel + 1] = LiveText(rxFont.heavy, xSlow, y, 22, 1, rxColor("slow"), function()
 			return slow[k]
-		end)
+		end, isOff)
 	end
 	panel[#panel + 1] = Def.Quad {
 		InitCommand = function(self)
 			self:halign(0):valign(0):xy(xName, y + ROW / 2 - 1):zoomto(PW - 40, 1):diffuse(rxColor("white", 0.12))
 		end,
 	}
+	-- a POOR is always SLOW and an empty POOR always FAST: no balance there
+	if k >= 2 and k <= 4 then
+		panel[#panel + 1] = BalanceLine(y + ROW / 2 - 2, k)
+	end
 end
 
 -- FAST/SLOW totals leave PGREAT out like the result screen

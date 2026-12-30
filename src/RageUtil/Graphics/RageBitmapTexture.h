@@ -23,9 +23,15 @@ class RageBitmapTexture : public RageTexture
 		RagePixelFormat pixfmt = RagePixelFormat_RGBA8;
 		std::string hints;
 		int sourceW = 0, sourceH = 0;
+		int untrimmedH = 0; // sourceH before HOLD_BODY_HINT cut rows off it
 		int imageW = 0, imageH = 0;
 		int textureW = 0, textureH = 0;
 	};
+	/* Put this in RageTextureID::AdditionalTextureHints to load a hold body
+	 * so it can be tiled along a hold: empty rows at its top and bottom are
+	 * cut off, and it fills the whole texture, whatever its height. */
+	static constexpr const char* HOLD_BODY_HINT = " <hold body>";
+
 	static bool Prepare(const RageTextureID& id,
 						Prepared& out,
 						bool bMainThread);

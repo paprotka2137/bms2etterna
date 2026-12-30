@@ -1,4 +1,5 @@
 #include "Etterna/Globals/global.h"
+#include "RageUtil/Misc/RageTimer.h"
 #include "RageUtil/Utils/RageUtil.h"
 #include "InputHandler_Win32_MIDI.h"
 #include "Core/Services/Locator.hpp"
@@ -105,7 +106,7 @@ midiCallback(HMIDIIN device,
 		if (iType == 144) {
 			DeviceInput di = DeviceInput(
 			  DEVICE_MIDI, enum_add2(MIDI_FIRST, iChannel), iValue > 0);
-			di.ts = std::chrono::steady_clock::now();
+			di.ts = RageTimer::Now();
 			((InputHandler_Win32_MIDI*)instancePtr)->SetDev(di);
 		}
 	}

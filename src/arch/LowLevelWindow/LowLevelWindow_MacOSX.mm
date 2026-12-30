@@ -6,11 +6,19 @@
 #import "RageUtil/Graphics/RageDisplay_OGL_Helpers.h"
 #include "Core/Services/Locator.hpp"
 #include "Etterna/Globals/GameLoop.h"
+#include "RageUtil/Graphics/FramePacer.h"
 
 #import <Cocoa/Cocoa.h>
 #import <OpenGL/OpenGL.h>
 #import <OpenGL/gl.h>
+#import <CoreVideo/CVDisplayLink.h>
+#import <CoreVideo/CVHostTime.h>
 #import <mach-o/dyld.h>
+#include <atomic>
+#include <chrono>
+#include <cmath>
+#include <condition_variable>
+#include <mutex>
 
 // Bad header!
 extern "C" {
@@ -24,6 +32,74 @@ static bool g_bResized;
 static int g_iWidth;
 static int g_iHeight;
 static RageMutex g_ResizeLock( "Window resize lock." );
+// Whether the window is in (or on its way to) a full screen space, whoever
+// asked for it: the options, Option+Enter or the green button.
+static std::atomic<bool> g_bWindowIsFullScreen{ false };
+
+/* Vsync. The swap interval of NSOpenGLContext does nothing since macOS 10.14
+ * (SDL has the same workaround in SDL_cocoaopengl.m), so the refreshes of the
+ * display are counted here and SwapBuffers waits for the next one. */
+static CVDisplayLinkRef g_DisplayLink = NULL;
+static std::mutex g_RefreshMutex;
+static std::condition_variable g_RefreshCond;
+static uint64_t g_iRefreshCount = 0; // guarded by g_RefreshMutex
+static FramePacer::Time g_RefreshAt; // guarded by g_RefreshMutex
+static FramePacer::Duration g_RefreshPeriod{ 0 }; // guarded by g_RefreshMutex
+static bool g_bWaitForRefresh = false; // only the game thread uses it
+static std::atomic<bool> g_bScreenChanged{ false };
+
+static CVReturn DisplayRefreshed( CVDisplayLinkRef link, const CVTimeStamp *, const CVTimeStamp *output,
+				  CVOptionFlags, CVOptionFlags *, void * )
+{
+	// The time stamp and not the time of this call, which comes a bit early or
+	// late every time.
+	const double fUntil = (double(output->hostTime) - double(CVGetCurrentHostTime())) /
+		CVGetHostClockFrequency();
+	const auto refresh = std::chrono::steady_clock::now() +
+		std::chrono::nanoseconds( std::llround(fUntil * 1e9) );
+	const CVTime nominal = CVDisplayLinkGetNominalOutputVideoRefreshPeriod( link );
+	const bool bKnown = !(nominal.flags & kCVTimeIsIndefinite) &&
+		nominal.timeValue > 0 && nominal.timeScale > 0;
+	{
+		std::lock_guard<std::mutex> lock( g_RefreshMutex );
+		++g_iRefreshCount;
+		g_RefreshAt = refresh;
+		g_RefreshPeriod = std::chrono::nanoseconds( bKnown ?
+			std::llround(double(nominal.timeValue) / double(nominal.timeScale) * 1e9) : 0 );
+	}
+	g_RefreshCond.notify_one();
+	return kCVReturnSuccess;
+}
+
+static void WaitForRefresh()
+{
+	std::unique_lock<std::mutex> lock( g_RefreshMutex );
+	const uint64_t iCount = g_iRefreshCount;
+	// Nothing comes while the display sleeps: don't hang the game then.
+	g_RefreshCond.wait_for( lock, std::chrono::milliseconds(100),
+				[iCount] { return g_iRefreshCount != iCount; } );
+}
+
+bool GetDisplayRefresh( FramePacer::Time &refresh, FramePacer::Duration &period )
+{
+	std::lock_guard<std::mutex> lock( g_RefreshMutex );
+	refresh = g_RefreshAt;
+	period = g_RefreshPeriod;
+	// It stops coming while the display sleeps.
+	return period.count() > 0 &&
+		std::chrono::steady_clock::now() - refresh < std::chrono::milliseconds(200);
+}
+
+// The refresh rate of the display that the window is on, 0 if unknown.
+static int GetDisplayLinkRate()
+{
+	if( !g_DisplayLink )
+		return 0;
+	const CVTime period = CVDisplayLinkGetNominalOutputVideoRefreshPeriod( g_DisplayLink );
+	if( (period.flags & kCVTimeIsIndefinite) || period.timeValue <= 0 )
+		return 0;
+	return int( std::lround(double(period.timeScale) / double(period.timeValue)) );
+}
 
 // Simple helper class
 class AutoreleasePool
@@ -44,18 +120,33 @@ public:
 {
 	@public
 	NSWindow *m_Window;
+	NSSize m_WindowedSize;	// the size to have outside of full screen
+	BOOL m_bWantFullScreen;	// what setParams: asked for last
+	BOOL m_bInTransition;	// the full screen animation is running
+	BOOL m_bApplyAfterTransition;
+	BOOL m_bResizeOnExit;
 }
 - (void) windowDidBecomeKey:(NSNotification *)aNotification;
 - (void) windowDidResignKey:(NSNotification *)aNotification;
 - (void) windowWillClose:(NSNotification *)aNotification;
 - (void) windowDidResize:(NSNotification *)aNotification;
-// XXX maybe use whichever screen contains the window? Hard for me to test though.
-//- (void) windowDidChangeScreen:(NSNotification *)aNotification;
+- (void) windowWillEnterFullScreen:(NSNotification *)aNotification;
+- (void) windowDidEnterFullScreen:(NSNotification *)aNotification;
+- (void) windowWillExitFullScreen:(NSNotification *)aNotification;
+- (void) windowDidExitFullScreen:(NSNotification *)aNotification;
+- (void) windowDidFailToEnterFullScreen:(NSWindow *)window;
+- (void) windowDidFailToExitFullScreen:(NSWindow *)window;
+- (void) windowDidChangeScreen:(NSNotification *)aNotification;
 
 // Helper methods to perform actions on the main thread.
 - (void) setupWindow;
 - (void) closeWindow;
 - (void) setParams:(NSValue *)params;
+- (BOOL) isFullScreen;
+- (void) applyFullScreen;
+- (void) transitionEnded;
+- (void) storeSize;
+- (void) followScreen;
 @end
 
 @implementation SMWindowDelegate
@@ -77,13 +168,103 @@ public:
 
 - (void) windowDidResize:(NSNotification *)aNotification
 {
-	id window = [aNotification object];
-	NSSize size = [NSWindow contentRectForFrameRect:[window frame] styleMask:g_iStyleMask].size;
+	[self storeSize];
+}
+
+- (void) windowDidChangeScreen:(NSNotification *)aNotification
+{
+	[self followScreen];
+}
+
+// Take the refreshes from the display that the window is on.
+- (void) followScreen
+{
+	NSNumber *screen = [[[m_Window screen] deviceDescription] objectForKey:@"NSScreenNumber"];
+	if( !screen || !g_DisplayLink )
+		return;
+	CVDisplayLinkSetCurrentCGDisplay( g_DisplayLink, CGDirectDisplayID([screen unsignedIntValue]) );
+	g_bScreenChanged = true;
+}
+
+- (void) storeSize
+{
+	// The content view and not contentRectForFrameRect: with g_iStyleMask,
+	// which takes off a title bar that a full screen window doesn't have.
+	NSSize size = [[m_Window contentView] frame].size;
 	
 	LockMut( g_ResizeLock );
 	g_bResized = true;
 	g_iWidth = int( size.width );
 	g_iHeight = int( size.height );
+}
+
+- (void) windowWillEnterFullScreen:(NSNotification *)aNotification
+{
+	m_bInTransition = YES;
+	g_bWindowIsFullScreen = true;
+}
+
+- (void) windowDidEnterFullScreen:(NSNotification *)aNotification
+{
+	[self transitionEnded];
+}
+
+- (void) windowWillExitFullScreen:(NSNotification *)aNotification
+{
+	m_bInTransition = YES;
+	g_bWindowIsFullScreen = false;
+}
+
+- (void) windowDidExitFullScreen:(NSNotification *)aNotification
+{
+	if( m_bResizeOnExit )
+	{
+		m_bResizeOnExit = NO;
+		[m_Window setContentSize:m_WindowedSize];
+		[m_Window center];
+	}
+	[self transitionEnded];
+}
+
+- (void) windowDidFailToEnterFullScreen:(NSWindow *)window
+{
+	g_bWindowIsFullScreen = false;
+	[self transitionEnded];
+}
+
+- (void) windowDidFailToExitFullScreen:(NSWindow *)window
+{
+	g_bWindowIsFullScreen = true;
+	[self transitionEnded];
+}
+
+- (void) transitionEnded
+{
+	m_bInTransition = NO;
+	[self storeSize];
+	if( m_bApplyAfterTransition )
+	{
+		m_bApplyAfterTransition = NO;
+		// toggleFullScreen: is ignored while still inside the notification.
+		[self performSelector:@selector(applyFullScreen) withObject:nil afterDelay:0];
+	}
+}
+
+- (BOOL) isFullScreen
+{
+	return ([m_Window styleMask] & NSFullScreenWindowMask) != 0;
+}
+
+- (void) applyFullScreen
+{
+	// macOS ignores a toggle during the animation: do it when that is over.
+	if( m_bInTransition )
+	{
+		m_bApplyAfterTransition = YES;
+		return;
+	}
+	if( [self isFullScreen] != m_bWantFullScreen )
+		[m_Window toggleFullScreen:nil];
 }
 
 - (void) setupWindow
@@ -97,11 +278,13 @@ public:
 	[m_Window setExcludedFromWindowsMenu:YES];
 	[m_Window useOptimizedDrawing:YES];
 	[m_Window setReleasedWhenClosed:NO];
+	[m_Window setCollectionBehavior:NSWindowCollectionBehaviorFullScreenPrimary];
 	[m_Window setDelegate:static_cast<id<NSWindowDelegate> >(self)];
 }
 
 - (void) closeWindow
 {
+	[NSObject cancelPreviousPerformRequestsWithTarget:self];
 	[m_Window setDelegate:nil];
 	[m_Window close];
 	[m_Window release];	
@@ -110,26 +293,37 @@ public:
 - (void) setParams:(NSValue *)params
 {
 	const VideoModeParams &p = *(const VideoModeParams *)[params pointerValue];
-	NSRect contentRect = { { 0, 0 }, { static_cast<CGFloat>(p.width), static_cast<CGFloat>(p.height) } };	
 
-	[m_Window setContentSize:contentRect.size];
+	m_WindowedSize = NSMakeSize( p.width, p.height );
+	m_bWantFullScreen = !p.windowed || p.bWindowIsFullscreenBorderless;
+
 	[m_Window setTitle:[NSString stringWithUTF8String:p.sWindowTitle.c_str()]];		
-	[m_Window center];
+	if( m_bInTransition || [self isFullScreen] )
+	{
+		// The size of a full screen window is not ours to set.
+		m_bResizeOnExit = !m_bWantFullScreen;
+	}
+	else
+	{
+		[m_Window setContentSize:m_WindowedSize];
+		[m_Window center];
+	}
 	[m_Window makeKeyAndOrderFront:nil];
+	[self followScreen];
+	[self applyFullScreen];
 }
 @end
 
 enum GLContextType
 {
 	WINDOWED,
-	FULL_SCREEN,
 	PIXEL_BUFFER
 };
 
 static NSOpenGLContext *CreateOGLContext( GLContextType type, int iColorSize, int iAlphaSize, int iDepthSize, NSOpenGLContext *share, bool &bShared )
 {
 	NSOpenGLPixelFormatAttribute attrs[] = {
-		NSOpenGLPFANoRecovery, // so we can share with the full screen context
+		NSOpenGLPFANoRecovery,
 		NSOpenGLPFAAccelerated,
 		NSOpenGLPFAMinimumPolicy,
 		NSOpenGLPFAColorSize, NSOpenGLPixelFormatAttribute(iColorSize),
@@ -153,12 +347,6 @@ static NSOpenGLContext *CreateOGLContext( GLContextType type, int iColorSize, in
 	case WINDOWED:
 		attrs[n+0] = NSOpenGLPFAWindow;
 		attrs[n+1] = NSOpenGLPFADoubleBuffer;
-		break;
-	case FULL_SCREEN:
-		attrs[n+0] = NSOpenGLPFAFullScreen;
-		attrs[n+1] = NSOpenGLPFADoubleBuffer;
-		attrs[n+2] = NSOpenGLPFAScreenMask;
-		attrs[n+3] = NSOpenGLPixelFormatAttribute( CGDisplayIDToOpenGLDisplayMask(kCGDirectMainDisplay) );
 		break;
 	case PIXEL_BUFFER:
 		attrs[n+0] = NSOpenGLPFAOffScreen;
@@ -294,9 +482,17 @@ void RenderTarget_MacOSX::FinishRenderingTo()
 }
 
 
-LowLevelWindow_MacOSX::LowLevelWindow_MacOSX() : m_Context(nil), m_BGContext(nil), m_CurrentDisplayMode(NULL), m_DisplayID(0)
+LowLevelWindow_MacOSX::LowLevelWindow_MacOSX() : m_Context(nil), m_BGContext(nil)
 {
 	POOL;
+	if( CVDisplayLinkCreateWithCGDisplay(kCGDirectMainDisplay, &g_DisplayLink) != kCVReturnSuccess ||
+	    CVDisplayLinkSetOutputCallback(g_DisplayLink, DisplayRefreshed, NULL) != kCVReturnSuccess )
+	{
+		Locator::getLogger()->warn( "No display link: vsync is left to OpenGL" );
+		CVDisplayLinkRelease( g_DisplayLink );
+		g_DisplayLink = NULL;
+	}
+
 	m_WindowDelegate = [[SMWindowDelegate alloc] init];
 	[m_WindowDelegate performSelectorOnMainThread:@selector(setupWindow) withObject:nil waitUntilDone:YES];
 	
@@ -308,14 +504,22 @@ LowLevelWindow_MacOSX::LowLevelWindow_MacOSX() : m_Context(nil), m_BGContext(nil
 LowLevelWindow_MacOSX::~LowLevelWindow_MacOSX()
 {
 	POOL;
-	ShutDownFullScreen();
-		
+	
 	[m_Context clearDrawable];
 	[m_Context release];
 	[m_BGContext clearDrawable];
 	[m_BGContext release];
+	// After this the main thread doesn't use the display link any more.
 	[m_WindowDelegate performSelectorOnMainThread:@selector(closeWindow) withObject:nil waitUntilDone:YES];
 	[m_WindowDelegate release];
+
+	g_bWaitForRefresh = false;
+	if( g_DisplayLink )
+	{
+		CVDisplayLinkStop( g_DisplayLink );
+		CVDisplayLinkRelease( g_DisplayLink );
+		g_DisplayLink = NULL;
+	}
 }
 
 void *LowLevelWindow_MacOSX::GetProcAddress( const std::string &s )
@@ -342,9 +546,19 @@ std::string LowLevelWindow_MacOSX::TryVideoMode( const VideoModeParams& p, bool&
 	m_CurrentParams.PAL = p.PAL;
 	m_CurrentParams.fDisplayAspectRatio = p.fDisplayAspectRatio;
 	
+	/* Full screen is the window in its own macOS space, the same thing as
+	 * Option+Enter. Capturing the display and [NSOpenGLContext setFullScreen]
+	 * (deprecated since 10.7) leave the screen black on current macOS: the
+	 * captured display covers everything and nothing we draw gets to it.
+	 * The window stays the size of the desktop, so the display mode is never
+	 * changed and the context is the same one in both modes. */
+	const bool bFullScreen = !p.windowed || p.bWindowIsFullscreenBorderless;
+
 #define X(x) p.x != m_CurrentParams.x
-	const bool bRebuildContext = X(bpp) || X(windowed) || !m_Context;
-	const bool bChangeMode = X(width) || X(height) || X(rate) || bRebuildContext;
+	const bool bRebuildContext = X(bpp) || !m_Context;
+	const bool bChangeMode = X(width) || X(height) || X(rate) || X(windowed) ||
+		X(bWindowIsFullscreenBorderless) ||
+		bFullScreen != g_bWindowIsFullScreen || bRebuildContext;
 	const bool bChangeVsync = X(vsync) || bRebuildContext;
 #undef X
 	
@@ -356,68 +570,20 @@ std::string LowLevelWindow_MacOSX::TryVideoMode( const VideoModeParams& p, bool&
 	
 	ASSERT( p.bpp == 16 || p.bpp == 32 );
 	
-	// If we don't have focus, we cannot be full screen.
-	if( p.windowed || !GameLoop::isGameFocused())
-	{		
-		if( bRebuildContext )
-		{
-			bool bShared;
-			NSOpenGLContext *newContext = CreateOGLContext( WINDOWED, p.bpp == 16? 16:24, p.bpp == 16? 1:8, 16, m_Context, bShared );
-			
-			if( !newContext )
-				return "Failed to create OGL context.";
-			ShutDownFullScreen();
-			[m_Context release];
-			m_Context = newContext;
-			newDeviceOut = !bShared;
-			m_CurrentParams.bpp = p.bpp;
-			[m_BGContext release];
-			m_BGContext = nil;
-			m_BGContext = CreateOGLContext( WINDOWED, p.bpp == 16? 16:24, p.bpp == 16? 1:8, 16, m_Context, bShared );
-			
-			if( m_BGContext && !bShared )
-			{
-				[m_BGContext release];
-				m_BGContext = nil;
-			}
-		}
-		
-		[m_WindowDelegate performSelectorOnMainThread:@selector(setParams:) withObject:[NSValue valueWithPointer:&p] waitUntilDone:YES];
-
-		dispatch_async(dispatch_get_main_queue(), ^{
-            [m_Context setView:[((SMWindowDelegate *)m_WindowDelegate)->m_Window contentView]];
-			[m_Context update];
-		});
-		[m_Context makeCurrentContext];
-		m_CurrentParams.windowed = true;
-		SetActualParamsFromMode( CGDisplayCurrentMode(kCGDirectMainDisplay) );
-		m_CurrentParams.vsync = p.vsync; // hack
-
-		return std::string();
-	}
-	if( bChangeMode )
-	{
-		int result = ChangeDisplayMode( p );
-	
-		if( result )
-			return ssprintf( "Failed to switch to full screen:%d x %d @ %d. Error %d.",
-					 p.width, p.height, p.rate, result );
-	}
-
 	if( bRebuildContext )
 	{
 		bool bShared;
-		NSOpenGLContext *newContext = CreateOGLContext( FULL_SCREEN, p.bpp == 16? 16:24, p.bpp == 16? 1:8, 16, m_Context, bShared );
+		NSOpenGLContext *newContext = CreateOGLContext( WINDOWED, p.bpp == 16? 16:24, p.bpp == 16? 1:8, 16, m_Context, bShared );
 		
 		if( !newContext )
-			return "Failed to create full screen OGL context.";
-		[m_Context clearDrawable];
+			return "Failed to create OGL context.";
 		[m_Context release];
 		m_Context = newContext;
 		newDeviceOut = !bShared;
 		m_CurrentParams.bpp = p.bpp;
 		[m_BGContext release];
-		m_BGContext = CreateOGLContext( FULL_SCREEN, p.bpp == 16? 16:24, p.bpp == 16? 1:8, 16, m_Context, bShared );
+		m_BGContext = nil;
+		m_BGContext = CreateOGLContext( WINDOWED, p.bpp == 16? 16:24, p.bpp == 16? 1:8, 16, m_Context, bShared );
 		
 		if( m_BGContext && !bShared )
 		{
@@ -426,86 +592,37 @@ std::string LowLevelWindow_MacOSX::TryVideoMode( const VideoModeParams& p, bool&
 		}
 	}
 	
-	[m_Context setFullScreen];
-	[m_Context update];
+	[m_WindowDelegate performSelectorOnMainThread:@selector(setParams:) withObject:[NSValue valueWithPointer:&p] waitUntilDone:YES];
+
+	dispatch_async(dispatch_get_main_queue(), ^{
+		[m_Context setView:[((SMWindowDelegate *)m_WindowDelegate)->m_Window contentView]];
+		[m_Context update];
+	});
 	[m_Context makeCurrentContext];
 	
-	if( bChangeVsync )
+	// In a window too: the game skips its frame limit when vsync is on, so
+	// without waiting here nothing would pace the frames.
+	g_bWaitForRefresh = false;
+	if( g_DisplayLink )
 	{
-		GLint swap = p.vsync ? 1 : 0;
-		[m_Context setValues:&swap forParameter:NSOpenGLCPSwapInterval];
-		m_CurrentParams.vsync = p.vsync;
+		// Without vsync too: FramePacer goes by the refreshes then.
+		const bool bRunning = CVDisplayLinkIsRunning( g_DisplayLink ) ||
+			CVDisplayLinkStart( g_DisplayLink ) == kCVReturnSuccess;
+		if( !bRunning )
+			Locator::getLogger()->warn( "The display link didn't start: vsync is left to OpenGL" );
+		g_bWaitForRefresh = p.vsync && bRunning;
 	}
+	GLint swap = p.vsync && !g_bWaitForRefresh ? 1 : 0;
+	[m_Context setValues:&swap forParameter:NSOpenGLCPSwapInterval];
 	
-	m_ActualParams = ActualVideoModeParams(m_CurrentParams);
-	
+	m_CurrentParams.windowed = p.windowed;
+	m_CurrentParams.bWindowIsFullscreenBorderless = p.bWindowIsFullscreenBorderless;
+	m_CurrentParams.width = p.width;
+	m_CurrentParams.height = p.height;
+	m_CurrentParams.vsync = p.vsync;
+	SetActualParamsFromMode( CGDisplayCurrentMode(kCGDirectMainDisplay) );
+
 	return std::string();
-}
-
-void LowLevelWindow_MacOSX::ShutDownFullScreen()
-{
-	if( m_CurrentParams.windowed )
-		return;
-	ASSERT( m_CurrentDisplayMode );
-	
-	// Clear the front and back framebuffers before switching out of FullScreen mode.
-	// (This is not strictly necessary, but avoids an untidy flash of garbage.)
-	glClearColor( 0.0f, 0.0f, 0.0f, 0.0f );
-	glClear( GL_COLOR_BUFFER_BIT );
-	[m_Context flushBuffer];
-	glClear( GL_COLOR_BUFFER_BIT );
-	[m_Context flushBuffer];	
-	
-	[NSOpenGLContext clearCurrentContext];
-	[m_Context clearDrawable];
-	[m_BGContext clearDrawable];
-	
-	CGDisplayErr err = CGDisplaySwitchToMode( kCGDirectMainDisplay, m_CurrentDisplayMode );
-	
-	ASSERT( err == kCGErrorSuccess );
-	CGDisplayShowCursor( kCGDirectMainDisplay );
-	err = CGDisplayRelease( m_DisplayID );
-	ASSERT( err == kCGErrorSuccess );
-	SetActualParamsFromMode( m_CurrentDisplayMode );
-	// We don't own this so we cannot release it.
-	m_CurrentDisplayMode = NULL;
-	m_CurrentParams.windowed = true;
-}
-
-int LowLevelWindow_MacOSX::ChangeDisplayMode( const VideoModeParams& p )
-{	
-	CFDictionaryRef mode = NULL;
-	CFDictionaryRef newMode;
-	CGDisplayErr err;
-	
-	if( !m_CurrentDisplayMode )
-	{
-		m_DisplayID = CGMainDisplayID();
-		if( (err = CGDisplayCapture(m_DisplayID)) != kCGErrorSuccess )
-			return err;
-		// Only hide the first time we go to full screen.
-		CGDisplayHideCursor( kCGDirectMainDisplay );	
-		mode = CGDisplayCurrentMode( kCGDirectMainDisplay );
-	}
-	
-	if( p.rate == REFRESH_DEFAULT )
-		newMode = CGDisplayBestModeForParameters( kCGDirectMainDisplay, p.bpp, p.width, p.height, NULL );
-	else
-		newMode = CGDisplayBestModeForParametersAndRefreshRate( kCGDirectMainDisplay, p.bpp,
-									p.width, p.height, p.rate, NULL );
-	
-	
-	err = CGDisplaySwitchToMode( kCGDirectMainDisplay, newMode );
-	
-	if( err != kCGErrorSuccess )
-		return err; // We don't own mode, don't release it.
-	
-	if( !m_CurrentDisplayMode )
-		m_CurrentDisplayMode = mode;
-	m_CurrentParams.windowed = false;
-	SetActualParamsFromMode( newMode );
-	
-	return 0;
 }
 
 // http://lukassen.wordpress.com/2010/01/18/taming-snow-leopard-cgdisplaybitsperpixel-deprication/
@@ -533,28 +650,27 @@ void LowLevelWindow_MacOSX::SetActualParamsFromMode( CFDictionaryRef mode )
 	bool ret = CFNumberGetValue( (CFNumberRef)CFDictionaryGetValue(mode, CFSTR("RefreshRate")),
 				     kCFNumberSInt32Type, &rate );
 	
-	if( !ret || rate == 0)
+	// The mode has no rate for built-in displays; the display link knows it.
+	if( const int iLinkRate = GetDisplayLinkRate() )
+		rate = iLinkRate;
+	else if( !ret || rate == 0)
 		rate = 60;
 	m_CurrentParams.rate = rate;
 
-	if( !m_CurrentParams.windowed )
+	// The window may still be on its way to its full screen size: Update()
+	// takes over the new size when it gets there.
+	NSSize size = [[((SMWindowDelegate *)m_WindowDelegate)->m_Window contentView] frame].size;
+	
+	// In full screen the width and height stay the ones in the options, for
+	// the window to come back to.
+	if( m_CurrentParams.windowed && !m_CurrentParams.bWindowIsFullscreenBorderless )
 	{
-		GLint swap;
-		m_CurrentParams.width = CGDisplayPixelsWide( kCGDirectMainDisplay );
-		m_CurrentParams.height = CGDisplayPixelsHigh( kCGDirectMainDisplay );
-		CGLGetParameter( CGLGetCurrentContext(), kCGLCPSwapInterval, &swap );
-		m_CurrentParams.vsync = swap != 0;
-	}
-	else
-	{
-		NSSize size = [[((SMWindowDelegate *)m_WindowDelegate)->m_Window contentView] frame].size;
-		
 		m_CurrentParams.width = int(size.width);
 		m_CurrentParams.height = int(size.height);
 	}
 
 	m_CurrentParams.bpp = GetDisplayBitsPerPixel( kCGDirectMainDisplay );
-	m_ActualParams = ActualVideoModeParams(m_CurrentParams);
+	m_ActualParams = ActualVideoModeParams( m_CurrentParams, int(size.width), int(size.height), false );
 }
 
 static int GetIntValue( CFTypeRef r )
@@ -620,22 +736,44 @@ void LowLevelWindow_MacOSX::GetDisplaySpecs( DisplaySpecs &specs ) const
 
 void LowLevelWindow_MacOSX::SwapBuffers()
 {
+	if( g_bWaitForRefresh )
+		WaitForRefresh();
 	CGLFlushDrawable( CGLGetCurrentContext() );
 }
 
 void LowLevelWindow_MacOSX::Update()
 {
 	// Keep the system from sleeping or the screen saver from activating.
-	UpdateSystemActivity( IdleActivity );
+	// This talks to another process, so not on every frame: 30 seconds is
+	// what Apple recommends.
+	static auto nextActivity = std::chrono::steady_clock::time_point::min();
+	const auto now = std::chrono::steady_clock::now();
+	if( now >= nextActivity )
+	{
+		UpdateSystemActivity( IdleActivity );
+		nextActivity = now + std::chrono::seconds(30);
+	}
+
+	if( g_bScreenChanged.exchange(false) )
+	{
+		if( const int iRate = GetDisplayLinkRate() )
+		{
+			m_CurrentParams.rate = iRate;
+			m_ActualParams.rate = iRate;
+		}
+	}
 	
 	LockMutex lock( g_ResizeLock );
 	if( likely(!g_bResized) )
 		return;
 	g_bResized = false;
-	if( m_CurrentParams.width == g_iWidth && m_CurrentParams.height == g_iHeight )
+	if( m_ActualParams.windowWidth == g_iWidth && m_ActualParams.windowHeight == g_iHeight )
 		return;
-	m_CurrentParams.width = g_iWidth;
-	m_CurrentParams.height = g_iHeight;
+	if( m_CurrentParams.windowed && !m_CurrentParams.bWindowIsFullscreenBorderless )
+	{
+		m_CurrentParams.width = g_iWidth;
+		m_CurrentParams.height = g_iHeight;
+	}
 	m_ActualParams.windowWidth = g_iWidth;
 	m_ActualParams.windowHeight = g_iHeight;
 	lock.Unlock(); // Unlock before calling ResolutionChanged().
@@ -653,10 +791,7 @@ RenderTarget *LowLevelWindow_MacOSX::CreateRenderTarget()
 
 void LowLevelWindow_MacOSX::BeginConcurrentRendering()
 {
-	if( m_CurrentParams.windowed )
-		[m_BGContext setView:[((SMWindowDelegate *)m_WindowDelegate)->m_Window contentView]];
-	else
-		[m_BGContext setFullScreen];
+	[m_BGContext setView:[((SMWindowDelegate *)m_WindowDelegate)->m_Window contentView]];
 	[m_BGContext makeCurrentContext];
 }
 

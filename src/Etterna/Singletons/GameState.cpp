@@ -1123,6 +1123,10 @@ GameState::GetDefaultPlayerOptions(PlayerOptions& po)
 	po.Init();
 	po.FromString(PREFSMAN->m_sDefaultModifiers);
 	po.FromString(CommonMetrics::DEFAULT_MODIFIERS);
+	// res extensa: downscroll for new players; a profile's saved modifiers
+	// still win (ResetPrefs turns Reverse off before they go on)
+	if (CommonMetrics::RX_DEFAULT_MODIFIERS.IsLoaded())
+		po.FromString(CommonMetrics::RX_DEFAULT_MODIFIERS);
 	if (po.m_sNoteSkin.empty())
 		po.m_sNoteSkin = CommonMetrics::DEFAULT_NOTESKIN_NAME;
 }
