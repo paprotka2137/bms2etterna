@@ -12,6 +12,7 @@
 #include "Etterna/Singletons/GameSoundManager.h"
 #include "Etterna/Singletons/ReplayRender.h"
 #include "Etterna/Models/HighScore/KeyData.h"
+#include "Etterna/Models/HighScore/O2JamRecalc.h"
 #include "Etterna/Models/Misc/LocalizedString.h"
 #include "RageUtil/Graphics/RageDisplay.h"
 #include "RageUtil/Misc/RageInput.h"
@@ -376,6 +377,7 @@ ShutdownGame()
 	if (SOUNDMAN != nullptr)
 		SOUNDMAN->Shutdown();
 
+	O2JamRecalc::Stop(); // saves the profile
 	SAFE_DELETE(SCREENMAN);
 	SAFE_DELETE(STATSMAN);
 	SAFE_DELETE(MESSAGEMAN);
