@@ -491,6 +491,8 @@ Replay::WriteReplayData()
 		return false;
 	}
 
+	std::string all;
+	auto written = false;
 	try {
 		// output:
 		// n n n	- noterow, offset, column
@@ -505,7 +507,7 @@ Replay::WriteReplayData()
 						? " " + std::to_string(vTapNoteTypeVector.at(i))
 						: "") +
 					 "\n";
-			fileStream.Write(append.c_str(), append.size());
+			all += append;
 		}
 		// output:
 		// H n n	- noterow, column
@@ -518,9 +520,10 @@ Replay::WriteReplayData()
 						? " " + std::to_string(hold.subType)
 						: "") +
 					 "\n";
-			fileStream.Write(append.c_str(), append.size());
+			all += append;
 		}
-		fileStream.Flush();
+		written = fileStream.Write(all) >= 0 && fileStream.Flush() != -1;
+		// (a file is written next to the old one and takes its place now)
 		fileStream.Close();
 	} catch (std::exception& e) {
 		Locator::getLogger()->warn(
@@ -528,6 +531,13 @@ Replay::WriteReplayData()
 		  path,
 		  e.what());
 		fileStream.Close();
+		return false;
+	}
+
+	// a full disk or a locked file keeps the old one, or none
+	std::string saved;
+	if (!written || !GetFileContents(path, saved) || saved != all) {
+		Locator::getLogger()->warn("Failed to write replay data at {}", path);
 		return false;
 	}
 

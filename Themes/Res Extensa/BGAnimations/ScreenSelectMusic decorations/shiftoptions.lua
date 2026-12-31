@@ -260,6 +260,7 @@ end
 local function sv(data)
 	local on = getBMSSV()
 	local kind = getBMSSpeedKind()
+	local forced = isBMSSVForced and isBMSSVForced()
 	local say
 	if kind ~= "C" then
 		say = "Your speed is " .. kind .. "-mod: the notes follow the BPM either way."
@@ -268,14 +269,16 @@ local function sv(data)
 		say = "The notes follow the BPM and stop on stops; your speed holds at "
 			.. (main and string.format("%g", math.floor(main * 10 + 0.5) / 10) or "the main")
 			.. " BPM."
+			.. (forced and " Always on for O2Jam charts." or "")
 	else
 		say = "The notes keep one speed, whatever the BPM does."
 	end
 	return {
 		id = "SV",
 		label = "SV",
-		values = {THEME:GetString("OptionNames", "Off"), THEME:GetString("OptionNames", "On")},
-		index = on and 2 or 1,
+		values = forced and {THEME:GetString("OptionNames", "On")}
+			or {THEME:GetString("OptionNames", "Off"), THEME:GetString("OptionNames", "On")},
+		index = (on and not forced) and 2 or 1,
 		change = changeBMSSV,
 		say = say,
 	}

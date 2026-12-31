@@ -14,6 +14,9 @@ class Style;
 class Replay
 {
   public:
+	/** @brief The saved keys from another folder than Save/InputData. */
+	bool LoadInputDataFrom(const std::string& dir) { return LoadInputData(dir); }
+
 	Replay();
 	Replay(const HighScore* hs);
 	Replay(std::string chartKey,

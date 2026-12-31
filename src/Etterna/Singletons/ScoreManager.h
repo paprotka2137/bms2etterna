@@ -30,6 +30,8 @@ struct ScoresAtRate
 	void PushSelf(lua_State* L);
 
 	auto HandleNoCCPB(HighScore& hs) -> bool;
+	// find the PBs and bests again after scores have changed
+	void RefreshBests();
 
 	[[nodiscard]] auto CreateNode(const int& rate) const -> XNode*;
 	void LoadFromNode(const XNode* node,
@@ -80,6 +82,7 @@ struct ScoresForChart
 	// Sets rate indepdendent topscore tags inside highscores. 1 = best. 2 =
 	// 2nd. 0 = the rest. -mina
 	void SetTopScores();
+	void RefreshBests();
 	auto GetTopScoresForUploading() -> const std::vector<HighScore*>;
 
 	[[nodiscard]] auto GetNumScores() const -> int
@@ -171,6 +174,10 @@ class ScoreManager
 	void ImportScore(const HighScore& hs_,
 					 const std::string& profileID =
 					   PROFILEMAN->GetProfile(PLAYER_1)->m_sProfileID);
+
+	// a chart's PBs, best grades and top scores again, after its scores have
+	// changed in place
+	void RefreshBests(const std::string& ck, const std::string& profileID);
 
 	// don't save scores under this percentage
 	const float minpercent = PREFSMAN->m_fMinPercentToSaveScores;

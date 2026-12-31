@@ -19,11 +19,15 @@ list(APPEND FONT_HPP
 
 list(APPEND HIGHSCORE_SRC
 	"HighScore/HighScore.cpp"
+	"HighScore/KeyData.cpp"
+	"HighScore/O2JamRecalc.cpp"
 	"HighScore/Replay.cpp"
 	"HighScore/ReplayConstantsAndTypes.cpp")
 
 list(APPEND HIGHSCORE_HPP
 	"HighScore/HighScore.h"
+	"HighScore/KeyData.h"
+	"HighScore/O2JamRecalc.h"
 	"HighScore/Replay.h"
 	"HighScore/ReplayConstantsAndTypes.h")
 
@@ -97,6 +101,7 @@ list(APPEND STEPS_SRC
 	"BMS/BMSClearCalc.cpp"
 	"BMS/bmsclearcalc_c.c"
 	"BMS/O2JamCalc.cpp"
+	"BMS/O2JamSV.cpp"
 	"BMS/o2jamcalc_c.c"
 	"BMS/DPClearCalc.cpp"
 	"BMS/dpcalc_c.c"
@@ -108,6 +113,9 @@ list(APPEND STEPS_HPP
 	"BMS/BMSClearCalc.h"
 	"BMS/BMSCalcModel.h"
 	"BMS/O2JamCalc.h"
+	"BMS/O2JamJudge.h"
+	"BMS/O2JamSV.h"
+	"BMS/O2JamOffline.h"
 	"BMS/O2JamCalcModel.h"
 	"BMS/DPClearCalc.h"
 	"BMS/DPCalcModel.h"

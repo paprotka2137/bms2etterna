@@ -186,6 +186,17 @@ class PrefsManager
 	Preference<bool> LiftsOnOsuHolds;
 	// O2Jam mode: a missed long note disappears (true) or stays grey (false)
 	Preference<int> O2JamHideMissedLNs; // 0 Grey, 1 Disappear, 2 Normal
+	// (what a player who never set the next ones gets: PrefsManager.cpp,
+	// O2JAM_RECALC_AND_KEYS)
+	// judge O2Jam scores of 0.3.0 and before again from their saved keys
+	// (O2JamRecalc) and send the ones the ranking site has there again: 0 off,
+	// 1 on, 2 only write a report, change nothing
+	Preference<int> O2JamRecalcOldScores;
+	// and what decides if such a play is passed: 0 the play stays passed or
+	// failed as it was, 1 the gauge on the new rules decides
+	Preference<int> O2JamRecalcPassFail;
+	// send the ranking site the saved keys of the plays it has (KeyData)
+	Preference<bool> BMSSendKeyData;
 	Preference<bool> HideNotesPastReceptors;
 	Preference<bool> m_bEasterEggs;
 	Preference<bool> m_bForceSnaps;

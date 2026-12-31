@@ -94,6 +94,10 @@ ValidateDisplayAspectRatio(float& val)
 		val = 16 / 9.f;
 }
 
+// what players get who never picked it: old O2Jam scores are recalculated
+// (O2JamRecalc) and full key data goes to the ranking site (KeyData)
+constexpr bool O2JAM_RECALC_AND_KEYS = true;
+
 PrefsManager::PrefsManager()
   : m_sCurrentGame("CurrentGame", "")
   , m_sAnnouncer("Announcer", "")
@@ -173,6 +177,9 @@ PrefsManager::PrefsManager()
   , EnablePitchRates("EnablePitchRates", true)
   , LiftsOnOsuHolds("LiftsOnOsuHolds", false)
   , O2JamHideMissedLNs("O2JamHideMissedLNs", 2)
+  , O2JamRecalcOldScores("O2JamRecalcOldScores", O2JAM_RECALC_AND_KEYS ? 1 : 0)
+  , O2JamRecalcPassFail("O2JamRecalcPassFail", 1)
+  , BMSSendKeyData("BMSSendKeyData", O2JAM_RECALC_AND_KEYS)
   , HideNotesPastReceptors("HideNotesPastReceptors", false)
   , m_bEasterEggs("EasterEggs", true)
   , m_bForceSnaps("ForceSnaps", false)

@@ -11,6 +11,7 @@
 
 #include "Etterna/Singletons/GameSoundManager.h"
 #include "Etterna/Singletons/ReplayRender.h"
+#include "Etterna/Models/HighScore/KeyData.h"
 #include "Etterna/Models/Misc/LocalizedString.h"
 #include "RageUtil/Graphics/RageDisplay.h"
 #include "RageUtil/Misc/RageInput.h"
@@ -30,6 +31,7 @@
 #include "RageUtil/Graphics/RageSurface_Load.h"
 #include "Etterna/Screen/Others/Screen.h"
 #include "Etterna/Globals/GameLoop.h"
+#include "Etterna/Globals/IdleWork.h"
 #include "Etterna/Models/Misc/DisplaySpec.h"
 
 #if defined(WITH_VULKAN)
@@ -385,6 +387,7 @@ ShutdownGame()
 	SAFE_DELETE(INPUTMAPPER);
 	SAFE_DELETE(INPUTFILTER);
 	SAFE_DELETE(MODELMAN);
+	KeyData::Stop(); // reads files on another thread
 	SAFE_DELETE(PROFILEMAN); // PROFILEMAN needs the songs still loaded
 	SAFE_DELETE(CRYPTMAN);
 	SAFE_DELETE(SONGMAN);
@@ -1164,7 +1167,7 @@ sm_main(int argc, char* argv[])
 
 	std::vector<std::string> arguments(argv + 1, argv + argc);
 	noWindow = std::any_of(arguments.begin(), arguments.end(), [](std::string str) {
-		return str == "notedataCache";
+		return str == "notedataCache" || str.rfind("--rejudge=", 0) == 0;
 	});
 
 	// This requires PREFSMAN, for PREFSMAN->m_bShowLoadingWindow.
@@ -1532,6 +1535,8 @@ void StepMania::HandleInputEvents(float fDeltaTime) {
 	// If we don't have focus, discard input.
 	if (!GameLoop::isGameFocused())
 		return;
+	if (!ieArray.empty())
+		IdleWork::OnInput();
 
 	for (unsigned i = 0; i < ieArray.size(); i++) {
 		InputEventPlus input;

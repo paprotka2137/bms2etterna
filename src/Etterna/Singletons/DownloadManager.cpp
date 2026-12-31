@@ -1,3 +1,4 @@
+#include "Etterna/Models/HighScore/KeyData.h"
 #include "Etterna/Globals/global.h"
 #include "RageUtil/File/RageFileManager.h"
 #include "ScreenManager.h"
@@ -6807,6 +6808,12 @@ BMSClientInfo(const HighScore& hs)
 	  Core::Platform::getSystem());
 }
 
+std::string
+DownloadManager::BMSClientText(const HighScore& hs) const
+{
+	return BMSClientInfo(hs);
+}
+
 void
 DownloadManager::BMSUploadScore(
   const HighScore& hs,
@@ -6815,7 +6822,8 @@ DownloadManager::BMSUploadScore(
   const std::string& gaugeGraph,
   const std::string& graphGauge,
   const std::vector<std::pair<std::string, std::string>>& extra,
-  std::function<void(long, const std::string&)> done)
+  std::function<void(long, const std::string&)> done,
+  const std::string& path)
 {
 	if (!BMSLoggedIn() || steps == nullptr || song == nullptr)
 		return;
@@ -6957,6 +6965,12 @@ DownloadManager::BMSUploadScore(
 		}
 		params.emplace_back("notes", num(notes));
 		params.emplace_back("level", num(steps->GetMeter()));
+		// the rules it was judged on, 0 for 0.3.0 and before
+		params.emplace_back("o2jam_rules", num(hs.GetO2JamRules()));
+		// O2Jam charts are played with SV (O2JamSV), 1 on, 2 off; not sent for
+		// plays from before that rule
+		if (hs.GetO2JamSV() != 0)
+			params.emplace_back("o2jam_sv", num(hs.GetO2JamSV()));
 	} else {
 		// the #TOTAL the gauge used, the site checks it against the chart's
 		std::string source;
@@ -6966,12 +6980,23 @@ DownloadManager::BMSUploadScore(
 	}
 	params.insert(params.end(), extra.begin(), extra.end());
 	const auto key = hs.GetChartKey();
+	const auto scoreKey = hs.GetScoreKey();
 	BMSRankingRequest(
-	  "POST", "/api/game/score", params, [this, key, siteChartKey, done](long code, const std::string& body) {
+	  "POST", path, params, [this, scoreKey, key, siteChartKey, done, path](long code, const std::string& body) {
 		  Locator::getLogger()->info("BMS ranking upload: {} {}", code, body);
 		  // a 4th field "N": the site has no O2Jam calc level for this chart
 		  if (code == 200 && body.find("\tN\n") != std::string::npos)
 			  BMSSendO2Chart(siteChartKey);
+		  // it knows the O2Jam rules of this play now, else O2JamRecalc sends
+		  // them again
+		  if (code == 200 && path == "/api/game/score")
+			  KeyData::ScoreSent(scoreKey);
+		  if (code == 200 && body.find("\nrules kept\n") != std::string::npos) {
+			  const auto& byKey = SCOREMAN->GetScoresByKey();
+			  const auto it = byKey.find(scoreKey);
+			  if (it != byKey.end() && it->second != nullptr)
+				  it->second->SetO2JamRecalc(2);
+		  }
 		  if (done) {
 			  done(code, body);
 			  return;
@@ -7123,6 +7148,33 @@ DownloadManager::BMSUploadLocalScore(
 	if (BMSUtcOffset(hs->GetDateTime(), offset))
 		extra.emplace_back("utc_offset", std::to_string(offset));
 	BMSUploadScore(*hs, steps, song, "", "", extra, std::move(done));
+	return true;
+}
+
+bool
+DownloadManager::BMSUploadRecalc(
+  const std::string& scoreKey,
+  const std::string& gaugeGraph,
+  std::function<void(long, const std::string&)> done)
+{
+	const auto& byKey = SCOREMAN->GetScoresByKey();
+	const auto it = byKey.find(scoreKey);
+	if (!BMSLoggedIn() || it == byKey.end() || it->second == nullptr)
+		return false;
+	const auto* hs = it->second;
+	const auto* steps = SONGMAN->GetStepsByChartkey(hs->GetChartKey());
+	const auto* song = SONGMAN->GetSongByChartkey(hs->GetChartKey());
+	if (steps == nullptr || song == nullptr || BMSSiteKeyMode(steps) != "7k" ||
+		std::fabs(hs->GetMusicRate() - 1.F) > 0.001F)
+		return false;
+	BMSUploadScore(*hs,
+				   steps,
+				   song,
+				   gaugeGraph,
+				   "",
+				   {},
+				   std::move(done),
+				   "/api/game/recalc");
 	return true;
 }
 

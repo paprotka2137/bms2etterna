@@ -725,6 +725,8 @@ InitializeConfOptions()
 	ADD(ConfOption("LiftsOnOsuHolds", MovePref<bool>, "Off", "On"));
 	ADD(ConfOption(
 	  "O2JamHideMissedLNs", MovePref<int>, "Grey", "Disappear", "Normal"));
+	ADD(ConfOption("O2JamRecalcOldScores", MovePref<int>, "Off", "On"));
+	ADD(ConfOption("BMSSendKeyData", MovePref<bool>, "Off", "On"));
 	ADD(ConfOption("HideNotesPastReceptors", MovePref<bool>, "Off", "On"));
 	ADD(ConfOption("AllowStartToGiveUp", MovePref<bool>, "Off", "On"));
 	ADD(ConfOption("MusicWheelUsesSections",

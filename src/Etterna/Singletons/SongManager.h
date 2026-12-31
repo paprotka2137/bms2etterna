@@ -71,6 +71,11 @@ class SongManager
 	// temporary solution to reorganizing the entire songid/stepsid system -
 	// mina
 	auto GetStepsByChartkey(const std::string& ck) -> Steps*;
+	/** @brief A chart without a song (O2JamRecalc::JudgeFolder). */
+	void AddLooseSteps(Steps* steps, const std::string& ck)
+	{
+		StepsByKey[ck] = steps;
+	}
 	auto GetSongByChartkey(const std::string& ck) -> Song*;
 	void UnloadAllCalcDebugOutput();
 	auto IsChartLoaded(const std::string& ck) const -> bool

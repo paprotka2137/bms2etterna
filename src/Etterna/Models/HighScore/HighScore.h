@@ -53,6 +53,15 @@ struct HighScore
 	[[nodiscard]] auto GetDSFlag() const -> bool;
 	[[nodiscard]] auto GetStageSeed() const -> int;
 	[[nodiscard]] auto GetEmptyPoors() const -> int;
+	/** O2Jam scores: O2JamJudge::RULES_VERSION of the rules it was judged on,
+	 * 0 for the ones of 0.3.0 and before. */
+	[[nodiscard]] auto GetO2JamRules() const -> int;
+	/** An old O2Jam score judged again from its keys (O2JamRecalc): 0 no,
+	 * 1 yes, the ranking site doesn't have it yet, 2 the site has answered,
+	 * 3 it can't be judged again (no keys, or they don't fit). */
+	[[nodiscard]] auto GetO2JamRecalc() const -> int;
+	/** O2Jam charts: an O2JamSV::State, 0 for plays from before that rule. */
+	[[nodiscard]] auto GetO2JamSV() const -> int;
 	// LR2 lane order of a RANDOM / R-RANDOM / MIRROR 7k play ("3527164"), from
 	// the modifiers and the stage seed; "" when there is none
 	[[nodiscard]] auto GetBMSLaneOrder() const -> std::string;
@@ -133,6 +142,10 @@ struct HighScore
 	void SetDSFlag(bool b);
 	void SetStageSeed(int i);
 	void SetEmptyPoors(int i);
+	void SetO2JamRules(int i);
+	void SetO2JamRecalc(int i);
+	void SetO2JamSV(int i);
+	void SetTNSNormalized(TapNoteScore tns, int i);
 	void AddUploadedServer(const std::string& s);
 	void SetInputDataVector(const std::vector<InputDataEvent>& v);
 	void SetMissDataVector(const std::vector<MissReplayResult>& v);

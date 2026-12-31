@@ -17,7 +17,16 @@ local function cfg()
 	return playerConfig:get_data(pn_to_profile_slot(PLAYER_1))
 end
 
+-- O2Jam charts have SV on whatever is picked here (the game does that itself,
+-- BMS/O2JamSV.h)
+function isBMSSVForced()
+	return O2JamForcesSV ~= nil and O2JamForcesSV()
+end
+
 function getBMSSV()
+	if isBMSSVForced() then
+		return true
+	end
 	return cfg().ScrollChanges == true
 end
 
@@ -29,6 +38,9 @@ function setBMSSV(on)
 end
 
 function changeBMSSV(delta)
+	if isBMSSVForced() then
+		return
+	end
 	if (delta or 1) % 2 == 1 then
 		setBMSSV(not getBMSSV())
 	end

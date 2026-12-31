@@ -1,4 +1,6 @@
 #include "Etterna/Globals/global.h"
+#include "Etterna/Models/BMS/O2JamJudge.h"
+#include "Etterna/Models/BMS/O2JamSV.h"
 #include "Etterna/Singletons/CryptManager.h"
 #include "Etterna/Singletons/GameState.h"
 #include "Etterna/MinaCalc/MinaCalc.h"
@@ -610,6 +612,9 @@ FillInHighScore(const PlayerStageStats& pss,
 	hs.SetDSFlag(pss.usedDoubleSetup);
 	hs.SetStageSeed(GAMESTATE->m_iStageSeed);
 	hs.SetEmptyPoors(pss.m_iEmptyPoors);
+	if (OJNLoader::IsO2JamPlay())
+		hs.SetO2JamRules(O2JamJudge::RULES_VERSION);
+	hs.SetO2JamSV(O2JamSV::PlayState());
 	hs.SetSongOffset(ps.GetDisplayedTiming().m_fBeat0OffsetInSeconds);
 
 	// Etterna validity check, used for ssr/eo eligibility -mina

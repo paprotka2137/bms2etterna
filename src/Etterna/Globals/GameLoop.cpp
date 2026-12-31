@@ -1,4 +1,7 @@
 #include "global.h"
+#include "IdleWork.h"
+#include "Etterna/Models/HighScore/KeyData.h"
+#include "Etterna/Models/HighScore/O2JamRecalc.h"
 #include "Etterna/Singletons/ReplayRender.h"
 #include "RageUtil/Misc/RageTimer.h"
 #include "GameLoop.h"
@@ -485,6 +488,9 @@ namespace GameLoop {
             HitchProf::EndPhase("screens");
             NSMAN->Update(fDeltaTime);
             DLMAN->Update(fDeltaTime);
+            IdleWork::Update(fDeltaTime);
+            O2JamRecalc::Update(fDeltaTime);
+            KeyData::Update(fDeltaTime);
             HitchProf::EndPhase("net");
 
             /* Important: Process input AFTER updating game logic, or input will be

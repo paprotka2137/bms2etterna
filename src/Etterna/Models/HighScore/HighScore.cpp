@@ -67,6 +67,9 @@ struct HighScoreImpl
 	bool bUsedDS;
 	int stage_seed;
 	int iEmptyPoors; // LR2 empty POORs, 7k only
+	int iO2JamRules = 0;
+	int iO2JamRecalc = 0;
+	int iO2JamSV = 0;
 	std::vector<std::string> uploaded;
 	std::vector<int> vRescoreJudgeVector;
 	unsigned int iMaxCombo; // maximum combo obtained [SM5 alpha 1a+]
@@ -201,6 +204,15 @@ HighScoreImpl::CreateEttNode() const -> XNode*
 	if (iEmptyPoors != 0) {
 		pNode->AppendChild("EmptyPoors", iEmptyPoors);
 	}
+	if (iO2JamRules != 0) {
+		pNode->AppendChild("O2JamRules", iO2JamRules);
+	}
+	if (iO2JamRecalc != 0) {
+		pNode->AppendChild("O2JamRecalc", iO2JamRecalc);
+	}
+	if (iO2JamSV != 0) {
+		pNode->AppendChild("O2JamSV", iO2JamSV);
+	}
 	{
 		// the lane order of a RANDOM play, for the upload script and the site
 		const auto lanes = NoteDataUtil::BMSLaneOrderFromMods(
@@ -289,6 +301,15 @@ HighScoreImpl::LoadFromEttNode(const XNode* pNode)
 	}
 	if (!pNode->GetChildValue("EmptyPoors", iEmptyPoors)) {
 		iEmptyPoors = 0;
+	}
+	if (!pNode->GetChildValue("O2JamRules", iO2JamRules)) {
+		iO2JamRules = 0;
+	}
+	if (!pNode->GetChildValue("O2JamRecalc", iO2JamRecalc)) {
+		iO2JamRecalc = 0;
+	}
+	if (!pNode->GetChildValue("O2JamSV", iO2JamSV)) {
+		iO2JamSV = 0;
 	}
 	const auto* pUploadedServers = pNode->GetChild("Servs");
 	if (pUploadedServers != nullptr) {
@@ -606,6 +627,24 @@ auto
 HighScore::GetEmptyPoors() const -> int
 {
 	return m_Impl->iEmptyPoors;
+}
+
+auto
+HighScore::GetO2JamRules() const -> int
+{
+	return m_Impl->iO2JamRules;
+}
+
+auto
+HighScore::GetO2JamRecalc() const -> int
+{
+	return m_Impl->iO2JamRecalc;
+}
+
+auto
+HighScore::GetO2JamSV() const -> int
+{
+	return m_Impl->iO2JamSV;
 }
 
 auto
@@ -1019,6 +1058,30 @@ void
 HighScore::SetEmptyPoors(int i)
 {
 	m_Impl->iEmptyPoors = i;
+}
+
+void
+HighScore::SetO2JamRules(int i)
+{
+	m_Impl->iO2JamRules = i;
+}
+
+void
+HighScore::SetO2JamRecalc(int i)
+{
+	m_Impl->iO2JamRecalc = i;
+}
+
+void
+HighScore::SetO2JamSV(int i)
+{
+	m_Impl->iO2JamSV = i;
+}
+
+void
+HighScore::SetTNSNormalized(TapNoteScore tns, int i)
+{
+	m_Impl->iTapNoteScoresNormalized[tns] = i;
 }
 
 void
