@@ -18,7 +18,9 @@ if /i "%~4"=="visible" goto main
 set "COPY=%TEMP%\res-extensa-update.bat"
 copy /y "%~f0" "%COPY%" >nul 2>&1
 if errorlevel 1 set "COPY=%~f0"
-start "res extensa update" "%COPY%" "%PID%" "%PKG%" "%ROOT%" visible
+rem (through "cmd /c call": with "start" alone cmd drops the outer quotes,
+rem which breaks a TEMP or game folder with a space in its name)
+start "res extensa update" cmd.exe /d /c call "%COPY%" "%PID%" "%PKG%" "%ROOT%" visible
 exit /b 0
 
 :main

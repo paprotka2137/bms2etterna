@@ -620,14 +620,25 @@ jobs:
         if: ${{ github.repository == 'etternagame/etterna' && github.event_name == 'release' && github.event.action == 'published' }}
         run: curl --request POST -F symbol_file=@${{github.workspace}}/main/Etterna.sym "https://crash.etterna.dev/api/symbol/upload?api_key=${{ secrets.CRASHSERVER_API_KEY }}&version=${{ steps.get_version.outputs.VERSION }}"
 
+      # up to 0.2.9 the in-game updater can't start on Windows: it closes the
+      # game and installs nothing. It looks for .exe and win64.zip in small
+      # letters; with none there it sends the player to the release page.
+      # (0.3.0 and newer take the names in any letters.)
+      - name: Name the release files .EXE and .ZIP
+        if: ${{ github.event_name == 'release' && github.event.action == 'published' }}
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory main/build/release
+          Get-ChildItem main/build/*.exe, main/build/*.zip | ForEach-Object {
+            Copy-Item $_ ("main/build/release/" + $_.BaseName + $_.Extension.ToUpper())
+          }
+
       - name: Upload files to Release
         uses: softprops/action-gh-release@v1
         if: ${{ github.event_name == 'release' && github.event.action == 'published' }}
         with:
           # the installer for new players, the zip for the in-game updater (no admin rights needed)
-          files: |
-            main/build/*.exe
-            main/build/*.zip
+          files: main/build/release/*
 
   # what the in-game updater reads (Themes/Res Extensa/BGAnimations/_bmsUpdate.lua):
   #  update.json                    {"version", "build", "files"}
