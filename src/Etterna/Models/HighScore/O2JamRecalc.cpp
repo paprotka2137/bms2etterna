@@ -151,13 +151,17 @@ void
 Show(const char* what, size_t done, size_t all, float fDeltaTime)
 {
 	showIn -= fDeltaTime;
-	if (showIn > 0.F)
+	if (showIn > 0.F || done == 0)
 		return;
+	const std::string text = ssprintf(
+	  "O2Jam: %s %d/%d", what, static_cast<int>(done), static_cast<int>(all));
+	// (not again while it only waits for a quiet menu)
+	static std::string shown;
+	if (text == shown)
+		return;
+	shown = text;
 	showIn = SHOW_EVERY;
-	SCREENMAN->SystemMessage(ssprintf("O2Jam: %s %d/%d",
-									  what,
-									  static_cast<int>(done),
-									  static_cast<int>(all)));
+	SCREENMAN->SystemMessage(text);
 }
 
 // the state of a run
