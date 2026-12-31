@@ -65,7 +65,7 @@ constexpr int ALREADY_NEW = 2;
 // seconds outside a song before it starts, and the share of the time it takes
 constexpr float START_AFTER = 5.F;
 constexpr float SHARE = .2F;
-constexpr int SAVE_EVERY = 250;
+constexpr int SAVE_EVERY = 100;
 
 // the ranking site gets one score at a time, this many seconds apart
 constexpr float SEND_EVERY = .25F;
@@ -202,6 +202,17 @@ bool backedUp = false;
 bool broken = false; // no backup, nothing may be changed
 std::string report;
 std::set<std::string> charts; // changed since the last save
+int touched = 0;			  // scores since then
+
+// The replays written since the profile was last saved, "backup folder<tab>score
+// key" per line. When the game is killed in between, the profile has the old
+// numbers and these files the new ones: the next start puts the old files back.
+std::string unsavedReplays;
+auto
+UnsavedFile() -> std::string
+{
+	return BACKUP_DIR + "unsaved_profile-" + ProfileNumber() + ".txt";
+}
 
 auto
 SavedCounts(const HighScore& hs) -> Counts
@@ -553,6 +564,11 @@ Apply(HighScore& hs, const Play& p) -> bool
 		tracks.push_back(e.lane);
 		types.push_back(e.head ? TapNoteType_HoldHead : TapNoteType_Tap);
 	}
+	unsavedReplays += backup + "\t" + sk + "\n";
+	if (!WriteText(UnsavedFile(), unsavedReplays)) {
+		broken = true;
+		return false;
+	}
 	auto* replay = hs.GetReplay();
 	replay->SetOffsetVector(offsets);
 	replay->SetNoteRowVector(rows);
@@ -623,6 +639,7 @@ Save()
 	for (const auto& ck : charts)
 		SCOREMAN->RefreshBests(ck, profileId);
 	charts.clear();
+	touched = 0;
 	auto* profile = TheProfile();
 	if (profile == nullptr) {
 		broken = true;
@@ -635,7 +652,55 @@ Save()
 		// goes on at the next start, from the keys again
 		broken = true;
 		Locator::getLogger()->warn("O2Jam recalculation: profile not saved");
+		return;
 	}
+	if (!unsavedReplays.empty()) {
+		unsavedReplays.clear();
+		FILEMAN->Remove(UnsavedFile());
+	}
+}
+
+// after a game that was killed between a replay and the profile
+void
+PutBackReplays()
+{
+	std::string list;
+	if (!FILEMAN->IsAFile(UnsavedFile()) ||
+		!GetFileContents(UnsavedFile(), list))
+		return;
+	auto put = 0;
+	auto failed = 0;
+	std::vector<std::string> lines;
+	split(list, "\n", lines, true);
+	for (const auto& line : lines) {
+		const auto tab = line.find('\t');
+		if (tab == std::string::npos)
+			continue;
+		const auto sk = line.substr(tab + 1);
+		const auto old = line.substr(0, tab) + "ReplaysV2/" + sk;
+		const auto& byKey = SCOREMAN->GetScoresByKey();
+		const auto it = byKey.find(sk);
+		// (saved after all, with the next play for example)
+		if (it == byKey.end() || it->second == nullptr ||
+			it->second->GetO2JamRules() >= O2JamJudge::RULES_VERSION)
+			continue;
+		it->second->UnloadReplayData();
+		// without one in the backup there was none before
+		const auto done = FILEMAN->IsAFile(old)
+							? FileCopy(old, FULL_REPLAY_DIR + sk)
+							: !FILEMAN->IsAFile(FULL_REPLAY_DIR + sk) ||
+								FILEMAN->Remove(FULL_REPLAY_DIR + sk);
+		++(done ? put : failed);
+	}
+	Locator::getLogger()->info(
+	  "O2Jam recalculation: the game was closed before the profile was saved, "
+	  "{} replays put back, {} failed",
+	  put,
+	  failed);
+	if (failed == 0)
+		FILEMAN->Remove(UnsavedFile());
+	else
+		broken = true; // not on top of these
 }
 
 const std::string REPORT_HEADER =
@@ -728,8 +793,6 @@ One(const std::string& sk)
 		if (Apply(hs, p)) {
 			++changed;
 			charts.insert(hs.GetChartKey());
-			if (changed % SAVE_EVERY == 0)
-				Save();
 		} else {
 			++skipped;
 			if (!broken)
@@ -742,6 +805,8 @@ One(const std::string& sk)
 	auto* steps = SONGMAN->GetStepsByChartkey(hs.GetChartKey());
 	if (steps != nullptr && steps != GAMESTATE->m_pCurSteps.Get())
 		steps->Compress();
+	if (++touched >= SAVE_EVERY)
+		Save();
 }
 
 // what the site gets: the gauge over the song, 200 values 0-100, as StageStats
@@ -947,14 +1012,25 @@ ChangeProfile(const std::string& id)
 	toSend.clear();
 	listed = stopped = false;
 	answered = replaced = errors = 0;
+	touched = 0;
+	unsavedReplays.clear();
+	PutBackReplays();
 }
 } // namespace
 
 void
+Stop()
+{
+	if (profileId.empty() || PROFILEMAN == nullptr || SCOREMAN == nullptr ||
+		SONGMAN == nullptr || GAMESTATE == nullptr)
+		return;
+	Save();
+	SaveAnswers();
+}
+
+void
 Update(float fDeltaTime)
 {
-	if (PREFSMAN->O2JamRecalcOldScores == Mode_Off)
-		return;
 	// (with a pack or another entry selected there are no current steps)
 	if (DLMAN->InGameplay() || SCREENMAN->GetTopScreen() == nullptr ||
 		PROFILEMAN->GetProfile(PLAYER_1)->m_sProfileID.empty()) {
@@ -963,7 +1039,11 @@ Update(float fDeltaTime)
 	}
 	const auto& id = PROFILEMAN->GetProfile(PLAYER_1)->m_sProfileID;
 	if (id != profileId)
-		ChangeProfile(id);
+		ChangeProfile(id); // (also when it is off: it may have been on)
+	if (PREFSMAN->O2JamRecalcOldScores == Mode_Off) {
+		Save();
+		return;
+	}
 	if (finished) {
 		if (PREFSMAN->O2JamRecalcOldScores == Mode_On && !broken) {
 			Send(fDeltaTime);

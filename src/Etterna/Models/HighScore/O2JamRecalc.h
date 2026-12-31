@@ -14,6 +14,10 @@
 namespace O2JamRecalc {
 void
 Update(float fDeltaTime);
+/** @brief The game closes: saves what is done so far. The rest goes on at the
+ * next start. Needs the profile, the songs and the scores. */
+void
+Stop();
 
 /** @brief Judges the plays in a folder that the ranking site's tools/rejudge.py
  * made from the site alone, the same way, and writes report.csv there. Changes
