@@ -90,6 +90,9 @@ end
 -- no admin rights needed) to the installer
 local function packageFor(name)
 	if platform == "windows" then
+		-- the releases name them .ZIP and .EXE: up to 0.2.9 the updater can't
+		-- start on Windows, and with no name it knows it opens the release page
+		name = name:lower()
 		if name:find("win64%.zip$") then
 			return 2
 		end
@@ -173,7 +176,7 @@ local function startUpdate()
 	end
 	busy = true
 	frame:GetChild("Buttons"):visible(false)
-	local path = DIR .. info.name
+	local path = DIR .. info.name:gsub("%.%u+$", string.lower)
 	note("downloading " .. info.url .. " to " .. path)
 	setText("Downloading " .. info.name .. "...", "")
 	frame:SetUpdateFunction(function()
@@ -248,7 +251,7 @@ local function show()
 		what = "Quick update: only the game files change (" .. mb(info.size) .. "), then the game restarts."
 	elseif info.mode == "full" then
 		what = "Full update (" .. mb(info.size) .. "): the game closes, the new version is put in and the game starts again."
-			.. (platform == "windows" and info.name and info.name:find("%.exe$") and " The installer opens with this folder filled in: click Install." or "")
+			.. (platform == "windows" and info.name and info.name:lower():find("%.exe$") and " The installer opens with this folder filled in: click Install." or "")
 	else
 		what = "There is no package for this system in the release: get it from the release page."
 	end

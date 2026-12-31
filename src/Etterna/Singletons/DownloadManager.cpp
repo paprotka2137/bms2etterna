@@ -7313,8 +7313,12 @@ BMSUpdateLaunch(const std::string& script, const std::string& package)
 	auto scriptPath = FILEMAN->ResolvePath(script);
 	auto pkg = package.empty() ? std::string("-") : FILEMAN->ResolvePath(package);
 #ifdef _WIN32
-	for (auto* s : { &root, &scriptPath, &pkg })
+	for (auto* s : { &root, &scriptPath, &pkg }) {
+		// ResolvePath gives "/C:/...", cmd.exe can't start that
+		if (s->size() > 2 && (*s)[0] == '/' && (*s)[2] == ':')
+			s->erase(0, 1);
 		std::replace(s->begin(), s->end(), '/', '\\');
+	}
 	const auto cmd = fmt::format("cmd.exe /d /c \"\"{}\" {} \"{}\" \"{}\"\"",
 								 scriptPath,
 								 GetCurrentProcessId(),
