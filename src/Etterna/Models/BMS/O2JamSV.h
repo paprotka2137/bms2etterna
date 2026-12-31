@@ -24,6 +24,11 @@ enum State
 auto
 Applies(const Steps* steps, int playMode) -> bool;
 
+/** @brief The BPM the chart spends the most time at between its first and last
+ * note, for SV on every kind of chart (the theme's option uses it too). */
+auto
+MainBPM(const Steps* steps) -> float;
+
 /** @brief For the chart that is picked or played now. A replay has the scroll
  * its play had. */
 auto

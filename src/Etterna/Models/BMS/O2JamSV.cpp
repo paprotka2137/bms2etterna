@@ -18,6 +18,8 @@
 #include <cmath>
 #include <map>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace O2JamSV {
 namespace {
@@ -30,17 +32,26 @@ std::string mainOf;	  // the chart these are for
 float mainBPM = 0.F;
 bool oneBPM = true;
 
-// the BPM the chart spends the most time at between its first and last note
-// (as Scripts/BMSScrollSV.lua of the theme has it)
-void
-FindMainBPM(Steps* steps)
+// The time at each BPM between the first and the last note. Beats that are
+// jumped over (warps) take none: O2Jam charts have such stretches at a few BPM,
+// which would otherwise be minutes long and the notes 24 times too fast
+// (o2ma2454). Stops aren't counted either.
+auto
+TimeAtBPMs(const Steps* steps) -> std::map<double, double>
 {
-	if (mainBPM > 0.F && mainOf == steps->GetChartKey())
-		return;
-	mainOf = steps->GetChartKey();
 	const auto* td = steps->GetTimingData();
 	const auto first = td->GetBeatFromElapsedTime(steps->firstsecond);
 	const auto last = td->GetBeatFromElapsedTime(steps->lastsecond);
+	std::vector<std::pair<float, float>> warps; // from, to; not overlapping
+	for (const auto* s : td->GetTimingSegments(SEGMENT_WARP)) {
+		const auto from = s->GetBeat();
+		const auto to =
+		  from + static_cast<const WarpSegment*>(s)->GetLengthBeats();
+		if (!warps.empty() && from <= warps.back().second)
+			warps.back().second = std::max(warps.back().second, to);
+		else
+			warps.emplace_back(from, to);
+	}
 	const auto& segments = td->GetTimingSegments(SEGMENT_BPM);
 	std::map<double, double> time;
 	for (size_t i = 0; i < segments.size(); ++i) {
@@ -50,9 +61,25 @@ FindMainBPM(Steps* steps)
 		  i + 1 < segments.size() ? std::min(segments[i + 1]->GetBeat(), last)
 								  : last;
 		const double bpm = s->GetBPM();
-		if (bpm > 0. && to > from)
-			time[std::floor(bpm * 1000. + .5) / 1000.] += (to - from) * 60. / bpm;
+		if (bpm <= 0. || to <= from)
+			continue;
+		auto beats = to - from;
+		for (const auto& w : warps)
+			beats -=
+			  std::max(0.F, std::min(to, w.second) - std::max(from, w.first));
+		time[std::floor(bpm * 1000. + .5) / 1000.] +=
+		  std::max(beats, 0.F) * 60. / bpm;
 	}
+	return time;
+}
+
+void
+FindMainBPM(const Steps* steps)
+{
+	if (mainBPM > 0.F && mainOf == steps->GetChartKey())
+		return;
+	mainOf = steps->GetChartKey();
+	const auto time = TimeAtBPMs(steps);
 	auto most = -1.;
 	mainBPM = 0.F;
 	for (const auto& t : time)
@@ -61,8 +88,10 @@ FindMainBPM(Steps* steps)
 			most = t.second;
 		}
 	oneBPM = time.size() < 2;
+	const auto* td = steps->GetTimingData();
 	if (mainBPM <= 0.F)
-		mainBPM = td->GetBPMAtBeat(first);
+		mainBPM =
+		  td->GetBPMAtBeat(td->GetBeatFromElapsedTime(steps->firstsecond));
 	if (mainBPM <= 0.F)
 		mainBPM = 120.F;
 }
@@ -73,6 +102,13 @@ Applies(const Steps* steps, int playMode) -> bool
 {
 	return OJNLoader::IsO2JamSteps(steps) &&
 		   OJNLoader::PlaysByO2Jam(steps, playMode);
+}
+
+auto
+MainBPM(const Steps* steps) -> float
+{
+	FindMainBPM(steps);
+	return mainBPM;
 }
 
 auto
@@ -157,4 +193,13 @@ PlayState() -> State
 // O2JamForcesSV(): the chart that is picked or played now has SV on whatever
 // the player's own setting is
 LuaFunction(O2JamForcesSV, AppliesNow());
+
+// BMSMainBPM(steps): MainBPM, for the theme's SV option
+int
+LuaFunc_BMSMainBPM(lua_State* L)
+{
+	lua_pushnumber(L, MainBPM(Luna<Steps>::check(L, 1)));
+	return 1;
+}
+LUAFUNC_REGISTER_COMMON(BMSMainBPM);
 } // namespace O2JamSV
