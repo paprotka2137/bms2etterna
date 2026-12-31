@@ -58,44 +58,10 @@ function getBMSSpeedKind()
 end
 
 -- the BPM the chart spends the most time at between its first and its last
--- note (stops not counted), per chart
-local mainBPMCache = {}
+-- note, stops and jumped-over beats not counted (the game works it out,
+-- BMS/O2JamSV.cpp)
 function getBMSMainBPM(steps)
-	if not steps then
-		return nil
-	end
-	local key = steps:GetChartKey()
-	if key ~= "" and mainBPMCache[key] then
-		return mainBPMCache[key]
-	end
-	local td = steps:GetTimingData()
-	local segs = td:GetBPMsAndTimes(true) or {}
-	local first = td:GetBeatFromElapsedTime(steps:GetFirstSecond())
-	local last = td:GetBeatFromElapsedTime(steps:GetLastSecond())
-	local time = {}
-	for i, s in ipairs(segs) do
-		local from = math.max(s[1], first)
-		local to = math.min(segs[i + 1] and segs[i + 1][1] or last, last)
-		local bpm = s[2]
-		if bpm and bpm > 0 and to > from then
-			local b = math.floor(bpm * 1000 + 0.5) / 1000
-			time[b] = (time[b] or 0) + (to - from) * 60 / bpm
-		end
-	end
-	local main, most = nil, -1
-	for b, t in pairs(time) do
-		if t > most or (t == most and b > main) then
-			main, most = b, t
-		end
-	end
-	main = main or td:GetBPMAtBeat(first)
-	if not main or main <= 0 then
-		main = 120
-	end
-	if key ~= "" then
-		mainBPMCache[key] = main
-	end
-	return main
+	return steps and BMSMainBPM(steps) or nil
 end
 
 -- the X-mod SV draws the chart with, nil when SV has nothing to do (off, no
