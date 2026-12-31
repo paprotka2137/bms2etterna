@@ -11,6 +11,7 @@ list(APPEND GLOBAL_FILES_HPP
 	"SoloCalc.h"
 	"GameLoop.h"
 	"HitchProfiler.h"
+	"IdleWork.h"
 	"global.h"
 	"OptionsBinding.h"
 	"SpecialFiles.h"

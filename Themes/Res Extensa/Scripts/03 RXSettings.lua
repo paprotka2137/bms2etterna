@@ -46,7 +46,7 @@ end
 RXSettings.groups = {
 	{
 		id = "Gameplay",
-		keys = {"GO", "VD", "HidePassed", "HN", "O2JamMissLN", "OsuLifts", "Center",
+		keys = {"GO", "VD", "HidePassed", "HN", "O2JamMissLN", "O2JamRecalc", "OsuLifts", "Center",
 			"JudgmentTween", "ComboTween", "CenteredCombo", "Lyrics", "SI", "SM"},
 	},
 	{
@@ -78,7 +78,7 @@ RXSettings.groups = {
 	},
 	{
 		id = "Online",
-		keys = {"DiscordRPC", "ReplayMods", "ReplayOffsets", "MultiToasty"},
+		keys = {"DiscordRPC", "KeyData", "ReplayMods", "ReplayOffsets", "MultiToasty"},
 	},
 	{
 		id = "System",
@@ -324,6 +324,8 @@ local function confRows()
 		HideNotesPastReceptors = {offOn(), BOOL},
 		MinTNSToHideNotes = {tnsL, tnsV},
 		O2JamHideMissedLNs = {{"Grey", "Disappear", "Normal"}, {0, 1, 2}},
+		O2JamRecalcOldScores = {offOn(), {0, 1}},
+		BMSSendKeyData = {offOn(), BOOL},
 		LiftsOnOsuHolds = {offOn(), BOOL},
 		Center1Player = {offOn(), BOOL},
 		ShowLyrics = {{on("Hide"), on("Show")}, BOOL},

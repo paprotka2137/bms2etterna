@@ -510,6 +510,50 @@ ScoresAtRate::HandleNoCCPB(HighScore& hs) -> bool
 }
 
 void
+ScoresAtRate::RefreshBests()
+{
+	PBptr = nullptr;
+	noccPBptr = nullptr;
+	bestGrade = Grade_Invalid;
+	bestWifeScore = 0.F;
+	for (auto& i : scores) {
+		auto& hs = i.second;
+		if (PBptr == nullptr ||
+			PBptr->GetSSRNormPercent() < hs.GetSSRNormPercent()) {
+			PBptr = &hs;
+		}
+		HandleNoCCPB(hs);
+		bestGrade = std::min(hs.GetWifeGrade(), bestGrade);
+		if (hs.GetWifeGrade() != Grade_Failed) {
+			bestWifeScore = PREFSMAN->m_bSortBySSRNorm
+							  ? std::max(hs.GetSSRNormPercent(), bestWifeScore)
+							  : std::max(hs.GetWifeScore(), bestWifeScore);
+		}
+	}
+}
+
+void
+ScoresForChart::RefreshBests()
+{
+	bestGrade = Grade_Invalid;
+	bestWifeScore = 0.F;
+	for (auto& i : ScoresByRate) {
+		i.second.RefreshBests();
+		bestGrade = std::min(i.second.bestGrade, bestGrade);
+		bestWifeScore = std::max(i.second.bestWifeScore, bestWifeScore);
+	}
+	SetTopScores();
+}
+
+void
+ScoreManager::RefreshBests(const std::string& ck, const std::string& profileID)
+{
+	if (KeyHasScores(ck, profileID)) {
+		pscores.at(profileID).at(ck).RefreshBests();
+	}
+}
+
+void
 ScoreManager::RecalculateSSRs(LoadingWindow* ld)
 {
 	RageTimer ld_timer;

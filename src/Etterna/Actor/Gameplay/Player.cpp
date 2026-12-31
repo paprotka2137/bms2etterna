@@ -40,6 +40,7 @@
 #include "Etterna/Globals/GameLoop.h"
 #include "Etterna/Singletons/ReplayManager.h"
 #include "Etterna/Models/NoteLoaders/NotesLoaderOJN.h"
+#include "Etterna/Models/BMS/O2JamJudge.h"
 
 #include <algorithm>
 #include <cfloat>
@@ -217,17 +218,11 @@ IsLR2Judging() -> bool
 	return style != nullptr && style->IsBMS();
 }
 
-// O2Jam charts play by O2Jam rules. O2Jam judges in 1/192 of a measure,
-// which is 1/48 of a beat: COOL within 6, GOOD within 18 and BAD within 25
-// of them, so the windows follow the BPM (at 200 BPM 37.5, 112.5 and
-// 156.25 ms). One unit is 60 / (BPM * 48) = 1.25 / BPM seconds of the song.
-// The windows are in beats, so a rate makes them shorter in real time, like
-// the song at a higher BPM. COOL is W1, GOOD W3 and BAD W4 (W2 is never given).
-static constexpr float O2JAM_COOL = 6.F;
-static constexpr float O2JAM_GOOD = 18.F;
-static constexpr float O2JAM_BAD = 25.F;
-// a very slow section would make the windows huge
-static constexpr float O2JAM_MIN_BPM = 30.F;
+// O2Jam charts play by O2Jam rules (BMS/O2JamJudge.h). O2Jam judges by the
+// distance on the chart: COOL within 6, GOOD within 18 and BAD within 25 of
+// 1/48 beat, so the windows follow the BPM (at 200 BPM 37.5, 112.5 and
+// 156.25 ms), and a rate makes them shorter in real time, like the song at a
+// higher BPM. COOL is W1, GOOD W3 and BAD W4 (W2 is never given).
 
 static auto
 IsO2JamJudging() -> bool
@@ -270,25 +265,18 @@ O2JamUnits(TimingWindow tw, float& out) -> bool
 	switch (tw) {
 		case TW_W1:
 		case TW_W2:
-			out = O2JAM_COOL;
+			out = O2JamJudge::COOL;
 			return true;
 		case TW_W3:
-			out = O2JAM_GOOD;
+			out = O2JamJudge::GOOD;
 			return true;
 		case TW_W4:
 		case TW_W5:
-			out = O2JAM_BAD;
+			out = O2JamJudge::BAD;
 			return true;
 		default:
 			return false;
 	}
-}
-
-// song seconds of one O2Jam unit at a bpm
-static auto
-O2JamUnitSeconds(float bpm) -> float
-{
-	return 1.25F / std::max(fabsf(bpm), O2JAM_MIN_BPM);
 }
 
 static auto
@@ -305,11 +293,12 @@ GetLR2WindowSeconds(TimingWindow tw, float& out) -> bool
 		return false;
 	if (IsO2JamJudging()) {
 		// with no note to go by, at the bpm playing now (judging itself
-		// uses each note's own bpm, see GetO2JamWindowSeconds)
+		// goes by the distance on the chart, see O2JamJudge.h)
 		float units = 0.F;
 		if (!O2JamUnits(tw, units))
 			return false;
-		out = units * O2JamUnitSeconds(GAMESTATE->m_Position.m_fCurBPS * 60.F) /
+		out = units *
+			  O2JamJudge::UnitSeconds(GAMESTATE->m_Position.m_fCurBPS * 60.F) /
 			  MusicRate();
 		return true;
 	}
@@ -385,15 +374,6 @@ Player::GetWindowSecondsCustomScale(TimingWindow tw, float timingScale) -> float
 	fSecs *= timingScale;
 	fSecs = std::clamp(fSecs, 0.F, MISS_WINDOW_BEGIN_SEC);
 	return fSecs;
-}
-
-// O2Jam window of a note, from the bpm at its row, in real seconds
-auto
-Player::GetO2JamWindowSeconds(TimingWindow tw, int row) const -> float
-{
-	auto units = O2JAM_BAD;
-	O2JamUnits(tw, units);
-	return units * O2JamUnitSeconds(m_Timing->GetBPMAtRow(row)) / MusicRate();
 }
 
 auto
@@ -1363,8 +1343,8 @@ Player::UpdateHoldNotes(int iSongRow,
 	}
 
 	// O2Jam long notes (human): the release judges the tail (Step), a head
-	// MISS or BAD has made the tail a MISS already. Still holding once the
-	// tail's BAD window is over is a MISS too.
+	// MISS or BAD (also one a pill saved) has made the tail a MISS already.
+	// Still holding once the tail's BAD window is over is a MISS too.
 	if (IsO2JamJudging() && JudgesAsHuman() &&
 		subType == TapNoteSubType_Hold) {
 		const auto fMusicSeconds = GAMESTATE->m_Position.m_fMusicSeconds;
@@ -1395,7 +1375,8 @@ Player::UpdateHoldNotes(int iSongRow,
 			const auto fLate =
 			  (fMusicSeconds - m_Timing->GetTimeFromRowFast(iEndRow)) /
 			  MusicRate();
-			if (fLate > GetO2JamWindowSeconds(TW_W4, iEndRow)) {
+			if (O2JamJudge::Distance(*m_Timing, iEndRow, fMusicSeconds) >
+				O2JamJudge::BAD) {
 				O2JamJudgeTail(iTrack, iStartRow, tn, TNS_Miss, -fLate);
 			}
 		}
@@ -2262,19 +2243,21 @@ Player::DoLR2MultiBad(int col,
 	}
 }
 
-// O2Jam takes the earliest note of the lane that is not judged yet, as long
-// as the press is inside its BAD window. A press earlier than that does
-// nothing; a note late by more than BAD becomes a MISS
+// O2Jam takes the note of the lane the press is closest to, out of the last
+// one before it and the next one, both not judged yet. The one it takes has to
+// be inside the BAD window, else the press does nothing. A note passed over
+// becomes a MISS once it is late by more than BAD
 // (UpdateTapNotesMissedOlderThan). No multi BAD, no empty POOR.
 auto
-Player::GetO2JamNote(int col, float fMusicSeconds, float fMusicRate) const
-  -> int
+Player::GetO2JamNote(int col, float fMusicSeconds) const -> int
 {
 	const auto iStartRow =
 	  max(0,
 		  BeatToNoteRow(m_Timing->GetBeatFromElapsedTime(
 			fMusicSeconds - GetMaxStepDistanceSeconds())) -
 			1);
+	auto iLast = -1;
+	auto fLate = 0.F;
 	for (auto it = m_NoteData.lower_bound(col, iStartRow);
 		 it != m_NoteData.end(col);
 		 ++it) {
@@ -2282,38 +2265,55 @@ Player::GetO2JamNote(int col, float fMusicSeconds, float fMusicRate) const
 		if (!IsLR2UnjudgedNote(tn) || !m_Timing->IsJudgableAtRow(it->first)) {
 			continue;
 		}
-		// positive: the press is early
-		const auto fOffset =
-		  (m_Timing->GetTimeFromRowFast(it->first) - fMusicSeconds) /
-		  fMusicRate;
-		const auto fBad = GetO2JamWindowSeconds(TW_W4, it->first);
-		if (fOffset < -fBad) {
+		const auto fUnits =
+		  O2JamJudge::Distance(*m_Timing, it->first, fMusicSeconds);
+		if (fUnits > O2JamJudge::BAD) {
 			continue; // missed, Update judges it
 		}
-		return fOffset <= fBad ? it->first : -1;
+		if (fUnits > 0.F) {
+			iLast = it->first;
+			fLate = fUnits;
+			continue;
+		}
+		// the next note
+		if (iLast != -1 && !O2JamJudge::TakesNext(fLate, -fUnits)) {
+			return iLast;
+		}
+		return -fUnits <= O2JamJudge::BAD ? it->first : -1;
 	}
-	return -1;
+	return iLast;
 }
 
-// COOL, GOOD or BAD for a press fSeconds off a note at row, on the windows
-// of the bpm there; TNS_None outside the BAD window
-auto
-Player::O2JamJudgeOffset(float fSeconds, int row) const -> TapNoteScore
+static auto
+O2JamTNS(O2JamJudge::Judged j) -> TapNoteScore
 {
-	if (fSeconds <= GetO2JamWindowSeconds(TW_W1, row)) {
-		return TNS_W1;
+	switch (j) {
+		case O2JamJudge::Judged::Cool:
+			return TNS_W1;
+		case O2JamJudge::Judged::Good:
+			return TNS_W3;
+		case O2JamJudge::Judged::Bad:
+			return TNS_W4;
+		case O2JamJudge::Judged::Miss:
+			return TNS_Miss;
+		default:
+			return TNS_None;
 	}
-	if (fSeconds <= GetO2JamWindowSeconds(TW_W3, row)) {
-		return TNS_W3;
-	}
-	if (fSeconds <= GetO2JamWindowSeconds(TW_W4, row)) {
-		return TNS_W4;
-	}
-	return TNS_None;
 }
 
-// O2Jam long note: letting go judges the tail on the same windows as a
-// note. Letting go earlier than its BAD window is a MISS.
+// COOL, GOOD or BAD for a press or a release at a time, by its distance from
+// the note at row; TNS_None outside the BAD window
+auto
+Player::O2JamJudgeAt(int row, float fMusicSeconds, bool bRelease) const
+  -> TapNoteScore
+{
+	return O2JamTNS(O2JamJudge::JudgeUnits(
+	  O2JamJudge::Distance(*m_Timing, row, fMusicSeconds),
+	  bRelease ? O2JamJudge::BAD_RELEASE : O2JamJudge::BAD));
+}
+
+// O2Jam long note: letting go judges the tail like a note, with a slightly
+// shorter BAD window. Letting go outside it is a MISS.
 void
 Player::O2JamRelease(int col, float fMusicSeconds, float fMusicRate)
 {
@@ -2328,7 +2328,7 @@ Player::O2JamRelease(int col, float fMusicSeconds, float fMusicRate)
 	// positive: let go early
 	const auto fOffset =
 	  (m_Timing->GetTimeFromRowFast(iTailRow) - fMusicSeconds) / fMusicRate;
-	const auto judged = O2JamJudgeOffset(fabsf(fOffset), iTailRow);
+	const auto judged = O2JamJudgeAt(iTailRow, fMusicSeconds, true);
 	O2JamJudgeTail(col,
 				   hold.row,
 				   *hold.tn,
@@ -2336,24 +2336,20 @@ Player::O2JamRelease(int col, float fMusicSeconds, float fMusicRate)
 				   fOffset);
 }
 
-// O2Jam pills: every 15 COOLs in a row give a pill, 5 at most. A BAD uses
-// a pill up and counts as a COOL instead (it does not add to the streak).
-// Anything but a COOL starts the streak over.
+// O2Jam pills (O2JamJudge::PillStep): a BAD with a pill left becomes a COOL
 auto
 Player::O2JamPill(TapNoteScore tns) -> TapNoteScore
 {
 	const auto before = m_iO2JamPills;
-	if (tns == TNS_W4 && m_iO2JamPills > 0) {
-		m_iO2JamPills--;
-		m_iO2JamCoolStreak = 0;
-		tns = TNS_W1;
-	} else if (tns == TNS_W1 || tns == TNS_W2) {
-		if (++m_iO2JamCoolStreak >= 15) {
-			m_iO2JamCoolStreak = 0;
-			m_iO2JamPills = std::min(m_iO2JamPills + 1, 5);
-		}
-	} else if (tns != TNS_None) {
-		m_iO2JamCoolStreak = 0;
+	const auto judged = tns == TNS_W1 || tns == TNS_W2 ? O2JamJudge::Judged::Cool
+						: tns == TNS_W4				   ? O2JamJudge::Judged::Bad
+						: tns == TNS_None ? O2JamJudge::Judged::None
+						: tns == TNS_W3	  ? O2JamJudge::Judged::Good
+										  : O2JamJudge::Judged::Miss;
+	const auto after =
+	  O2JamJudge::PillStep(judged, m_iO2JamPills, m_iO2JamCoolStreak);
+	if (after != judged) {
+		tns = O2JamTNS(after);
 	}
 	if (m_iO2JamPills != before && m_bSendJudgmentAndComboMessages) {
 		Message msg("O2JamPills");
@@ -2815,7 +2811,7 @@ Player::Step(int col,
 						   JudgesAsHuman();
 	if (bLR2Press) {
 		iRowOfOverlappingNoteOrRow =
-		  bO2Jam ? GetO2JamNote(col, fMusicSeconds, fMusicRate)
+		  bO2Jam ? GetO2JamNote(col, fMusicSeconds)
 				 : GetLR2LowestNote(col, fMusicSeconds, fMusicRate);
 		if (iRowOfOverlappingNoteOrRow == -1) {
 			// mines are still judged by the closest one
@@ -2905,7 +2901,8 @@ Player::Step(int col,
 						}
 						// Fall through to default.
 					default:
-						if (pTN->type != TapNoteType_HoldHead &&
+						// (O2Jam has no such rule, the closest note is it)
+						if (!bO2Jam && pTN->type != TapNoteType_HoldHead &&
 							lastHoldHeadsSeconds[col] > fMusicSeconds) {
 							if (fSecondsFromExact > TAP_IN_HOLD_REQ_SEC) {
 								break;
@@ -2913,9 +2910,11 @@ Player::Step(int col,
 						}
 						if ((pTN->type == TapNoteType_Lift) == bRelease) {
 							if (bO2Jam) {
-								// COOL, GOOD, BAD on the note's own bpm
-								const auto o2 = O2JamJudgeOffset(
-								  fSecondsFromExact, iRowOfOverlappingNoteOrRow);
+								// COOL, GOOD, BAD by the distance on the chart
+								const auto o2 =
+								  O2JamJudgeAt(iRowOfOverlappingNoteOrRow,
+											   fMusicSeconds,
+											   false);
 								if (o2 != TNS_None) {
 									score = o2;
 								}
@@ -3062,7 +3061,9 @@ Player::Step(int col,
 						  fMusicSeconds,
 						  fMusicRate);
 		}
-		// O2Jam: a pill turns a BAD into a COOL
+		// O2Jam: a pill turns a BAD into a COOL (but a BAD long note head
+		// still loses the tail, see below)
+		const auto bO2JamBad = bO2Jam && score == TNS_W4;
 		if (bO2Jam && score != TNS_None &&
 			JudgesAsHuman() &&
 			(pTN->type == TapNoteType_Tap ||
@@ -3109,12 +3110,14 @@ Player::Step(int col,
 
 		// O2Jam long note: a COOL or GOOD head is held until the release
 		// judges the tail. A BAD head loses the long note, its tail is a
-		// MISS right away (it can't be pressed again).
+		// MISS right away (it can't be pressed again), also when a pill
+		// made the head a COOL.
 		if (bO2Jam && !bRelease && score != TNS_None &&
 			pTN->type == TapNoteType_HoldHead &&
 			JudgesAsHuman() &&
 			col < static_cast<int>(m_O2JamHolds.size())) {
-			if (score == TNS_W1 || score == TNS_W2 || score == TNS_W3) {
+			if (!bO2JamBad &&
+				(score == TNS_W1 || score == TNS_W2 || score == TNS_W3)) {
 				m_O2JamHolds[col] = { iRowOfOverlappingNoteOrRow, pTN };
 			} else {
 				O2JamJudgeTail(
@@ -3423,8 +3426,15 @@ Player::UpdateTapNotesMissedOlderThan(float fMissIfOlderThanSeconds)
 
 	auto& iter = *m_pIterNeedsTapJudging;
 	const auto bO2Jam = IsO2JamJudging();
+	// O2Jam looks at every note up to now: each is missed once it is late by
+	// more than BAD on the chart, which on a chart with a slow part comes
+	// before the row above (that one goes by the slowest bpm)
+	const auto iEndRow =
+	  bO2Jam ? max(iMissIfOlderThanThisRow,
+				   BeatToNoteRow(GAMESTATE->m_Position.m_fSongBeat) + 1)
+			 : iMissIfOlderThanThisRow;
 
-	for (; !iter.IsAtEnd() && iter.Row() < iMissIfOlderThanThisRow; ++iter) {
+	for (; !iter.IsAtEnd() && iter.Row() < iEndRow; ++iter) {
 		auto& tn = *iter;
 
 		if (!NeedsTapJudging(tn)) {
@@ -3436,13 +3446,18 @@ Player::UpdateTapNotesMissedOlderThan(float fMissIfOlderThanSeconds)
 			continue;
 		}
 
-		// O2Jam: a note is missed once the BAD window of its own bpm is
-		// over (the search above went back as far as the slowest bpm)
-		if (bO2Jam && tn.type != TapNoteType_Mine &&
-			GAMESTATE->m_Position.m_fMusicSeconds -
-				m_Timing->GetTimeFromRowFast(iter.Row()) <=
-			  O2JAM_BAD * O2JamUnitSeconds(m_Timing->GetBPMAtRow(iter.Row()))) {
-			break;
+		// rows since the note was missed (a row is one O2Jam unit)
+		auto iRowsPast = iMissIfOlderThanThisRow - iter.Row();
+		if (bO2Jam) {
+			const auto fPast =
+			  O2JamJudge::Distance(*m_Timing,
+								   iter.Row(),
+								   GAMESTATE->m_Position.m_fMusicSeconds) -
+			  O2JamJudge::BAD;
+			if (fPast <= 0.F) {
+				break;
+			}
+			iRowsPast = static_cast<int>(fPast);
 		}
 
 		if (tn.type == TapNoteType_Mine) {
@@ -3460,7 +3475,7 @@ Player::UpdateTapNotesMissedOlderThan(float fMissIfOlderThanSeconds)
 			// not sure how many rows grace time is needed (if any?)
 			if (GAMESTATE->m_pPlayerState->m_PlayerOptions.GetCurrent()
 				  .m_bPractice &&
-				iMissIfOlderThanThisRow - iter.Row() > 8) {
+				iRowsPast > 8) {
 				tn.result.tns = TNS_None;
 			}
 			// O2Jam: a miss starts the COOL streak over
@@ -3851,7 +3866,7 @@ Player::GetMaxStepDistanceSeconds() -> float
 		auto fMinBPM = 0.F;
 		auto fMaxBPM = 0.F;
 		GAMESTATE->m_pCurSteps->GetTimingData()->GetActualBPM(fMinBPM, fMaxBPM);
-		return O2JAM_BAD * O2JamUnitSeconds(fMinBPM);
+		return O2JamJudge::BAD * O2JamJudge::UnitSeconds(fMinBPM);
 	}
 	float fMax = GetMissWindowSeconds();
 	/*

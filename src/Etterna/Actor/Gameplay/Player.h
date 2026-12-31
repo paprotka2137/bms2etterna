@@ -125,19 +125,16 @@ class Player : public ActorFrame
 					   float fMusicSeconds,
 					   float fMusicRate);
 	// O2Jam rules, O2Jam charts on 7k only
-	[[nodiscard]] auto GetO2JamWindowSeconds(TimingWindow tw, int row) const
-	  -> float;
-	[[nodiscard]] auto GetO2JamNote(int col,
-									float fMusicSeconds,
-									float fMusicRate) const -> int;
+	[[nodiscard]] auto GetO2JamNote(int col, float fMusicSeconds) const -> int;
 	void O2JamJudgeTail(int col,
 						int row,
 						TapNote& tn,
 						TapNoteScore tns,
 						float fOffset);
 	void O2JamRelease(int col, float fMusicSeconds, float fMusicRate);
-	[[nodiscard]] auto O2JamJudgeOffset(float fSeconds, int row) const
-	  -> TapNoteScore;
+	[[nodiscard]] auto O2JamJudgeAt(int row,
+									float fMusicSeconds,
+									bool bRelease) const -> TapNoteScore;
 	// the LR2 / O2Jam judging state of a new or reloaded chart
 	void ResetBMSJudgingState();
 	void AddHoldToReplayData(int col,

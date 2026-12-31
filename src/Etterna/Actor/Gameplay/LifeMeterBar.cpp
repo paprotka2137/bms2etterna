@@ -17,6 +17,7 @@
 #include "Etterna/Singletons/ScreenManager.h"
 #include "Etterna/Singletons/SongManager.h"
 #include "Etterna/Models/NoteLoaders/NotesLoaderOJN.h"
+#include "Etterna/Models/BMS/O2JamJudge.h"
 #include "Core/Services/Locator.hpp"
 #include "RageUtil/File/RageFileManager.h"
 
@@ -271,7 +272,10 @@ static const BMSGaugeProperty BMS_GAUGES[NUM_BMSGauge] = {
 // O2Jam hard gauge (O2Jam charts): starts full at 100, COOL +0.1, GOOD 0,
 // BAD -0.5, MISS -3, never scaled by TOTAL or note count. At 0 the song
 // is failed. No empty POOR in O2Jam.
-static const float O2JAM_HARD_CHANGE[6] = { .1f, .1f, 0.f, -.5f, -3.f, 0.f };
+static const float O2JAM_HARD_CHANGE[6] = {
+	O2JamJudge::GAUGE_COOL, O2JamJudge::GAUGE_COOL, O2JamJudge::GAUGE_GOOD,
+	O2JamJudge::GAUGE_BAD,	O2JamJudge::GAUGE_MISS, 0.f
+};
 
 // LR2 course (dan) gauges, as beatoraja / Endless Dream have them
 // (GaugeProperty.LR2 CLASS_LR2, EXCLASS_LR2, EXHARDCLASS_LR2): start full,
@@ -803,6 +807,24 @@ LifeMeterBar::ForgetBMSFileValues()
 	md5Cache.clear();
 }
 
+void
+LifeMeterBar::ReadBMSFileValues(const std::string& path)
+{
+	const auto ext = make_lower(GetExtension(path));
+	if (ext == "bms" || ext == "bme" || ext == "bml" || ext == "pms") {
+		for (const auto* tag : { "TOTAL", "RANK", "DEFEXRANK" })
+			CachedValue(smValueCache, std::string("BMS ") + tag + ":" + path, [&] {
+				return ReadBMSHeaderValue(path, tag);
+			});
+		CachedValue(md5Cache, path, [&] {
+			return make_lower(BinaryToHex(CryptManager::GetMD5ForFile(path)));
+		});
+	} else if (ext == "sm" || ext == "ssc") {
+		for (const auto* tag : { "TOTAL", "RANK", "JUDGERANK", "DEFEXRANK" })
+			ReadSMValue(path, tag);
+	}
+}
+
 float
 LifeMeterBar::FindBMSTotal(const Song* song,
 						   const Steps* steps,
@@ -980,6 +1002,11 @@ LifeMeterBar::LoadBMSGauge()
 // let go (the input data; without it a tail counts as a COOL unless the
 // replay has it let go), and a lost head loses its tail (Player.cpp's
 // O2JamJudgeTail). Pills turn BADs into COOLs (Player::O2JamPill).
+// Up to 0.3.0 the windows went by the bpm at the note, letting go had the same
+// BAD window as a press, and a pill saved the tail of a BAD head too. A score
+// doesn't say which rules it was played on, so the graph takes the ones that
+// come closer to the score's own judgments. One that was judged on the new
+// rules has their version saved with it (HighScore::GetO2JamRules).
 bool
 LifeMeterBar::ReplayO2JamGauge(HighScore& hs, std::map<float, float>& out)
 {
@@ -1008,20 +1035,28 @@ LifeMeterBar::ReplayO2JamGauge(HighScore& hs, std::map<float, float>& out)
 	if (rate <= 0.f)
 		rate = 1.f;
 
-	// The windows of Player.cpp: COOL 6, GOOD 18, BAD 25 units of 1/48 beat, at
-	// 30 BPM or faster, in real seconds
-	const auto unitAt = [&](int row) {
-		return 1.25f / std::max(std::fabs(td->GetBPMAtRow(row)), 30.f) / rate;
+	// the chart second a note's BAD window is over
+	const auto missedAt = [&](int row, bool old) {
+		return old ? td->GetTimeFromRowFast(row) +
+					   O2JamJudge::BAD *
+						 O2JamJudge::UnitSeconds(td->GetBPMAtRow(row))
+				   : O2JamJudge::LateAt(*td, row, O2JamJudge::BAD);
 	};
-	const auto badWindow = [&](int row) { return 25.f * unitAt(row); };
-	// a hit or a release this many real seconds off a note, BMS_PR outside
-	// the BAD window
-	const auto judgeOffset = [&](float seconds, int row) {
-		const auto units = std::fabs(seconds) / unitAt(row);
-		return units <= 6.f	   ? BMS_PG
-			   : units <= 18.f ? BMS_GD
-			   : units <= 25.f ? BMS_BD
-							   : BMS_PR;
+	// how late a chart second is on a note, in O2Jam's units
+	const auto unitsLate = [&](int row, float second, bool old) {
+		return old ? (second - td->GetTimeFromRowFast(row)) /
+					   O2JamJudge::UnitSeconds(td->GetBPMAtRow(row))
+				   : O2JamJudge::Distance(*td, row, second);
+	};
+	// a hit or a release at a chart second, BMS_PR outside the BAD window
+	const auto judgeAt = [&](int row, float second, bool release, bool old) {
+		const auto units = std::fabs(unitsLate(row, second, old));
+		const auto bad =
+		  release && !old ? O2JamJudge::BAD_RELEASE : O2JamJudge::BAD;
+		return units <= O2JamJudge::COOL   ? BMS_PG
+			   : units <= O2JamJudge::GOOD ? BMS_GD
+			   : units <= bad			   ? BMS_BD
+										   : BMS_PR;
 	};
 
 	// chart seconds of the releases, by lane
@@ -1052,89 +1087,112 @@ LifeMeterBar::ReplayO2JamGauge(HighScore& hs, std::map<float, float>& out)
 		float pressed; // chart second of a head's press
 		int row, track, length; // length of a long note, 0 for anything else
 	};
-	// by chart second; a long note adds its tail once its head is judged
-	std::multimap<float, Ev> evs;
-	for (size_t i = 0; i < offsets.size(); ++i) {
-		const auto row = rows[i];
-		const auto track = tracks[i];
-		auto type = typed ? types[i] : TapNoteType_Tap;
-		auto length = 0;
-		if (track >= 0 && track < nd.GetNumTracks()) {
-			const auto& tn = nd.GetTapNote(track, row);
-			if (!typed && tn.type != TapNoteType_Empty)
-				type = tn.type;
-			if (tn.type == TapNoteType_HoldHead)
-				length = tn.iDuration;
-		}
-		if (type == TapNoteType_Mine || type == TapNoteType_Fake ||
-			type == TapNoteType_AutoKeysound || type == TapNoteType_HoldTail)
-			continue;
-		const auto second = td->GetTimeFromRowFast(row);
-		const auto judge = judgeOffset(offsets[i], row);
-		// a miss is judged once the note is out of the BAD window
-		const auto at =
-		  second + (judge == BMS_PR ? badWindow(row) : offsets[i]) * rate;
-		evs.emplace(at, Ev{ judge, at, row, track, length });
-	}
-
-	const auto tail = [&](const Ev& head) {
-		const auto row = head.row + head.length;
-		const auto second = td->GetTimeFromRowFast(row);
-		if (!hasInputs) {
-			const auto& d = dropped[head.track];
-			const auto it = std::lower_bound(d.begin(), d.end(), head.row);
-			const auto lost = it != d.end() && *it <= row;
-			evs.emplace(
-			  lost ? std::max(head.pressed, td->GetTimeFromRowFast(*it))
-				   : std::max(head.pressed, second),
-			  Ev{ lost ? BMS_PR : BMS_PG, 0.f, row, head.track, 0 });
-			return;
-		}
-		// still held once the BAD window is over: a MISS
-		auto at = second + badWindow(row) * rate;
-		auto judge = BMS_PR;
-		const auto& r = releases[head.track];
-		const auto it = std::upper_bound(r.begin(), r.end(), head.pressed);
-		if (it != r.end() && *it <= at) {
-			at = *it;
-			judge = judgeOffset((at - second) / rate, row);
-		}
-		evs.emplace(at, Ev{ judge, 0.f, row, head.track, 0 });
-	};
-
-	const auto& prop = BMS_GAUGES[BMSGauge_Hard];
-	auto value = prop.init;
-	auto pills = 0;
-	auto streak = 0;
-	const auto judged = [&](BMSJudge& judge, float second) {
-		if (judge == BMS_BD && pills > 0) {
-			pills--;
-			streak = 0;
-			judge = BMS_PG;
-		} else if (judge == BMS_PG) {
-			if (++streak >= 15) {
-				streak = 0;
-				pills = std::min(pills + 1, 5);
+	// the graph on the old or the new rules, and how many judgments it is away
+	// from the score's own
+	const auto run = [&](bool old, std::map<float, float>& graph) {
+		// by chart second; a long note adds its tail once its head is judged
+		std::multimap<float, Ev> evs;
+		for (size_t i = 0; i < offsets.size(); ++i) {
+			const auto row = rows[i];
+			const auto track = tracks[i];
+			auto type = typed ? types[i] : TapNoteType_Tap;
+			auto length = 0;
+			if (track >= 0 && track < nd.GetNumTracks()) {
+				const auto& tn = nd.GetTapNote(track, row);
+				if (!typed && tn.type != TapNoteType_Empty)
+					type = tn.type;
+				if (tn.type == TapNoteType_HoldHead)
+					length = tn.iDuration;
 			}
-		} else
-			streak = 0;
-		value = StepBMSGauge(prop, value, O2JAM_HARD_CHANGE[judge], false);
-		out[std::max(second / rate, 0.f)] = value / 100.f;
-	};
-	out[0.f] = value / 100.f;
-	// a dead gauge stays dead
-	for (auto it = evs.begin(); it != evs.end() && value > 0.f; ++it) {
-		auto& e = it->second;
-		judged(e.judge, it->first);
-		if (e.length <= 0)
-			continue;
-		if (e.judge == BMS_PG || e.judge == BMS_GD)
-			tail(e);
-		else if (value > 0.f) {
-			auto lost = BMS_PR;
-			judged(lost, it->first);
+			if (type == TapNoteType_Mine || type == TapNoteType_Fake ||
+				type == TapNoteType_AutoKeysound || type == TapNoteType_HoldTail)
+				continue;
+			const auto second = td->GetTimeFromRowFast(row);
+			const auto pressed = second + offsets[i] * rate;
+			// a miss is saved as an offset of 1 second
+			const auto judge =
+			  offsets[i] >= 1.f ? BMS_PR : judgeAt(row, pressed, false, old);
+			// and judged once the note is out of the BAD window
+			const auto at = judge == BMS_PR ? missedAt(row, old) : pressed;
+			evs.emplace(at, Ev{ judge, at, row, track, length });
 		}
-	}
+
+		const auto tail = [&](const Ev& head) {
+			const auto row = head.row + head.length;
+			const auto second = td->GetTimeFromRowFast(row);
+			if (!hasInputs) {
+				const auto& d = dropped[head.track];
+				const auto it = std::lower_bound(d.begin(), d.end(), head.row);
+				const auto lost = it != d.end() && *it <= row;
+				evs.emplace(
+				  lost ? std::max(head.pressed, td->GetTimeFromRowFast(*it))
+					   : std::max(head.pressed, second),
+				  Ev{ lost ? BMS_PR : BMS_PG, 0.f, row, head.track, 0 });
+				return;
+			}
+			// still held once the BAD window is over: a MISS
+			auto at = missedAt(row, old);
+			auto judge = BMS_PR;
+			const auto& r = releases[head.track];
+			const auto it = std::upper_bound(r.begin(), r.end(), head.pressed);
+			if (it != r.end() && unitsLate(row, *it, old) <= O2JamJudge::BAD) {
+				at = *it;
+				judge = judgeAt(row, at, true, old);
+			}
+			evs.emplace(at, Ev{ judge, 0.f, row, head.track, 0 });
+		};
+
+		const auto& prop = BMS_GAUGES[BMSGauge_Hard];
+		auto value = prop.init;
+		auto pills = 0;
+		auto streak = 0;
+		int counts[NUM_BMSJudge] = {};
+		const auto judged = [&](BMSJudge judge, float second) {
+			if (judge == BMS_BD && pills > 0) {
+				pills--;
+				streak = 0;
+				judge = BMS_PG;
+			} else if (judge == BMS_PG) {
+				if (++streak >= 15) {
+					streak = 0;
+					pills = std::min(pills + 1, 5);
+				}
+			} else
+				streak = 0;
+			counts[judge]++;
+			// a dead gauge stays dead
+			if (value <= 0.f)
+				return judge;
+			value = StepBMSGauge(prop, value, O2JAM_HARD_CHANGE[judge], false);
+			graph[std::max(second / rate, 0.f)] = value / 100.f;
+			return judge;
+		};
+		graph[0.f] = value / 100.f;
+		for (auto it = evs.begin(); it != evs.end(); ++it) {
+			const auto e = it->second;
+			const auto saved = judged(e.judge, it->first);
+			if (e.length <= 0)
+				continue;
+			// a BAD head loses the tail, a pill changes that only on the old rules
+			const auto head = old ? saved : e.judge;
+			if (head == BMS_PG || head == BMS_GD)
+				tail(e);
+			else
+				judged(BMS_PR, it->first);
+		}
+		return std::abs(counts[BMS_PG] - hs.GetTapNoteScore(TNS_W1) -
+						hs.GetTapNoteScore(TNS_W2)) +
+			   std::abs(counts[BMS_GD] - hs.GetTapNoteScore(TNS_W3)) +
+			   std::abs(counts[BMS_BD] - hs.GetTapNoteScore(TNS_W4) -
+						hs.GetTapNoteScore(TNS_W5)) +
+			   std::abs(counts[BMS_PR] - hs.GetTapNoteScore(TNS_Miss));
+	};
+	std::map<float, float> oldGraph;
+	const auto newAway = run(false, out);
+	// a score judged on the new rules (played or recalculated) says so
+	if (hs.GetO2JamRules() < O2JamJudge::RULES_VERSION && newAway > 0 &&
+		run(true, oldGraph) < newAway)
+		out = std::move(oldGraph);
 	return true;
 }
 

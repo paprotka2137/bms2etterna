@@ -1,5 +1,6 @@
 #include "Etterna/Globals/global.h"
 #include "CommandLineActions.h"
+#include "Etterna/Models/HighScore/O2JamRecalc.h"
 #include "Etterna/Models/Misc/DateTime.h"
 #include "Etterna/FileTypes/IniFile.h"
 #include "LuaManager.h"
@@ -117,6 +118,11 @@ CommandLineActions::Handle(LoadingWindow* pLW)
 	if (GetCommandlineArgument("ExportLuaInformation")) {
 		LuaInformation();
 		bExitAfter = true;
+	}
+	// O2Jam plays from the ranking site judged again (tools/rejudge.py there)
+	std::string folder;
+	if (GetCommandlineArgument("rejudge", &folder)) {
+		exit(O2JamRecalc::JudgeFolder(folder) ? 0 : 1);
 	}
 	if (GetCommandlineArgument("version")) {
 		Version();

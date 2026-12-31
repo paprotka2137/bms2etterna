@@ -63,6 +63,9 @@ class LifeMeterBar : public LifeMeter
 	/** @brief Forget TOTAL / RANK values read off chart files, so the next
 	 * lookup reads the files again (song reload) */
 	static void ForgetBMSFileValues();
+	/** @brief Reads what GetBMSTotal and GetBMSRank need of a chart file, so
+	 * that they don't wait for the disk afterwards. For another thread. */
+	static void ReadBMSFileValues(const std::string& path);
 	/** @brief One BMS gauge (0 EASY .. 4 DEATH) of a saved play, played
 	 * again from its replay with the notes judged on the given judge rank
 	 * (BMSJudgeRank), the way the gauge ran in the game: a long note counts

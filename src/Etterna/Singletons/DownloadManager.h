@@ -620,7 +620,14 @@ class DownloadManager
 	  const std::string& gaugeGraph = "",
 	  const std::string& graphGauge = "",
 	  const std::vector<std::pair<std::string, std::string>>& extra = {},
-	  std::function<void(long, const std::string&)> done = nullptr);
+	  std::function<void(long, const std::string&)> done = nullptr,
+	  const std::string& path = "/api/game/score");
+	// an O2Jam play judged again on the new rules (O2JamRecalc), for a play
+	// that is on the site already (/api/game/recalc); false like
+	// BMSUploadLocalScore
+	bool BMSUploadRecalc(const std::string& scoreKey,
+						 const std::string& gaugeGraph,
+						 std::function<void(long, const std::string&)> done);
 	// sends a play saved on this computer (by score key) like after the
 	// song; false when it can't be sent (not logged in, chart not loaded,
 	// not kb7, not 1.0x), done is then never called
@@ -637,6 +644,8 @@ class DownloadManager
 	// the charts of keys from next on, one after another
 	void BMSSendO2ChartList(std::shared_ptr<std::vector<std::string>> keys,
 							size_t next);
+	// the versions a play is sent with ("Res Extensa ...")
+	[[nodiscard]] std::string BMSClientText(const HighScore& hs) const;
 	[[nodiscard]] bool BMSLoggedIn() const;
 	// the site login, the multiplayer server accepts it instead of a password
 	[[nodiscard]] std::string BMSLoginName() const;

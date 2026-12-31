@@ -1,5 +1,6 @@
 #include "Etterna/Globals/global.h"
 #include "Etterna/Actor/Base/ActorUtil.h"
+#include "Etterna/Models/BMS/O2JamSV.h"
 #include "Etterna/Models/Misc/AdjustSync.h"
 #include "Etterna/Actor/Gameplay/ArrowEffects.h"
 #include "Etterna/Actor/Gameplay/Background.h"
@@ -407,6 +408,7 @@ ScreenGameplay::~ScreenGameplay()
 	}
 
 	Locator::getLogger()->debug("ScreenGameplay::~ScreenGameplay()");
+	O2JamSV::Restore();
 
 	SAFE_DELETE(m_pSongBackground);
 	SAFE_DELETE(m_pSongForeground);
@@ -569,6 +571,7 @@ ScreenGameplay::SetupSong(int iSongIndex)
 	// tween on.
 	GetPlayerInfo()->GetPlayerState()->m_PlayerOptions.SetCurrentToLevel(
 	  ModsLevel_Stage);
+	O2JamSV::Update();
 }
 
 void
@@ -968,6 +971,7 @@ ScreenGameplay::PlayAnnouncer(const std::string& type,
 void
 ScreenGameplay::UpdateSongPosition()
 {
+	O2JamSV::Update();
 	if (!m_pSoundMusic->IsPlaying()) {
 		return;
 	}
