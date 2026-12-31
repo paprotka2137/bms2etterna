@@ -993,6 +993,10 @@ Send(float fDeltaTime)
 			  Answer(sk, code, body);
 		  }))
 		waiting = false;
+	// judging unpacked the chart's notes, they would stay in memory
+	auto* steps = SONGMAN->GetStepsByChartkey(it->second->GetChartKey());
+	if (steps != nullptr && steps != GAMESTATE->m_pCurSteps.Get())
+		steps->Compress();
 }
 
 // another profile was picked: save this one, then start over with that one
